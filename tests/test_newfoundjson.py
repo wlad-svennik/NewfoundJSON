@@ -1,0 +1,259 @@
+# Copyright (c) 2026 R. Gutin
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""Regression tests for the parser, the two static checks, evaluation and the CLI."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import NewfoundJSON as nj  # noqa: E402
+
+
+def render(src, **options):
+    """Require a JSON result, not a residual expression."""
+    return json.loads(nj.fmt(nj.run(src, **options)))
+
+
+class LexerAndParserTests(unittest.TestCase):
+    def test_token_classes_and_positions(self):
+        src = 'A = [x, $f, "a--b", true, null, 2e-1]; -- ignored\nA != -1'
+        tokens = nj.lex(src)
+        self.assertEqual(
+            [t.kind for t in tokens],
+            ["UPPER", "=", "[", "LOWER", ",", "STRAT", ",", "STRING", ",",
+             "BOOL", ",", "NULL", ",", "NUM", "]", ";", "UPPER", "OP", "OP", "NUM", "EOF"],
+        )
+        for t in tokens:
+            self.assertEqual(src[t.pos:t.pos + len(t.text)], t.text)
+
+    def test_json_round_trip(self):
+        src = r'{"data":[-3,2.5e-4,null,true,false,[],{}],"k\"y":"\u2603\n--"}'
+        self.assertEqual(render(src), json.loads(src))
+
+    def test_syntax_errors_use_language_exceptions(self):
+        for src in ("@", "$Bad", "01", "[1,]", '{"a":1,}', r'"\q"', r'{"\q":1}',
+                    "1e999", "1 == 1 == 1", "X = 1", "Map = 2; Map", "{[x,]: x}"):
+            with self.subTest(src=src), self.assertRaises(nj.SyntaxErr):
+                nj.run(src, check_only=True)
+
+    def test_infix_desugars_to_a_pair(self):
+        parse = lambda src: nj.Parser(nj.lex(src)).parse_program().expr
+        self.assertEqual(parse("a <F> b"), parse("<F> [a, b]"))
+
+    def test_precedence_and_associativity(self):
+        self.assertEqual(render("10-3-2 + 3*4 / -2"), -1)
+        self.assertTrue(render("true <Or> false <And> false"))
+        self.assertTrue(render("1 + 2 * 3 <GE> 7 <And> 1 != 2"))
+        self.assertEqual(render("SUB = {[a,b]: a-b}; 3 * 5 <SUB> 2"), 9)
+
+    def test_adjacent_negations_do_not_print_as_a_comment(self):
+        src = "{x: - -x}"
+        printed = nj.fmt(nj.run(src))
+        self.assertEqual(render(f"<{printed}> 4"), 4)
+
+
+class StratificationTests(unittest.TestCase):
+    def test_curried_application_and_church_exponentiation(self):
+        self.assertEqual(render("<<{$f: {$x: <$f> $x}}> {n: n+1}> 41"), 42)
+        self.assertEqual(render("""
+            TWO = {$f: {$x: <$f> (<$f> $x)}};
+            THREE = {$f: {$x: <$f> (<$f> (<$f> $x))}};
+            <<<THREE> TWO> {x: x+1}> 0
+        """), 8)
+
+    def test_shadowing_restores_outer_binding(self):
+        self.assertEqual(render("<{$x: [<{$x: $x}> 2, $x]}> 1"), [2, 1])
+        self.assertEqual(render('<<{x: {"special": x, x: x}}> 3> "special"'), 3)
+
+    def test_plain_variables_can_cross_levels(self):
+        self.assertEqual(render("<<{x: {y: x+y}}> 2> 3"), 5)
+
+    def test_clashes_free_names_and_duplicate_binders(self):
+        for src in ("{$x: <$x> $x}", "{$x: {$y: $x}}", "{$f: <$f> {x:x}}",
+                    "x", "$x", "{[x,[y,x]]: y}", '{"k": x, x: 1}', "{x: [x, $x]}"):
+            with self.subTest(src=src), self.assertRaises(nj.StratErr):
+                nj.run(src, check_only=True)
+
+    def test_definition_order_and_uniqueness(self):
+        for src in ("X = X; X", "X = Y; Y = X; X", "A = 1; A = 2; A",
+                    "A = {x: <A> x}; 0", "Missing"):
+            for check_only in (True, False):
+                with self.subTest(src=src, check_only=check_only), self.assertRaises(nj.StratErr):
+                    nj.run(src, check_only=check_only)
+
+    def test_definitions_checked_before_any_evaluation(self):
+        with self.assertRaises(nj.StratErr):
+            nj.run("A = 1/0; B = B; 1")
+        src = "A = 1+2; B = A; <{x:x}> B"
+        self.assertIsNone(nj.run(src, check_only=True))
+        self.assertEqual(render(src), 3)
+
+
+class PurityTests(unittest.TestCase):
+    def test_one_bit_classification(self):
+        for src, expected in (('[1, {"a":true}]', True), ("{x:x}", False),
+                              ('{"a":1, k:2}', False), ("[{x:x}]", False),
+                              ("<{x:x+1}> 1", True), ("<{$x:$x}> 42", False)):
+            with self.subTest(src=src):
+                expr = nj.Parser(nj.lex(src)).parse_program().expr
+                self.assertIs(nj.check_purity(expr), expected)
+
+    def test_plain_binders_reject_closures(self):
+        for src in (
+            "<{x:x}> {y:y}", '<{x:x}> {"k":1, k:k}', "<{x:x}> [{y:y}]",
+            "<{[x,$f]:x}> [{y:y}, 1]", "<{n:n+1}> (<{$x:$x}> 42)",
+            "F={x:x}; G=F; <G> {y:y}", "<<Map> {x:x}> [1, {y:y}]",
+            '<<Map> {"k":1, k:k}> [{y:y}]',
+        ):
+            with self.subTest(src=src), self.assertRaises(nj.PurityErr):
+                nj.run(src, check_only=True)
+
+    def test_static_check_visits_every_branch_and_sibling(self):
+        for src in ("<If> [true, 42, <{x:x}> {y:y}]", "[{z:z}, <{x:x}> {y:y}]",
+                    '{"a":{z:z}, "b":<{x:x}> {y:y}}', '<{"a":1,"b":<{x:x}> {y:y}}> "a"'):
+            with self.subTest(src=src), self.assertRaises(nj.PurityErr):
+                nj.run(src, check_only=True)
+
+    def test_tuple_slots_are_checked_individually(self):
+        self.assertEqual(render("<{[[$f,x],y]:x+y}> [[{n:n},2],3]"), 5)
+
+    def test_runtime_backstop_for_indirect_calls(self):
+        # Entering the inner lambda offsets the angle brackets around $f.
+        src = "<<{$f: {z: <$f> {y:y}}}> {x:x}> null"
+        self.assertIsNone(nj.run(src, check_only=True))
+        with self.assertRaisesRegex(nj.EvalErr, "purity violation"):
+            nj.run(src)
+
+    def test_shared_definitions_are_checked_without_expansion(self):
+        defs = ["F0 = {x:x};"]
+        for i in range(1, 41):
+            defs.append(f"F{i} = {{x:[<F{i-1}> x, <F{i-1}> x]}};")
+        self.assertIsNone(nj.run(" ".join(defs) + " <F40> 1", sandbox=True, check_only=True))
+
+
+class EvaluationTests(unittest.TestCase):
+    def test_lazy_branches(self):
+        for src, expected in (("<If> [true, 1, 1/0]", 1), ("false <And> (1/0)", False),
+                              ("true <Or> (1/0)", True), ("<Not> false", True),
+                              ('<{"k": 1, k: 1/0}> "k"', 1),
+                              ("F = {x: 1/0}; 2", 2)):
+            with self.subTest(src=src):
+                self.assertEqual(render(src), expected)
+
+    def test_computed_builtin_arguments(self):
+        self.assertEqual(render("P=[true,3,4]; <If> P"), 3)
+        self.assertTrue(render("P=[false,true]; <Or> P"))
+
+    def test_map_and_fallbacks(self):
+        self.assertEqual(render('<<Map> {"k": 2, x:x}> ["k","v"]'), [2, "v"])
+        self.assertEqual(render("<<Map> {n:n*n}> [1,2,3]"), [1, 4, 9])
+        self.assertEqual(render("<<Map> {n:1/0}> []"), [])
+
+    def test_merge_is_recursive_and_right_biased(self):
+        self.assertEqual(
+            render('{"a":{"b":1,"c":2},"d":[1]} <Merge> {"a":{"c":3},"d":[2]}'),
+            {"a": {"b": 1, "c": 3}, "d": [2]},
+        )
+
+    def test_equality_distinguishes_nested_booleans_from_numbers(self):
+        for src in ("true == 1", "[false] == [0]", '{"k":[true]} == {"k":[1]}'):
+            with self.subTest(src=src):
+                self.assertIs(render(src), False)
+
+    def test_runtime_errors(self):
+        for src in ("true + 1", "1 / 0", "1e300 * 1e300", "<If> [1,2,3]",
+                    '<{}> "no"', '[] <Merge> {}', '<Not> "no"'):
+            with self.subTest(src=src):
+                self.assertIsNone(nj.run(src, check_only=True))
+                with self.assertRaises(nj.EvalErr):
+                    nj.run(src)
+
+
+class SandboxTests(unittest.TestCase):
+    def test_higher_order_variables_only_forbidden_as_tokens(self):
+        with self.assertRaises(nj.SandboxErr):
+            nj.run("{$f: {$x: <$f> $x}}", sandbox=True, check_only=True)
+        self.assertEqual(render('"$x" -- $f', sandbox=True), "$x")
+
+    def test_token_and_nesting_limits(self):
+        for src, limits in (("[1,2]", {"max_tokens": 4}), ("[[0]]", {"max_nesting": 1})):
+            with self.subTest(src=src), self.assertRaises(nj.SandboxErr):
+                nj.run(src, sandbox=True, budget=nj.Budget(**limits), check_only=True)
+        self.assertEqual(render("[1,2]", sandbox=True, budget=nj.Budget(max_tokens=5)), [1, 2])
+
+    def test_evaluator_limits(self):
+        cases = (
+            ("<<Map> {x:x+1}> [1,2,3,4]", {"max_steps": 12}, "step budget"),
+            ("<<Map> {x:x+1}> [1,2,3]", {"max_alloc_nodes": 4}, "allocation budget"),
+            ("1 + 2 * 3", {"max_eval_depth": 1}, "recursion depth"),
+            ("D={x:[x,x]}; " + "<D> " * 8 + "0", {"max_output_nodes": 32}, "output size"),
+            ("S={x:x*x}; " + "<S> " * 8 + "2", {"max_int_bits": 128}, "bit-width"),
+        )
+        for src, limits, message in cases:
+            with self.subTest(limits=limits), self.assertRaisesRegex(nj.BudgetErr, message):
+                nj.run(src, sandbox=True, budget=nj.Budget(**limits))
+
+    def test_integer_limit_includes_literals_and_dead_branches(self):
+        for src in ("256", "-256", "<If> [true, 0, 256]", "9" * 5000):
+            with self.subTest(src=src[:30]), self.assertRaisesRegex(nj.BudgetErr, "bit-width"):
+                nj.run(src, sandbox=True, budget=nj.Budget(max_int_bits=8), check_only=True)
+        self.assertEqual(render("-255", sandbox=True, budget=nj.Budget(max_int_bits=8)), -255)
+
+    def test_flat_expressions_fail_cleanly(self):
+        with self.assertRaises(nj.BudgetErr):
+            nj.run("1+" * 700 + "1", sandbox=True)
+
+
+class IntegrationTests(unittest.TestCase):
+    def cli(self, *args, stdin="", status=0):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "NewfoundJSON.py"), *args],
+            input=stdin, text=True, capture_output=True, timeout=10, cwd=ROOT,
+        )
+        self.assertEqual(result.returncode, status, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        return result
+
+    def test_documented_overlay(self):
+        example = (ROOT / "examples/overlay.sj").read_text(encoding="utf-8")
+        self.assertIn(example, (ROOT / "README.md").read_text(encoding="utf-8"))
+        output = self.cli("--sandbox", "--pretty", "examples/overlay.sj").stdout
+        self.assertIn("\n  {", output)
+        gateway, worker = json.loads(output)
+        self.assertEqual([gateway["name"], worker["name"]], ["gateway", "canary-worker"])
+        for service in (gateway, worker):
+            self.assertEqual(service["net"], {"host": "0.0.0.0", "port": 443, "tls": True})
+            self.assertEqual(service["replicas"], 6)
+            self.assertIs(service["secure"], True)
+        self.assertEqual(gateway["features"], {"canary": False, "rate_limit": 5000})
+        self.assertEqual(worker["features"], {"canary": True, "rate_limit": 250})
+
+    def test_interpreter_entry_points(self):
+        self.assertIn("NewfoundJSON", self.cli("--help").stdout)
+        self.assertEqual(self.cli("-e", "1+2").stdout, "3\n")
+        self.assertEqual(self.cli(stdin="2*4").stdout, "8\n")
+        self.assertEqual(self.cli("--check-only", "-e", "1/0").stdout, "OK\n")
+        self.assertIn("All self-tests passed", self.cli("--self-test").stdout)
+
+    def test_cli_errors(self):
+        for args, message in (
+            (("--sandbox", "--max-output", "2", "-e", "[1,2]"), "BudgetErr"),
+            (("--sandbox", "--max-steps", "1", "-e", "1+2"), "BudgetErr"),
+            (("--sandbox", "-e", "{$x:$x}"), "SandboxErr"),
+            (("-e", r'"\q"'), "SyntaxErr"),
+            (("-e", "1/0"), "EvalErr"),
+            (("missing-input.sj",), "FileNotFoundError"),
+        ):
+            with self.subTest(args=args):
+                result = self.cli(*args, status=1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(message, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
