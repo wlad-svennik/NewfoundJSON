@@ -165,6 +165,45 @@ class EvaluationTests(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertIs(render(src), False)
 
+    def test_object_equality_ignores_key_order_recursively(self):
+        for left, right, equal in (
+            ('{"a":1,"b":2}', '{"b":2,"a":1}', True),
+            ('[{"x":{"a":1,"b":2}}]', '[{"x":{"b":2,"a":1}}]', True),
+            ('{"a":1,"a":2}', '{"a":2}', True),
+            ('{"a":[1,2]}', '{"a":[2,1]}', False),
+            ('{"a":1,"b":2}', '{"b":2,"a":true}', False),
+            ('{"a":1}', '{"b":1}', False),
+            ('{"a":1, x:x}', '{"a":1}', False),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertIs(render(f"{left} == {right}"), equal)
+                self.assertIs(render(f"{left} != {right}"), not equal)
+        self.assertEqual(nj.fmt(nj.run('{"b":2,"a":1}')), '{"b": 2, "a": 1}')
+
+    def test_stuck_computations_fail_where_evaluated(self):
+        for src in (
+            "<3> 4", "[<3> 4]", '{"x":<3> 4}', "A = <3> 4; 1", "<{$x:42}> (<3> 4)",
+            "<{[x,y]:x}> [1]", '<{"a":1, [x,y]:x}> [1]', '<{"a":1}> 0',
+            '<If> [true, 1]', '<And> [true]', '<Merge> []', '1 <LT> "a"',
+            '<Map> 3', '<<Map> {x:x}> 3', 'Map + 1', '<Not> (<Map> {x:x})',
+        ):
+            with self.subTest(src=src):
+                self.assertIsNone(nj.run(src, check_only=True))
+                with self.assertRaises(nj.EvalErr):
+                    nj.run(src)
+
+    def test_functions_and_deferred_expressions_are_valid_results(self):
+        self.assertIsInstance(nj.run("{x: <3> x}"), nj.Lam)
+        self.assertEqual(nj.fmt(nj.run("Map")), "Map")
+        self.assertEqual(nj.fmt(nj.run("<Map> {n:n}")), "<Map> {n: n}")
+        self.assertEqual(render("F = <Map> {n:n+1}; <F> [1,2]"), [2, 3])
+        self.assertEqual(render('<<Map> {"a":1, x:x}> ["a","b"]'), [1, "b"])
+        self.assertEqual(render("<<Map> Not> [true,false]"), [False, True])
+        self.assertEqual(render("<<Map> (<Map> {x:x})> [[1]]"), [[1]])
+        self.assertEqual(render("<If> [true,42,<3> 4]"), 42)
+        self.assertEqual(render('<{"k":7, x:<3> 4}> "k"'), 7)
+        self.assertFalse(render("false <And> (<3> 4)"))
+
     def test_runtime_errors(self):
         for src in ("true + 1", "1 / 0", "1e300 * 1e300", "<If> [1,2,3]",
                     '<{}> "no"', '[] <Merge> {}', '<Not> "no"'):
@@ -218,6 +257,34 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         return result
+
+    def test_manager_examples(self):
+        twice = "TWICE = {$f: {$x: <$f> (<$f> $x)}};"
+        chain = '"Ada":"Grace", "Grace":"Edsger", "Edsger":"Alan", "Alan":"Emmy"'
+        plain = twice + "MANAGER = {" + chain + "};"
+        fallback = twice + "MANAGER = {" + chain + ", x:x};"
+        four = "<<<TWICE> TWICE> MANAGER>"
+        sixteen = "<<<<TWICE> TWICE> TWICE> MANAGER>"
+        self.assertEqual(render(plain + '<<TWICE> MANAGER> "Ada"'), "Edsger")
+        self.assertEqual(render(plain + four + ' "Ada"'), "Emmy")
+        with self.assertRaisesRegex(nj.EvalErr, "missing JSON key 'Emmy'"):
+            nj.run(plain + four + ' "Grace"')
+        self.assertEqual(render(fallback + four + ' "Grace"'), "Emmy")
+        self.assertEqual(render(fallback + sixteen + ' "Ada"'), "Emmy")
+        # A fixed point alone cannot distinguish four lookups from sixteen.
+        counter = json.dumps({str(i): str(i + 1) for i in range(16)})
+        self.assertEqual(render(twice + f'MANAGER = {counter};' + sixteen + ' "0"'), "16")
+        self.assertEqual(render(twice + "<<<TWICE> TWICE> {n:n+1}> 0"), 4)
+        with self.assertRaisesRegex(nj.StratErr, "stratification clash"):
+            nj.run("{$t: <<$t> $t> {n:n+1}}", check_only=True)
+
+    def test_cli_stuck_terms_and_valid_functions(self):
+        for args in (("-e", "<3> 4"), ("--sandbox", "--pretty", "-e", "[<3> 4]")):
+            result = self.cli(*args, status=1)
+            self.assertIn("EvalErr", result.stderr)
+            self.assertEqual(result.stdout, "")
+        self.assertEqual(self.cli("-e", "<Map> {x:x}").stdout, "<Map> {x: x}\n")
+        self.assertEqual(self.cli("-e", '{"a":1,"b":2} == {"b":2,"a":1}').stdout, "true\n")
 
     def test_documented_overlay(self):
         example = (ROOT / "examples/overlay.sj").read_text(encoding="utf-8")

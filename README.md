@@ -2,6 +2,77 @@
 
 Summary of NewfoundJSON: New Foundations (Quine) and JSON had a baby.
 
+## Who is Ada’s manager’s manager?
+
+You can apply a JSON object like a function. `<MANAGER> "Ada"` looks up
+Ada’s manager. Give that same object to `TWICE` and you get two lookups.
+
+```text
+TWICE = {$f: {$x: <$f> (<$f> $x)}};
+
+MANAGER = {
+  "Ada": "Grace",
+  "Grace": "Edsger",
+  "Edsger": "Alan",
+  "Alan": "Emmy"
+};
+
+<<TWICE> MANAGER> "Ada"
+```
+
+You get `"Edsger"`. The first lookup takes you from Ada to Grace and
+the second from Grace to Edsger.
+
+Now replace just the last line with
+
+```text
+<<<TWICE> TWICE> MANAGER> "Ada"
+```
+
+You get `"Emmy"`. Applying `TWICE` to itself means doing two lookups
+twice. You’ve just used a Church numeral to walk up an org chart.
+
+### What happens at the top?
+
+Try starting from `"Grace"` instead. The fourth lookup fails with
+`missing JSON key 'Emmy'`. Keep the definition of `TWICE` and replace
+the rest with
+
+```text
+MANAGER = {
+  "Ada": "Grace",
+  "Grace": "Edsger",
+  "Edsger": "Alan",
+  "Alan": "Emmy",
+  x: x
+};
+
+<<<<TWICE> TWICE> TWICE> MANAGER> "Ada"
+```
+
+Here `<TWICE> TWICE` applies the next function four times. That next
+function is itself `TWICE`, so the number of lookups doubles four times,
+giving $2^4 = 16$.
+
+You still get `"Emmy"`. The fallback `x: x` returns any missing name
+unchanged, so the last twelve lookups take Emmy straight back to Emmy.
+This also means a typo would pass through unchanged.
+
+### Why can TWICE take itself as an argument?
+
+Try these separately with the same definition of `TWICE`.
+
+```text
+<<TWICE> TWICE> {n: n+1}      -- ACCEPTED: a function that adds four
+{$t: <<$t> $t> {n: n+1}}      -- REJECTED: stratification clash
+```
+
+Each copy of a global like `TWICE` can start at its own level. The
+two uses of the local `$t` must share a level, but one sits inside an
+extra pair of angle brackets. That’s [level polymorphism](#in-what-sense-are-globals-polymorphic).
+
+## The pico-type system
+
 The idea is that it's got a **pico-type system** (a concept I've invented for your edification).
 Type checking for the integer levels takes $O(N)$ time—literally a single left-to-right pass.
 
@@ -34,37 +105,6 @@ Try these three examples one line at a time.
 {$f: {$x: <$f> (<$f> $x)}}              -- ACCEPTED: $f always at -1, $x always at -2 (Church 2)
 <{p: {"host": "api", "port": p}}> 8080  -- ACCEPTED: low var p ignores level shifts => {"host": "api", "port": 8080}
 ```
-
-## Who is Ada’s manager’s manager?
-
-You can apply a JSON object just like a function. So what happens if
-you give an ordinary JSON object to the Church numeral two?
-
-```text
-TWICE = {$f: {$x: <$f> (<$f> $x)}};
-
-MANAGER = {
-  "Ada": "Grace",
-  "Grace": "Edsger",
-  "Edsger": "Alan",
-  "Alan": "Emmy"
-};
-
-<<TWICE> MANAGER> "Ada"
-```
-
-You get `"Edsger"`. The first lookup takes you from Ada to Grace and
-the second from Grace to Edsger.
-
-Now replace just the last line with
-
-```text
-<<<TWICE> TWICE> MANAGER> "Ada"
-```
-
-You get `"Emmy"`. Applying `TWICE` to itself gives you four lookups.
-The two occurrences of the global `TWICE` sit at different levels, which
-is allowed by [level polymorphism](#in-what-sense-are-globals-polymorphic).
 
 ## Quick start
 
@@ -109,6 +149,17 @@ precedence, the operators are `<Or>`, `<And>`, comparisons (`==`, `!=`, `<LT>`,
 `<GT>`, `<LE>`, `<GE>`), addition and subtraction, multiplication and division,
 other infix calls, then prefix calls and unary minus. Use `<Not> x` to negate
 a Boolean. Both `And` and `Or` short-circuit.
+
+For `==` and `!=`, object keys can appear in any order, including in
+nested objects. If a key occurs twice, comparison uses its last value,
+just like lookup. Arrays keep their order and booleans are distinct from
+numbers.
+
+```text
+{"a":1,"b":2} == {"b":2,"a":1}   -- true
+[1,2] == [2,1]                   -- false
+[true] == [1]                    -- false
+```
 
 ## Stratification
 
@@ -216,6 +267,11 @@ RENDER = {[env, svc]:
 `--check-only` parses the whole program and checks scope, stratification
 and purity without evaluating definitions or the final expression. It prints
 `OK` on success. Division by zero and missing keys can still fail at runtime.
+
+You can return a function, including a partially applied `Map` such as
+`<Map> {x: x+1}`. Trying to call a number, as in `<3> 4`, raises `EvalErr`
+when evaluated. The CLI writes the error to stderr and exits with status 1.
+An unchosen branch stays unevaluated, so `<If> [true, 42, <3> 4]` returns `42`.
 
 The static purity check records one bit per expression. It checks both
 branches of `If`, even when one is unreachable. Objects with a fallback
