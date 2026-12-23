@@ -34,7 +34,8 @@ NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 - $-prefixed variables ($f): higher-order variables (strictly stratified in O(n)).
 - Uppercase names (BASE): top-level acyclic definitions and built-in combinators.
 - Bare primitive operators: ==, !=, +, -, *, /, unary -.
-- Angle brackets (<f> x, a <$f> b): reserved strictly for application and infix calls.
+- Prefix application associates to the right: <f> <g> x means <f> (<g> x).
+- Infix calls a <f> b pass [a, b] to f.
 """
 from __future__ import annotations
 
@@ -271,8 +272,8 @@ def fmt(e: Expr) -> str:
     if isinstance(e, Lam):
         return "{" + f"{fmt_pat(e.pat)}: {fmt(e.body)}" + "}"
     if isinstance(e, App):
-        arg_s = f"({fmt(e.arg)})" if isinstance(e.arg, (App, BinOp)) else fmt(e.arg)
-        return f"<{fmt(e.fn)}> {arg_s}"
+        # Prefix calls group to the right. BinOp already supplies its own parentheses.
+        return f"<{fmt(e.fn)}> {fmt(e.arg)}"
     raise TypeError(e)
 
 
@@ -431,12 +432,12 @@ class Parser:
         return left
 
     def parse_prefix(self) -> Expr:
+        """Parse <f> <g> x as <f> (<g> x), leaving infix operators to the caller."""
         if self.peek().kind == "<":
             self.eat("<")
             fn = self.parse_expr()
             self.eat(">")
-            arg = self.parse_prefix()
-            return App(fn, arg)
+            return App(fn, self.parse_prefix())
         if self.peek().kind == "OP" and self.peek().text == "-":
             self.eat("OP")
             return UnaryOp("-", self.parse_prefix())
@@ -1253,8 +1254,8 @@ def run_self_tests() -> None:
     assert fmt(run('{"a": [-1], "b": [true, null, "ok"]}')) == '{"a": [-1], "b": [true, null, "ok"]}'
     assert fmt(run("(2 + 3) * 4 - 2-1")) == "17"
     assert fmt(run("""
-        TWO   = {$f: {$x: <$f> (<$f> $x)}};
-        THREE = {$f: {$x: <$f> (<$f> (<$f> $x))}};
+        TWO   = {$f: {$x: <$f> <$f> $x}};
+        THREE = {$f: {$x: <$f> <$f> <$f> $x}};
         INC   = {x: x + 1};
         <<<THREE> TWO> INC> 0
     """)) == "8"

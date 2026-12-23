@@ -45,6 +45,32 @@ class LexerAndParserTests(unittest.TestCase):
         parse = lambda src: nj.Parser(nj.lex(src)).parse_program().expr
         self.assertEqual(parse("a <F> b"), parse("<F> [a, b]"))
 
+    def test_prefix_calls_associate_to_the_right(self):
+        def parse(src):
+            return nj.Parser(nj.lex(src)).parse_program().expr
+
+        expected = nj.App(nj.Var("f"), nj.App(nj.Var("g"), nj.Var("x")))
+        for src in ("<f> <g> x", "<f><g>x", "<f> (<g> x)"):
+            with self.subTest(src=src):
+                self.assertEqual(parse(src), expected)
+                self.assertEqual(nj.fmt(parse(src)), "<f> <g> x")
+        self.assertNotEqual(parse("<<f> g> x"), expected)
+        self.assertEqual(parse("<f> <g> <h> x"), parse("<f> (<g> (<h> x))"))
+        for src in ("<<f> g> x", "<f> <g> (x + y)", "<f> <g> -x"):
+            self.assertEqual(nj.fmt(parse(src)), src)
+            self.assertEqual(parse(nj.fmt(parse(src))), parse(src))
+
+    def test_prefix_calls_bind_more_tightly_than_infix_operators(self):
+        defs = "F = {x: x*2}; G = {x: x+1}; SUB = {[a,b]: a-b}; "
+        self.assertEqual(render(defs + "<F> <G> 20", sandbox=True), 42)
+        self.assertEqual(render(defs + "<F> <G> 20 + 1"), 43)
+        self.assertEqual(render(defs + "<F> <G> (20 + 1)"), 44)
+        self.assertEqual(render(defs + "<F> <G> 20 <SUB> 2 <SUB> 1"), 39)
+
+    def test_chained_local_object_lookups(self):
+        src = '<{[f,g,x]: <f> <g> x}> [{"Grace":"Edsger"}, {"Ada":"Grace"}, "Ada"]'
+        self.assertEqual(render(src, sandbox=True), "Edsger")
+
     def test_precedence_and_associativity(self):
         self.assertEqual(render("10-3-2 + 3*4 / -2"), -1)
         self.assertTrue(render("true <Or> false <And> false"))
@@ -58,6 +84,12 @@ class LexerAndParserTests(unittest.TestCase):
 
 
 class StratificationTests(unittest.TestCase):
+    def test_prefix_chain_preserves_binding_levels(self):
+        self.assertEqual(render('''COMPOSE = {[$f,$g]: {$x: <$f> <$g> $x}};
+            <<COMPOSE> [{n: n*2}, {n: n+1}]> 20'''), 42)
+        with self.assertRaises(nj.StratErr):
+            nj.run("{$x: <$x> <$x> $x}", check_only=True)
+
     def test_curried_application_and_church_exponentiation(self):
         self.assertEqual(render("<<{$f: {$x: <$f> $x}}> {n: n+1}> 41"), 42)
         self.assertEqual(render("""
@@ -259,12 +291,13 @@ class IntegrationTests(unittest.TestCase):
         return result
 
     def test_manager_examples(self):
-        twice = "TWICE = {$f: {$x: <$f> (<$f> $x)}};"
+        twice = "TWICE = {$f: {$x: <$f> <$f> $x}};"
         chain = '"Ada":"Grace", "Grace":"Edsger", "Edsger":"Alan", "Alan":"Emmy"'
         plain = twice + "MANAGER = {" + chain + "};"
         fallback = twice + "MANAGER = {" + chain + ", x:x};"
         four = "<<<TWICE> TWICE> MANAGER>"
         sixteen = "<<<<TWICE> TWICE> TWICE> MANAGER>"
+        self.assertEqual(render(plain + '<MANAGER> <MANAGER> "Ada"'), "Edsger")
         self.assertEqual(render(plain + '<<TWICE> MANAGER> "Ada"'), "Edsger")
         self.assertEqual(render(plain + four + ' "Ada"'), "Emmy")
         with self.assertRaisesRegex(nj.EvalErr, "missing JSON key 'Emmy'"):
@@ -277,6 +310,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(render(twice + "<<<TWICE> TWICE> {n:n+1}> 0"), 4)
         with self.assertRaisesRegex(nj.StratErr, "stratification clash"):
             nj.run("{$t: <<$t> $t> {n:n+1}}", check_only=True)
+
+    def test_readme_application_examples(self):
+        doc = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = doc.split("## Objects as functions", 1)[1].split("## The pico-type system", 1)[0]
+        examples = [block.split("```", 1)[0] for block in section.split("```text\n")[1:]]
+        self.assertEqual([render(src) for src in examples],
+                         [["Edsger", "Edsger", "Emmy"], "Emmy", 4])
 
     def test_cli_stuck_terms_and_valid_functions(self):
         for args in (("-e", "<3> 4"), ("--sandbox", "--pretty", "-e", "[<3> 4]")):

@@ -4,10 +4,17 @@ A functional extension of JSON with a Quine *New Foundations*–inspired stratif
 
 ## Objects as functions
 
-In NewfoundJSON, JSON objects are callable. `<MANAGER> "Ada"` looks up `"Ada"`; passing `MANAGER` to `TWICE` performs two lookups:
+JSON objects are callable. `<MANAGER> "Ada"` looks up Ada’s manager.
+To look up her manager’s manager, write `<MANAGER> <MANAGER> "Ada"`.
+
+**Prefix application associates to the right.** `<f> <g> x` means `<f> (<g> x)`.
+To apply `f` to `g` first and then apply the result to `x`, write `<<f> g> x`.
+
+The Church numeral `TWICE` expresses the same two lookups by taking
+`MANAGER` as an argument. Applying `TWICE` to itself gives four lookups.
 
 ```text
-TWICE = {$f: {$x: <$f> (<$f> $x)}};
+TWICE = {$f: {$x: <$f> <$f> $x}};
 
 MANAGER = {
   "Ada": "Grace",
@@ -16,13 +23,17 @@ MANAGER = {
   "Alan": "Emmy"
 };
 
-<<TWICE> MANAGER> "Ada"         -- "Edsger"
-<<<TWICE> TWICE> MANAGER> "Ada" -- "Emmy" (Church numeral self-application)
+[
+  <MANAGER> <MANAGER> "Ada",      -- "Edsger"
+  <<TWICE> MANAGER> "Ada",        -- "Edsger"
+  <<<TWICE> TWICE> MANAGER> "Ada" -- "Emmy"
+]
 ```
 
-Starting from `"Grace"` in the second expression fails on the fourth lookup with `missing JSON key 'Emmy'`. Adding a fallback `x: x` returns unmatched keys unchanged (including typos):
+Starting from `"Grace"` in the last expression fails on the fourth lookup with `missing JSON key 'Emmy'`. Adding a fallback `x: x` returns unmatched keys unchanged (including typos).
 
 ```text
+TWICE = {$f: {$x: <$f> <$f> $x}};
 MANAGER = {
   "Ada": "Grace",
   "Grace": "Edsger",
@@ -37,10 +48,11 @@ MANAGER = {
 ### Why `TWICE` accepts itself
 
 ```text
-<<TWICE> TWICE> {n: n+1}      -- ACCEPTED: adds 4
-{$t: <<$t> $t> {n: n+1}}      -- REJECTED: stratification clash
+TWICE = {$f: {$x: <$f> <$f> $x}};
+<<<TWICE> TWICE> {n: n+1}> 0  -- 4
 ```
 
+Trying the same thing with `{$t: <<$t> $t> {n: n+1}}` produces a stratification clash.
 Each use of a global (`TWICE`) can start at its own level. Both uses of a local (`$t`) must share one level, which fails when one sits inside an extra `<...>`. See [level polymorphism](#level-polymorphism).
 
 ## The pico-type system
@@ -61,9 +73,11 @@ Variables are **high** (`$x`), **global** (`UPPER`), or **low** (`x`). Scanning 
 
 Top-level globals are defined in an acyclic sequence and are **level-polymorphic** (in the spirit of Quine’s *typical ambiguity*): their internal levels shift uniformly to fit any call site.
 
+Try each line separately.
+
 ```text
 {$x: <$x> $x}                           -- REJECTED: $x bound at -1, used at 0
-{$f: {$x: <$f> (<$f> $x)}}              -- ACCEPTED: $f at -1, $x at -2 (Church 2)
+{$f: {$x: <$f> <$f> $x}}                -- ACCEPTED: $f at -1, $x at -2 (Church 2)
 <{p: {"host": "api", "port": p}}> 8080  -- ACCEPTED: low var p ignores level shifts
 ```
 
@@ -97,7 +111,7 @@ Pass a file, `-e`, or stdin. Standard JSON is valid (subject to Python’s nesti
 | `<{x: x + 1}> 4` | `5` | Function application |
 | `<{"prod": 443, env: 8080}> "dev"` | `8080` | Object lookup with fallback |
 | `<{[x,y]: x - y}> [5,2]` | `3` | Pair destructuring |
-| `< {x: x * x}> [2,3]` | `[4,9]` | Map over array |
+| `<<Map> {x: x * x}> [2,3]` | `[4,9]` | Map over array |
 | `{"a":1} <Merge> {"a":2}` | `{"a":2}` | Recursive right-biased merge |
 | `<If> [true, 7, 1/0]` | `7` | Lazy conditional |
 
@@ -106,9 +120,11 @@ Pass a file, `-e`, or stdin. Standard JSON is valid (subject to Python’s nesti
 `==` and `!=` ignore object key order (recursively) and use the last value for duplicate keys. Arrays are ordered; booleans and numbers are distinct.
 
 ```text
-{"a":1,"b":2} == {"b":2,"a":1}   -- true
-[1,2] == [2,1]                   -- false
-[true] == [1]                    -- false
+[
+  {"a":1,"b":2} == {"b":2,"a":1},  -- true
+  [1,2] == [2,1],                  -- false
+  [true] == [1]                    -- false
+]
 ```
 
 ## Stratification
@@ -177,15 +193,27 @@ RENDER = {[env, svc]:
   }> (BASE_SVC <Merge> svc <Merge> (<ENV_OVERLAY> env))
 };
 
-< {s: <RENDER> ["prod", s]}> SERVICES
+<<Map> {s: <RENDER> ["prod", s]}> SERVICES
 ```
 
 ## Checks and limits
 
 - **`--check-only`**: Parses and verifies scope, stratification, and purity without evaluating, printing `OK` on success. Runtime errors (division by zero, missing keys, calling non-functions like `<3> 4`) still raise `EvalErr` (stderr, exit 1).
-- **Functions & laziness**: Programs can return functions (e.g., ` {x: x+1}`). Unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
+- **Functions & laziness**: Programs can return functions (e.g., `{x: x+1}`). Unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
 - **Static purity check**: Tracks one bit per expression and checks both `If` branches. Objects with fallbacks contain a function and are not plain data. The check is conservative—`<{n: n+1}> (<{$x:$x}> 42)` is rejected even though the inner call returns a number—while indirect calls can defer failure to runtime (`<<{$f: {z: <$f> {y:y}}}> {x:x}> null` passes static checks, then fails when low binder `x` receives a function).
-- **`--sandbox`**: Disallows `$` variables and enforces the defaults below. In Python, pass a fresh `Budget` to `run` per program to customize limits.  \vert{} Resource \vert{} Default \vert{} Python field \vert{} CLI override \vert{} \vert{} --- \vert{} ---: \vert{} --- \vert{} --- \vert{} \vert{} Tokens \vert{} 2,000 \vert{} `max_tokens` \vert{} \vert{} \vert{} Delimiter nesting \vert{} 64 \vert{} `max_nesting` \vert{} \vert{} \vert{} Evaluation steps \vert{} 5,000 \vert{} `max_steps` \vert{} `--max-steps` \vert{} \vert{} Counted allocations in nodes \vert{} 20,000 \vert{} `max_alloc_nodes` \vert{} \vert{} \vert{} Output nodes \vert{} 2,000 \vert{} `max_output_nodes` \vert{} `--max-output` \vert{} \vert{} Evaluation depth \vert{} 128 \vert{} `max_eval_depth` \vert{} \vert{} \vert{} Integer bits \vert{} 128 \vert{} `max_int_bits` \vert{} \vert{}  Repeatedly applying `{x: [x,x]}` doubles leaves per step even without `$` variables. These limits bound that growth, but do not cap input bytes, string length, total memory, or wall-clock time—use OS-level process limits for untrusted input. No strong normalization proof is claimed for the full language.
+- **`--sandbox`**: Disallows `$` variables and enforces the defaults below. In Python, pass a fresh `Budget` to `run` per program to customize limits.
+
+| Resource | Default | Python field | CLI override |
+| --- | ---: | --- | --- |
+| Tokens | 2,000 | `max_tokens` | |
+| Delimiter nesting | 64 | `max_nesting` | |
+| Evaluation steps | 5,000 | `max_steps` | `--max-steps` |
+| Counted allocations in nodes | 20,000 | `max_alloc_nodes` | |
+| Output nodes | 2,000 | `max_output_nodes` | `--max-output` |
+| Evaluation depth | 128 | `max_eval_depth` | |
+| Integer bits | 128 | `max_int_bits` | |
+
+Repeatedly applying `{x: [x,x]}` doubles leaves per step even without `$` variables. These limits bound that growth, but do not cap input bytes, string length, total memory, or wall-clock time—use OS-level process limits for untrusted input. No strong normalization proof is claimed for the full language.
 
 ## License and credit
 
