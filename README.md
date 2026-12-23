@@ -35,6 +35,37 @@ Try these three examples one line at a time.
 <{p: {"host": "api", "port": p}}> 8080  -- ACCEPTED: low var p ignores level shifts => {"host": "api", "port": 8080}
 ```
 
+## Who is Ada’s manager’s manager?
+
+You can apply a JSON object just like a function. So what happens if
+you give an ordinary JSON object to the Church numeral two?
+
+```text
+TWICE = {$f: {$x: <$f> (<$f> $x)}};
+
+MANAGER = {
+  "Ada": "Grace",
+  "Grace": "Edsger",
+  "Edsger": "Alan",
+  "Alan": "Emmy"
+};
+
+<<TWICE> MANAGER> "Ada"
+```
+
+You get `"Edsger"`. The first lookup takes you from Ada to Grace and
+the second from Grace to Edsger.
+
+Now replace just the last line with
+
+```text
+<<<TWICE> TWICE> MANAGER> "Ada"
+```
+
+You get `"Emmy"`. Applying `TWICE` to itself gives you four lookups.
+The two occurrences of the global `TWICE` sit at different levels, which
+is allowed by [level polymorphism](#in-what-sense-are-globals-polymorphic).
+
 ## Quick start
 
 The [interpreter](NewfoundJSON.py) uses only the Python standard library. Run these commands from the directory containing `NewfoundJSON.py` with Python 3.10 or later.
