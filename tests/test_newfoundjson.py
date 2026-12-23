@@ -328,9 +328,29 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.cli("-e", "<Map> {x:x}").stdout, "<Map> {x: x}\n")
         self.assertEqual(self.cli("-e", '{"a":1,"b":2} == {"b":2,"a":1}').stdout, "true\n")
 
-    def test_documented_overlay(self):
-        example = (ROOT / "examples/overlay.sj").read_text(encoding="utf-8")
+    def test_documented_failover(self):
+        example = (ROOT / "examples/failover.sj").read_text(encoding="utf-8")
         self.assertIn(example, (ROOT / "README.md").read_text(encoding="utf-8"))
+        output = self.cli("--pretty", "examples/failover.sj").stdout
+        london = "https://lon.example.com"
+        frankfurt = "https://fra.example.com"
+        dublin = "https://dub.example.com"
+        self.assertEqual(json.loads(output), {
+            "normal": {
+                "/orders": london, "/returns": london,
+                "/search": frankfurt, "/images": dublin,
+            },
+            "londonDown": {
+                "/orders": frankfurt, "/returns": frankfurt,
+                "/search": frankfurt, "/images": dublin,
+            },
+            "bothDown": {
+                "/orders": dublin, "/returns": dublin,
+                "/search": dublin, "/images": dublin,
+            },
+        })
+
+    def test_sandbox_overlay(self):
         output = self.cli("--sandbox", "--pretty", "examples/overlay.sj").stdout
         self.assertIn("\n  {", output)
         gateway, worker = json.loads(output)

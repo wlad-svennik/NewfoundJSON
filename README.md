@@ -88,8 +88,8 @@ Requires Python 3.10+ (standard library only). From the directory containing [Ne
 
 ```bash
 python3 NewfoundJSON.py -e '<{p: {"host": "localhost", "port": p}}> 8080' --pretty
-python3 NewfoundJSON.py --sandbox --check-only examples/overlay.sj
-python3 NewfoundJSON.py --sandbox --pretty examples/overlay.sj
+python3 NewfoundJSON.py --check-only examples/failover.sj
+python3 NewfoundJSON.py --pretty examples/failover.sj
 python3 NewfoundJSON.py --self-test
 python3 -m unittest discover -s tests
 ```
@@ -157,45 +157,57 @@ Level checking runs in $O(N)$ expected time using a per-name stack of binding le
 
 ## Configuration example
 
-[examples/overlay.sj](examples/overlay.sj) merges service defaults, per-service overrides, and an environment overlay, then maps `RENDER` over each service. Both production services use TLS on port 443; `gateway` gets a rate limit of `5000` and `canary-worker` gets `250`.
+Suppose London goes down and you redirect its traffic to Frankfurt.
+Now Frankfurt goes down too. Where should a request for `/orders` go?
+
+[examples/failover.sj](examples/failover.sj) generates three proxy configurations
+from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.sj`.
 
 ```text
-BASE_SVC = {
-  "replicas": 1,
-  "net": {"host": "0.0.0.0", "port": 8080, "tls": false},
-  "features": {"canary": false, "rate_limit": 100}
+THEN = {[$f, $g]: {x: <$g> <$f> x}};
+
+ORIGIN = {
+  "lon": "https://lon.example.com",
+  "fra": "https://fra.example.com",
+  "dub": "https://dub.example.com"
 };
 
-ENV_OVERLAY = {
-  "prod":    {"replicas": 6, "net": {"port": 443, "tls": true}},
-  "staging": {"replicas": 2, "net": {"port": 8443, "tls": true}},
-  env:       {"replicas": 1}
-};
+NO_LON = {"lon": "fra", r: r};
+NO_FRA = {"fra": "dub", r: r};
 
-SERVICES = [
-  {"name": "gateway"},
-  {"name": "canary-worker", "features": {"canary": true}}
-];
+PROXY = {$resolve: {
+  "/orders":  <$resolve> "lon",
+  "/returns": <$resolve> "lon",
+  "/search":  <$resolve> "fra",
+  "/images":  <$resolve> "dub"
+}};
 
-RENDER = {[env, svc]:
-  <{m:
-    m <Merge> {
-      "env": env,
-      "secure": <<m> "net"> "tls"
-                <And> (<<m> "net"> "port" == 443 <Or> <<m> "net"> "port" == 8443),
-      "features": {
-        "rate_limit": <If> [
-          env == "prod" <And> <Not> (<<m> "features"> "canary"),
-          5000,
-          250
-        ]
-      }
-    }
-  }> (BASE_SVC <Merge> svc <Merge> (<ENV_OVERLAY> env))
-};
-
-<<Map> {s: <RENDER> ["prod", s]}> SERVICES
+{
+  "normal":     <PROXY> ORIGIN,
+  "londonDown": <PROXY> (NO_LON <THEN> ORIGIN),
+  "bothDown":   <PROXY> (NO_LON <THEN> NO_FRA <THEN> ORIGIN)
+}
 ```
+
+Each configuration maps paths to full URLs. Here are the destination cities.
+
+| Route | Normal | London down | Both down |
+| --- | --- | --- | --- |
+| `/orders` | London | Frankfurt | Dublin |
+| `/returns` | London | Frankfurt | Dublin |
+| `/search` | Frankfurt | Frankfurt | Dublin |
+| `/images` | Dublin | Dublin | Dublin |
+
+`PROXY` takes a function that turns a region code into a URL. Normally that
+function is just the JSON object `ORIGIN`. Each failover rule redirects one
+region and leaves the others alone thanks to the fallback `r: r`.
+
+**Why compose the rules?** Merging the two redirects would still send
+`/orders` to Frankfurt. `THEN` builds a function that applies each rule in
+turn. For `/orders`, `NO_LON` changes `"lon"` to `"fra"`, `NO_FRA` changes
+`"fra"` to `"dub"`, and `ORIGIN` looks up Dublin's URL.
+
+Add a route to `PROXY` once and it appears in all three configurations.
 
 ## Checks and limits
 
