@@ -115,29 +115,28 @@ See [level polymorphism](#level-polymorphism).
 
 ## The pico-type system
 
-NewfoundJSON enforces an integer-level **pico-type system** in a single $O(N)$ left-to-right pass.
+To prevent infinite loops (like `{$x: <$x> $x}`) without a full type system, NewfoundJSON enforces an integer-level **pico-type system** in a single $O(N)$ left-to-right pass.
 
-Variables are **high** (`$x`), **global** (`UPPER`), or **low** (`x`). Scanning left-to-right (ignoring strings and comments):
+- `{"key": expr}` — standard JSON object.
+- `{x: expr}` — **low** lambda (accepts only pure, closure-free JSON; exempt from the level rule).
+- `{$x: expr}` — **high** lambda (accepts any value, including lambdas; subject to the level rule).
+- `<f> x` — applies `f` (a lambda or JSON object) to `x`.
+- `UPPER` — **global** definition (acyclic; shifts uniformly to fit any call site).
+
+Scanning left-to-right from level `0` (ignoring strings and comments):
 
 - `{` decrements the level; `}` increments it.
 - `<` increments the level; `>` decrements it.
 
-**Rule:** Every occurrence of a `$high` variable must sit at the same integer level.
-
-- `{"key": expr}` — standard JSON (when `expr` is a JSON value).
-- `{x: expr}` — low lambda (accepts only pure, closure-free JSON; analogous to strongly Cantorian sets in NF, exempt from the level rule).
-- `{$x: expr}` — `$high` lambda (accepts any value, including lambdas, subject to the level rule).
-- `<f> x` — applies `f` (a lambda or JSON object) to `x`.
-
-Top-level globals are defined in an acyclic sequence and are **level-polymorphic** (in the spirit of Quine’s *typical ambiguity*): their internal levels shift uniformly to fit any call site.
-
-Try each line separately.
+**Rule:** Every occurrence of a high variable (`$x`)—both its binding and all its uses—must sit at the same integer level.
 
 ```text
-{$x: <$x> $x}                           -- REJECTED: $x bound at -1, used at 0
+{$x: <$x> $x}                           -- REJECTED: $x bound at -1, used at 0 and -1
 {$f: {$x: <$f> <$f> $x}}                -- ACCEPTED: $f at -1, $x at -2 (Church 2)
 <{p: {"host": "api", "port": p}}> 8080  -- ACCEPTED: low var p ignores level shifts
 ```
+
+See [Stratification](#stratification) for level polymorphism and the full rules.
 
 ## Quick start
 
@@ -187,37 +186,47 @@ Pass a file, `-e`, or stdin. Standard JSON is valid (subject to Python’s nesti
 
 ## Stratification
 
-Stratification starts at level `0`; only `{`, `}`, `<`, and `>` change it.
+Because only `{`, `}`, `<`, and `>` affect the level counter, data structures and function bodies shift levels in lockstep:
 
 ```text
 APPLY = {$f: {$x: <$f> $x}};
 INC = {n: n + 1};
-<<APPLY> INC> 41 -- 42
+<<APPLY> INC> 41  -- 42
 ```
 
-Here `$f` is bound at `−1` and `$x` at `−2`. In `<$f> $x`, `<` raises the level to `−1` for `$f`, and `>` returns it to `−2` for `$x`. Low variables ignore level shifts: `{x: {"copy": x}}` is valid, while `{$x: {"copy": $x}}` is rejected.
+Here `$f` is bound at `-1` and `$x` at `-2`. Inside `<$f> $x`, `<` raises the level to `-1` for `$f`, and `>` returns it to `-2` for `$x`.
+
+Low variables are exempt from this rule—analogous to strongly Cantorian sets in Quine’s *New Foundations*—because they can only hold pure, closure-free JSON. Thus `{x: {"copy": x}}` is valid, while `{$x: {"copy": $x}}` is rejected (`$x` is bound at `-1` but used at `-2`).
+
+### Why this blocks infinite loops
+
+In the untyped lambda calculus, non-termination comes from self-application—most famously the $\Omega$ combinator, `<{$x: <$x> $x}> {$x: <$x> $x}`, which reduces to itself forever.
+
+Stratification rules this out directly. In `<f> x`, the `<...>` brackets place `f` one level above `x`, so a local variable `$x` cannot be applied to itself without occupying two different levels at once (`0` and `-1`). Because the same holds for fixed-point combinators (like $Y$) and top-level definitions are acyclic, there is no way to build an unbounded recursive loop.
 
 ### Level polymorphism
 
-Self-application fails for locals (`{$x: <$x> $x}` uses `$x` at `0` and `−1`) but works for globals:
+Self-application fails for locals (`{$x: <$x> $x}` uses `$x` at `0` and `-1`) but works for globals:
 
 ```text
 ID = {$x: $x};
-<ID> ID -- {$x: $x}
+<ID> ID  -- {$x: $x}
 ```
 
-In `<ID> ID`, the first `ID` is at level `1` and the second at `0`. Because globals have no free locals, adding a constant to all internal levels preserves every equality, allowing each occurrence to start at its own level.
+In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because top-level globals are acyclic and have no free locals, shifting all internal levels by a constant preserves every equality (in the spirit of Quine’s *typical ambiguity*), allowing each occurrence to start at its own level.
 
 ### Complexity and sign convention
 
-Level checking runs in $O(N)$ expected time using a per-name stack of binding levels (purity checking is a separate pass; evaluation can take much longer). Internally, the interpreter tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `−1` and `0`.
+Level checking runs in $O(N)$ expected time using a per-name stack of binding levels (purity checking is a separate pass; evaluation can take much longer). Internally, the interpreter tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
 ## Checks and limits
 
-- **`--check-only`**: Parses and verifies scope, stratification, and purity without evaluating, printing `OK` on success. Runtime errors (division by zero, missing keys, calling non-functions like `<3> 4`) still raise `EvalErr` (stderr, exit 1).
-- **Functions & laziness**: Programs can return functions (e.g., `{x: x+1}`). Unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
-- **Static purity check**: Tracks one bit per expression and checks both `If` branches. Objects with fallbacks contain a function and are not plain data. The check is conservative—`<{n: n+1}> (<{$x:$x}> 42)` is rejected even though the inner call returns a number—while indirect calls can defer failure to runtime (`<<{$f: {z: <$f> {y:y}}}> {x:x}> null` passes static checks, then fails when low binder `x` receives a function).
-- **`--sandbox`**: Disallows `$` variables and enforces the defaults below. In Python, pass a fresh `Budget` to `run` per program to customize limits.
+Stratification is designed to achieve **termination** (strong normalization in the core calculus) by ruling out unbounded self-application. Even so, terminating programs can still blow up in size—repeatedly applying `{x: [x, x]}` doubles the output at every step without using `$` variables—and no formal strong normalization proof is claimed for the full language. Static checks and runtime budgets cover the gap.
+
+- **`--check-only`**: Verifies scope, stratification, and purity without evaluating, printing `OK` on success. Runtime errors (division by zero, missing keys, calling non-functions like `<3> 4`) still raise `EvalErr` (stderr, exit 1).
+- **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
+- **Static purity check**: Tracks one bit per expression (checking both `If` branches) to ensure low lambdas only receive closure-free JSON. Objects with fallbacks contain a function and count as impure. The check is conservative—`<{n: n + 1}> (<{$x: $x}> 42)` is rejected even though the inner call returns a number—while indirect calls can defer failure to runtime (`<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes static checks, then fails when low binder `x` receives a function).
+- **`--sandbox`**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
 
 | Resource | Default | Python field | CLI override |
 | --- | ---: | --- | --- |
@@ -229,7 +238,7 @@ Level checking runs in $O(N)$ expected time using a per-name stack of binding le
 | Evaluation depth | 128 | `max_eval_depth` | |
 | Integer bits | 128 | `max_int_bits` | |
 
-Repeatedly applying `{x: [x,x]}` doubles leaves per step even without `$` variables. These limits bound that growth, but do not cap input bytes, string length, total memory, or wall-clock time—use OS-level process limits for untrusted input. No strong normalization proof is claimed for the full language.
+These limits do not cap input bytes, string length, total memory, or wall-clock time—use OS-level process limits for untrusted input.
 
 ## License and credit
 
