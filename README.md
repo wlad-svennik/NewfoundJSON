@@ -1,9 +1,25 @@
-# NewfoundJSON
+# Introducing my creation, [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-NewfoundJSON extends JSON with functions, object lookups and configuration
-overlays. The interpreter is a [single Python file](NewfoundJSON.py) and uses
-only the standard library. Its rules for higher-order functions draw on
-Quine’s New Foundations (NF) and the Axiom of Counting (AxCount).
+**Quine’s New Foundations (NF) and JSON had a baby.**
+
+Take an ordinary JSON object, `{"x": 42}`. Now remove the quotation marks.
+You’ve got `{x: 42}`, a function that returns 42 whatever JSON value you give it.
+
+Write `<f> x` to apply `f` to `x`. The same syntax works for a JSON object
+and for a lambda.
+
+| Expression | What happens | Result |
+| --- | --- | --- |
+| `<{"x": 42}> "x"` | Look up the key `"x"` | `42` |
+| `<{x: 42}> "anything"` | Apply the constant function | `42` |
+
+Oh, and it’s got what I call a **pico-type system** (a term I’ve invented
+for your edification). How big is a type? One integer. You can infer these
+[levels](#stratification) in a single left-to-right pass.
+
+I drew on NF and the Axiom of Counting (AxCount) for the design.
+The [interpreter](NewfoundJSON.py) fits in one Python file and uses only
+the standard library.
 
 ## Quick start
 
@@ -28,10 +44,9 @@ The first command binds `p` to `8080` and prints the resulting object.
 
 Supply a file, use `-e`, or pipe a program to standard input. Ordinary JSON
 works directly, subject to Python’s nesting and numeric limits. The interpreter
-rejects non-finite numbers. A program can also begin with definitions such as
-`PORT = 8080;` followed by one final expression. Each definition can refer
-to earlier definitions and built-ins. A double hyphen starts a line comment
-outside a string.
+rejects non-finite numbers. A program consists of optional definitions such as
+`PORT = 8080;` followed by one expression. A double hyphen starts a line
+comment outside a string.
 
 ## Functions and lookups
 
@@ -52,8 +67,31 @@ a Boolean. Both `And` and `Or` short-circuit.
 
 ## Stratification
 
-The following program evaluates to `42`. The outer function receives a
-function as its argument. The inner function applies it to a value.
+There are three sorts of names.
+
+| Kind | How to recognise it | Examples | What it can stand for |
+| --- | --- | --- | --- |
+| Low | Starts with a lowercase letter or underscore | `x`, `cfg` | Pure JSON data |
+| High | Has a `$` prefix | `$f`, `$x` | Any value, including a function |
+| Global | Starts with a capital letter | `INC`, `If` | A top-level definition or a built-in |
+
+Both `{x: expr}` and `{$x: expr}` are lambdas. The dollar sign makes the
+parameter high. Here’s how to work out its type.
+
+Start at zero and scan from left to right. Ignore brackets inside strings
+and comments.
+
+| When you see | Change in level |
+| --- | ---: |
+| `{` | −1 |
+| `}` | +1 |
+| `<` | +1 |
+| `>` | −1 |
+
+All other tokens leave the level alone. The cardinal rule is that **every
+use of a high variable must be at the level where it was bound**.
+
+Try it on `APPLY`. This program returns `42`.
 
 ```text
 APPLY = {$f: {$x: <$f> $x}};
@@ -61,22 +99,50 @@ INC = {n: n + 1};
 <<APPLY> INC> 41
 ```
 
-Inside `APPLY`, the first opening brace binds `$f` at depth 1. The next
-brace binds `$x` at depth 2. In `<$f> $x`, the angle brackets bring the
-depth back to 1 for the use of `$f`, then restore it to 2 for `$x`.
-In contrast, `{$x: <$x> $x}` uses the same variable at two depths and fails
-the check.
+The two opening braces bind `$f` at −1 and `$x` at −2. In `<$f> $x`, the
+`<` takes you back up to −1 just in time for `$f`. The `>` takes you down
+to −2 again for `$x`.
 
-| Name | Values | Rule |
-| --- | --- | --- |
-| `x`, `cfg` | Pure JSON data (the Cantorian part) | May occur at any depth within scope |
-| `$f`, `$x` | Any value, including a function | Every use must match its binding depth |
-| `BASE`, `If` | Top-level definition or built-in | Independent of local depth |
+I took the idea for low variables from the strongly Cantorian objects of
+NF. A low variable can occur at any level in its scope. For instance,
+`{x: {"copy": x}}` works even though the second brace takes you down a
+level. Try `{$x: {"copy": $x}}` and you’ll get a stratification error.
+High variables follow the ordinary NF idea of giving each variable one
+type, without assuming that its value is strongly Cantorian.
 
-Only braces and angle brackets change depth. The stratification pass scans
-the tokens once and keeps a stack of binding depths per name. With expected
-constant-time dictionary operations this pass takes linear time in the input
-size. Evaluation can take much longer.
+### In what sense are globals polymorphic?
+
+You can define globals in sequence at the top of a program, each using
+any of the ones before it.
+
+Here’s the bit I like. Can you apply a function to itself? Try
+`{$x: <$x> $x}` and the checker objects. The two uses of `$x` in the body
+are at levels 0 and −1.
+
+Now give the identity function a global name and apply it to itself.
+
+```text
+ID = {$x: $x};
+<ID> ID
+```
+
+This returns `{$x: $x}`. In `<ID> ID`, the first `ID` occurs at level 1
+and the second at level 0. Why is that all right? A global definition has
+no free local variables. Add the same integer to all its levels and
+every equality of levels still holds. Each occurrence of `ID` can therefore
+start at its own level. That’s what I mean by **polymorphic in its level**.
+
+### What takes linear time?
+
+For an input of length $N$, inferring and checking the integer levels
+takes $O(N)$ expected time. The checker keeps a stack of binding levels for
+each name, with expected constant-time dictionary lookups. Purity checking
+is a separate pass, and evaluation can take much longer.
+
+If you read the code, you’ll see that the interpreter tracks `depth`,
+the negative of the level used here. Its error message for
+`{$x: <$x> $x}` says `bound at 1, used at 0`. In my convention those
+numbers are −1 and 0. Either way, they’re unequal.
 
 ## A configuration for two services
 
