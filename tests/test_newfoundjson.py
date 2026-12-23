@@ -313,9 +313,10 @@ class IntegrationTests(unittest.TestCase):
 
     def test_readme_application_examples(self):
         doc = (ROOT / "README.md").read_text(encoding="utf-8")
-        intro = doc.split("## The pico-type system", 1)[0]
-        grid, turns = [block.split("```", 1)[0] for block in intro.split("```text\n")[1:]]
-        expected = json.loads(intro.split("```json\n", 1)[1].split("```", 1)[0])
+        heading = "## What happens if you apply `TWICE` to `Map`?"
+        compass = doc.split(heading, 1)[1].split("\n## ", 1)[0]
+        grid, turns = [block.split("```", 1)[0] for block in compass.split("```text\n")[1:]]
+        expected = json.loads(compass.split("```json\n", 1)[1].split("```", 1)[0])
         self.assertEqual(expected, [["S", "S", "W"], ["E", "N", "W"]])
         self.assertEqual(render(grid), expected)
         self.assertEqual(render(turns), "N")

@@ -1,6 +1,63 @@
 # [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-A functional extension of JSON with a Quine *New Foundations*–inspired stratification checker.
+NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations*.
+
+## What happens when your backup fails?
+
+Your proxy normally sends `/orders` to London. If London goes down, Frankfurt
+takes over. If Frankfurt goes down too, how do you get those requests to Dublin?
+
+In NewfoundJSON, a JSON object doubles as a function. Write
+`NO_LON <THEN> NO_FRA` to apply the two redirects in order.
+
+[examples/failover.sj](examples/failover.sj) generates three proxy configurations
+from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.sj`.
+
+```text
+THEN = {[$f, $g]: {x: <$g> <$f> x}};
+
+ORIGIN = {
+  "lon": "https://lon.example.com",
+  "fra": "https://fra.example.com",
+  "dub": "https://dub.example.com"
+};
+
+NO_LON = {"lon": "fra", r: r};
+NO_FRA = {"fra": "dub", r: r};
+
+PROXY = {$resolve: {
+  "/orders":  <$resolve> "lon",
+  "/returns": <$resolve> "lon",
+  "/search":  <$resolve> "fra",
+  "/images":  <$resolve> "dub"
+}};
+
+{
+  "normal":     <PROXY> ORIGIN,
+  "londonDown": <PROXY> (NO_LON <THEN> ORIGIN),
+  "bothDown":   <PROXY> (NO_LON <THEN> NO_FRA <THEN> ORIGIN)
+}
+```
+
+Each configuration maps paths to full URLs. Here are the destination cities.
+
+| Route | Normal | London down | Both down |
+| --- | --- | --- | --- |
+| `/orders` | London | Frankfurt | Dublin |
+| `/returns` | London | Frankfurt | Dublin |
+| `/search` | Frankfurt | Frankfurt | Dublin |
+| `/images` | Dublin | Dublin | Dublin |
+
+`PROXY` takes a function that turns a region code into a URL. Normally that
+function is just the JSON object `ORIGIN`. For example, `<ORIGIN> "lon"` looks up
+London’s URL. Each failover rule redirects one region and leaves the others
+alone thanks to the fallback `r: r`.
+
+**Why compose the rules?** Merging the two redirects would leave `"lon"` pointing
+to `"fra"`. With `THEN`, the result of each lookup becomes the input to the next.
+For `/orders`, the full chain is `"lon"` → `"fra"` → `"dub"` → `"https://dub.example.com"`.
+
+Add a route to `PROXY` once and it appears in all three configurations.
 
 ## What happens if you apply `TWICE` to `Map`?
 
@@ -154,60 +211,6 @@ In `<ID> ID`, the first `ID` is at level `1` and the second at `0`. Because glob
 ### Complexity and sign convention
 
 Level checking runs in $O(N)$ expected time using a per-name stack of binding levels (purity checking is a separate pass; evaluation can take much longer). Internally, the interpreter tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `−1` and `0`.
-
-## Configuration example
-
-Suppose London goes down and you redirect its traffic to Frankfurt.
-Now Frankfurt goes down too. Where should a request for `/orders` go?
-
-[examples/failover.sj](examples/failover.sj) generates three proxy configurations
-from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.sj`.
-
-```text
-THEN = {[$f, $g]: {x: <$g> <$f> x}};
-
-ORIGIN = {
-  "lon": "https://lon.example.com",
-  "fra": "https://fra.example.com",
-  "dub": "https://dub.example.com"
-};
-
-NO_LON = {"lon": "fra", r: r};
-NO_FRA = {"fra": "dub", r: r};
-
-PROXY = {$resolve: {
-  "/orders":  <$resolve> "lon",
-  "/returns": <$resolve> "lon",
-  "/search":  <$resolve> "fra",
-  "/images":  <$resolve> "dub"
-}};
-
-{
-  "normal":     <PROXY> ORIGIN,
-  "londonDown": <PROXY> (NO_LON <THEN> ORIGIN),
-  "bothDown":   <PROXY> (NO_LON <THEN> NO_FRA <THEN> ORIGIN)
-}
-```
-
-Each configuration maps paths to full URLs. Here are the destination cities.
-
-| Route | Normal | London down | Both down |
-| --- | --- | --- | --- |
-| `/orders` | London | Frankfurt | Dublin |
-| `/returns` | London | Frankfurt | Dublin |
-| `/search` | Frankfurt | Frankfurt | Dublin |
-| `/images` | Dublin | Dublin | Dublin |
-
-`PROXY` takes a function that turns a region code into a URL. Normally that
-function is just the JSON object `ORIGIN`. Each failover rule redirects one
-region and leaves the others alone thanks to the fallback `r: r`.
-
-**Why compose the rules?** Merging the two redirects would still send
-`/orders` to Frankfurt. `THEN` builds a function that applies each rule in
-turn. For `/orders`, `NO_LON` changes `"lon"` to `"fra"`, `NO_FRA` changes
-`"fra"` to `"dub"`, and `ORIGIN` looks up Dublin's URL.
-
-Add a route to `PROXY` once and it appears in all three configurations.
 
 ## Checks and limits
 
