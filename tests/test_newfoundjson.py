@@ -313,10 +313,12 @@ class IntegrationTests(unittest.TestCase):
 
     def test_readme_application_examples(self):
         doc = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = doc.split("## Objects as functions", 1)[1].split("## The pico-type system", 1)[0]
-        examples = [block.split("```", 1)[0] for block in section.split("```text\n")[1:]]
-        self.assertEqual([render(src) for src in examples],
-                         [["Edsger", "Edsger", "Emmy"], "Emmy", 4])
+        intro = doc.split("## The pico-type system", 1)[0]
+        grid, turns = [block.split("```", 1)[0] for block in intro.split("```text\n")[1:]]
+        expected = json.loads(intro.split("```json\n", 1)[1].split("```", 1)[0])
+        self.assertEqual(expected, [["S", "S", "W"], ["E", "N", "W"]])
+        self.assertEqual(render(grid), expected)
+        self.assertEqual(render(turns), "N")
 
     def test_cli_stuck_terms_and_valid_functions(self):
         for args in (("-e", "<3> 4"), ("--sandbox", "--pretty", "-e", "[<3> 4]")):

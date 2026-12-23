@@ -2,58 +2,59 @@
 
 A functional extension of JSON with a Quine *New Foundations*–inspired stratification checker.
 
-## Objects as functions
+## What happens if you apply `TWICE` to `Map`?
 
-JSON objects are callable. `<MANAGER> "Ada"` looks up Ada’s manager.
-To look up her manager’s manager, write `<MANAGER> <MANAGER> "Ada"`.
-
-**Prefix application associates to the right.** `<f> <g> x` means `<f> (<g> x)`.
-To apply `f` to `g` first and then apply the result to `x`, write `<<f> g> x`.
-
-The Church numeral `TWICE` expresses the same two lookups by taking
-`MANAGER` as an argument. Applying `TWICE` to itself gives four lookups.
+Suppose each cell in a grid holds a compass direction. How do you reverse
+every direction while leaving the cells in place?
 
 ```text
 TWICE = {$f: {$x: <$f> <$f> $x}};
 
-MANAGER = {
-  "Ada": "Grace",
-  "Grace": "Edsger",
-  "Edsger": "Alan",
-  "Alan": "Emmy"
-};
+RIGHT = {"N":"E", "E":"S", "S":"W", "W":"N"};
 
-[
-  <MANAGER> <MANAGER> "Ada",      -- "Edsger"
-  <<TWICE> MANAGER> "Ada",        -- "Edsger"
-  <<<TWICE> TWICE> MANAGER> "Ada" -- "Emmy"
+OPPOSITE = <TWICE> RIGHT;
+CELLS    = <TWICE> Map;
+
+<<CELLS> OPPOSITE> [
+  ["N", "N", "E"],
+  ["W", "S", "E"]
 ]
 ```
 
-Starting from `"Grace"` in the last expression fails on the fourth lookup with `missing JSON key 'Emmy'`. Adding a fallback `x: x` returns unmatched keys unchanged (including typos).
+The result is
+
+```json
+[
+  ["S", "S", "W"],
+  ["E", "N", "W"]
+]
+```
+
+The same Church numeral, `TWICE`, does two different jobs.
+
+- `<TWICE> RIGHT` turns a quarter-turn into a half-turn. `RIGHT` is an ordinary JSON object. Two lookups take you from north to east to south.
+- `<TWICE> Map` turns a map over a list into a map over a matrix. The outer `Map` visits each row and the inner `Map` visits each cell in that row.
+
+**Prefix application associates to the right.** `<f> <g> x` means `<f> (<g> x)`.
+So `<RIGHT> <RIGHT> "N"` returns `"S"`. To apply `f` to `g` first and then
+apply the result to `x`, write `<<f> g> x`.
+
+### What if you apply `TWICE` to itself?
+
+Four quarter-turns bring you back to where you started.
 
 ```text
 TWICE = {$f: {$x: <$f> <$f> $x}};
-MANAGER = {
-  "Ada": "Grace",
-  "Grace": "Edsger",
-  "Edsger": "Alan",
-  "Alan": "Emmy",
-  x: x
-};
+RIGHT = {"N":"E", "E":"S", "S":"W", "W":"N"};
 
-<<<<TWICE> TWICE> TWICE> MANAGER> "Ada" -- "Emmy" (2^4 = 16 lookups)
+FOUR = <TWICE> TWICE;
+<<FOUR> RIGHT> "N"  -- "N"
 ```
 
-### Why `TWICE` accepts itself
-
-```text
-TWICE = {$f: {$x: <$f> <$f> $x}};
-<<<TWICE> TWICE> {n: n+1}> 0  -- 4
-```
-
-Trying the same thing with `{$t: <<$t> $t> {n: n+1}}` produces a stratification clash.
-Each use of a global (`TWICE`) can start at its own level. Both uses of a local (`$t`) must share one level, which fails when one sits inside an extra `<...>`. See [level polymorphism](#level-polymorphism).
+Each occurrence of the global `TWICE` can start at its own level.
+Try `{$t: <$t> $t}` and the checker rejects it. The two uses of the local
+`$t` must share a level, but only one sits inside `<...>`.
+See [level polymorphism](#level-polymorphism).
 
 ## The pico-type system
 
