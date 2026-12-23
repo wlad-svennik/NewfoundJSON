@@ -1,29 +1,43 @@
-# Introducing my creation, [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
+# Introducing my creation: [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-**Quine’s New Foundations (NF) and JSON had a baby.**
+Summary of NewfoundJSON: New Foundations (Quine) and JSON had a baby.
 
-Take an ordinary JSON object, `{"x": 42}`. Now remove the quotation marks.
-You’ve got `{x: 42}`, a function that returns 42 whatever JSON value you give it.
+The idea is that it's got a **pico-type system** (a concept I've invented for your edification).
+Type checking for the integer levels takes $O(N)$ time—literally a single left-to-right pass.
 
-Write `<f> x` to apply `f` to `x`. The same syntax works for a JSON object
-and for a lambda.
+The "high" variables have got `$` signs before them. The others are "global" (capitalised) or "low" (lowercase without `$`).
 
-| Expression | What happens | Result |
-| --- | --- | --- |
-| `<{"x": 42}> "x"` | Look up the key `"x"` | `42` |
-| `<{x: 42}> "anything"` | Apply the constant function | `42` |
+As you scan left-to-right:
 
-Oh, and it’s got what I call a **pico-type system** (a term I’ve invented
-for your edification). How big is a type? One integer. You can infer these
-[levels](#stratification) in a single left-to-right pass.
+- When you see `{`, the "type" (which is an integer only!) decrements.
+- When you see `}`, the "type" increments.
+- When you see `<`, the "type" increments.
+- When you see `>`, the "type" decrements.
 
-I drew on NF and the Axiom of Counting (AxCount) for the design.
-The [interpreter](NewfoundJSON.py) fits in one Python file and uses only
-the standard library.
+The cardinal rule is that, given a `$high` variable, **every occurrence of it must be at the same "type" level** (an integer!).
+
+- `{"key": expr}` is ordinary JSON when `expr` is a JSON value.
+- `{x: expr}` is a "low" lambda (only accepts pure, closure-free JSON).
+- `{$x: expr}` is a `$high` lambda (accepts anything, including other lambdas, subject to the level rule).
+- `<f> x` means apply `f` to `x`, where `f` can be either a JSON object (key lookup) or a lambda.
+
+You can also define global variables in an acyclic sequence at the top level.
+
+The low variables are inspired by the strongly Cantorian sets in New Foundations (flat pure JSON, exempt from the level rule). The `$high` ones are the general (not necessarily Cantorian) objects.
+
+And every global definition is **level-polymorphic**—in the spirit of Quine's *typical ambiguity*—meaning you can drop it into any integer level and its internal levels shift uniformly to fit.
+
+Try these three examples one line at a time.
+
+```text
+{$x: <$x> $x}                           -- REJECTED: $x bound at -1, used at 0 inside <...>
+{$f: {$x: <$f> (<$f> $x)}}              -- ACCEPTED: $f always at -1, $x always at -2 (Church 2)
+<{p: {"host": "api", "port": p}}> 8080  -- ACCEPTED: low var p ignores level shifts => {"host": "api", "port": 8080}
+```
 
 ## Quick start
 
-Run these commands from the directory containing `NewfoundJSON.py` with Python 3.10 or later.
+The [interpreter](NewfoundJSON.py) uses only the Python standard library. Run these commands from the directory containing `NewfoundJSON.py` with Python 3.10 or later.
 
 ```bash
 python3 NewfoundJSON.py -e '<{p: {"host": "localhost", "port": p}}> 8080' --pretty
@@ -67,29 +81,8 @@ a Boolean. Both `And` and `Or` short-circuit.
 
 ## Stratification
 
-There are three sorts of names.
-
-| Kind | How to recognise it | Examples | What it can stand for |
-| --- | --- | --- | --- |
-| Low | Starts with a lowercase letter or underscore | `x`, `cfg` | Pure JSON data |
-| High | Has a `$` prefix | `$f`, `$x` | Any value, including a function |
-| Global | Starts with a capital letter | `INC`, `If` | A top-level definition or a built-in |
-
-Both `{x: expr}` and `{$x: expr}` are lambdas. The dollar sign makes the
-parameter high. Here’s how to work out its type.
-
-Start at zero and scan from left to right. Ignore brackets inside strings
-and comments.
-
-| When you see | Change in level |
-| --- | ---: |
-| `{` | −1 |
-| `}` | +1 |
-| `<` | +1 |
-| `>` | −1 |
-
-All other tokens leave the level alone. The cardinal rule is that **every
-use of a high variable must be at the level where it was bound**.
+Start at level zero. Ignore brackets inside strings and comments.
+All tokens apart from the four brackets above leave the level alone.
 
 Try it on `APPLY`. This program returns `42`.
 
@@ -103,12 +96,9 @@ The two opening braces bind `$f` at −1 and `$x` at −2. In `<$f> $x`, the
 `<` takes you back up to −1 just in time for `$f`. The `>` takes you down
 to −2 again for `$x`.
 
-I took the idea for low variables from the strongly Cantorian objects of
-NF. A low variable can occur at any level in its scope. For instance,
+A low variable can occur at any level in its scope. For instance,
 `{x: {"copy": x}}` works even though the second brace takes you down a
 level. Try `{$x: {"copy": $x}}` and you’ll get a stratification error.
-High variables follow the ordinary NF idea of giving each variable one
-type, without assuming that its value is strongly Cantorian.
 
 ### In what sense are globals polymorphic?
 
