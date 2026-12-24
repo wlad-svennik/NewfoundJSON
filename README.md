@@ -1,6 +1,6 @@
 # [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations* which ensures that execution always finishes.
+NewfoundJSON extends JSON with higher-order functions. It uses **stratification**, a rule inspired by Quine’s *New Foundations*, to guarantee termination.
 
 [Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
 
@@ -115,9 +115,9 @@ Try `{$t: <$t> $t}` and the checker rejects it. The two uses of the local
 `$t` must share a level, but only one sits inside `<...>`.
 See [level polymorphism](#level-polymorphism).
 
-## The pico-type system
+## The stratification rule
 
-To prevent infinite loops (like `{$x: <$x> $x}`) without a full type system, NewfoundJSON enforces an integer-level **pico-type system** in a single $O(N)$ left-to-right pass.
+“Pico-type system” is just my name for **stratification**. The “type” of a high variable like `$x` is a single integer level. Every use of `$x` must be at the level where it was bound.
 
 - `{"key": expr}` — standard JSON object.
 - `{x: expr}` — **low** lambda (accepts only pure, closure-free JSON; exempt from the level rule).
@@ -125,12 +125,12 @@ To prevent infinite loops (like `{$x: <$x> $x}`) without a full type system, New
 - `<f> x` — applies `f` (a lambda or JSON object) to `x`.
 - `UPPER` — **global** definition (acyclic; shifts uniformly to fit any call site).
 
-Scanning left-to-right from level `0` (ignoring strings and comments):
+You can check stratification in one left-to-right pass. Start at level `0` and ignore strings and comments.
 
-- `{` decrements the level; `}` increments it.
-- `<` increments the level; `>` decrements it.
+- `{` lowers the level by one and `}` raises it by one.
+- `<` raises the level by one and `>` lowers it by one.
 
-**Rule:** Every occurrence of a high variable (`$x`)—both its binding and all its uses—must sit at the same integer level.
+In `{$x: $x}`, both occurrences of `$x` are at level `-1`. In `{$x: <$x> $x}`, the `<` raises the first use to level `0`, so the checker rejects it.
 
 ```text
 {$x: <$x> $x}                           -- REJECTED: $x bound at -1, used at 0 and -1
