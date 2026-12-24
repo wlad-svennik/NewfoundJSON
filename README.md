@@ -2,7 +2,7 @@
 
 NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations* which ensures that execution always finishes.
 
-[Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
+[Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
 
 ## What happens when your backup fails?
 
@@ -142,7 +142,20 @@ See [Stratification](#stratification) for level polymorphism and the full rules.
 
 ## Quick start
 
-Requires Python 3.10+ (standard library only). From the directory containing [NewfoundJSON.py](NewfoundJSON.py):
+### Native Lean interpreter
+
+With Bash and Lean 4.19.0 installed, build and run the failover example from the directory containing this README.
+
+```bash
+./native/build.sh
+./native/nfj --pretty examples/failover.sj
+```
+
+The compiled executable runs without Python. On the [failover benchmark](native/README.md#performance) it was 5.2× faster than the Python prototype with both processes running, and 15.1× faster including startup. Use the native CLI for trusted inputs. The Python prototype provides `--sandbox`.
+
+### Python prototype
+
+[NewfoundJSON.py](NewfoundJSON.py) requires Python 3.10+ and uses only the standard library.
 
 ```bash
 python3 NewfoundJSON.py -e '<{p: {"host": "localhost", "port": p}}> 8080' --pretty
@@ -219,26 +232,33 @@ In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because to
 
 ### Complexity and sign convention
 
-Level checking runs in $O(N)$ expected time using a per-name stack of binding levels (purity checking is a separate pass; evaluation can take much longer). Internally, the interpreter tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
+The Python prototype checks levels in $O(N)$ expected time using a per-name stack of binding levels. Purity checking is a separate pass and evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
 ## Checks and limits
 
 The [Lean proof](lean/NewfoundJSON.lean) establishes **strong normalisation** for the
 [formal model](lean/README.md#formal-scope). Every reduction sequence from a stratified
 expression ends, even when reducing inside a lambda. The model abstracts away
-object keys and scalar values. Its correspondence with the Python interpreter
-has yet to be verified.
+object keys and scalar values.
+
+The [native evaluator](native/Engine.lean) uses this theorem to justify recursion
+without a fuel limit. Lean proves that every successful evaluation of a parsed
+program follows the named evaluation rules and corresponds to a reduction
+sequence in the formal model. See [what Lean proves](native/README.md#what-lean-proves)
+for the precise scope. Compatibility with the Python prototype is tested
+empirically.
 
 Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all six
-[example certificates](lean/Certificates.lean).
+[example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
+interpreter and compare it with the Python prototype.
 
 A terminating program can still produce an enormous result. Each application
 of `{x: [x, x]}` doubles the number of leaves, even without `$` variables.
 
-- **`--check-only`**: Verifies scope, stratification, and purity without evaluating, printing `OK` on success. Runtime errors (division by zero, missing keys, calling non-functions like `<3> 4`) still raise `EvalErr` (stderr, exit 1).
+- **`--check-only`**: Verifies scope, stratification, and purity without evaluating, printing `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
 - **Static purity check**: Tracks one bit per expression (checking both `If` branches) to ensure low lambdas only receive closure-free JSON. Objects with fallbacks contain a function and count as impure. The check is conservative—`<{n: n + 1}> (<{$x: $x}> 42)` is rejected even though the inner call returns a number—while indirect calls can defer failure to runtime (`<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes static checks, then fails when low binder `x` receives a function).
-- **`--sandbox`**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
+- **`--sandbox` (Python only)**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
 
 | Resource | Default | Python field | CLI override |
 | --- | ---: | --- | --- |

@@ -58,7 +58,7 @@ The formal language keeps binding structure, signed levels, pattern shapes, high
 
 The model erases key names and scalar payloads. A lookup may select any existing field. An object with a fallback may also take that fallback. A scalar primitive may return an atom, and a conditional may select either branch. `Mix` permits arbitrary finite selections, combinations and reassemblies of the inputs. These choices let the proof ignore what specific number, key or collision policy is used.
 
-The theorem is about this formal reduction relation. The Python parser, static purity analysis, compiler from named syntax to the formal terms, and correspondence of the Python evaluator to the relation have **not** been verified in Lean. A stuck application counts as a normal form. Strong normalisation alone does not guarantee successful JSON output, confluence or a feasible resource bound.
+The [native Lean evaluator](../native/README.md#what-lean-proves) uses this theorem to justify its recursion. Its [soundness proof](../native/Engine.lean) relates successful runs on parsed expressions to this reduction relation. The Python implementation is tested against the native interpreter. Full equivalence between the two implementations remains unproved. A stuck application counts as a normal form. Strong normalisation alone does not guarantee successful JSON output, confluence or a feasible resource bound.
 
 ## Reproduce the examples
 

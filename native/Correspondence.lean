@@ -1,0 +1,221 @@
+/-
+Successful evaluation at the Python AST boundary. The named rules do not
+refer to the target reduction or to a proof of reachability. They keep the
+source argument order and successful call branches. Scalar operations use the
+executable specification in Scalar.lean. Erasure forgets their payloads.
+-/
+import Scalar
+
+namespace Bridge
+open NewfoundJSON NewfoundJSON.Language
+
+def arr (xs : List E) := xs.foldr (E.cell none) E.nil
+
+def keyLookup (xs : Fields) : E → Option E
+  | .lit "str" key => findLast key xs
+  | _ => none
+
+def boolLit (b : Bool) := E.lit "bool" (if b then "true" else "false")
+
+def depth : E → Nat
+  | .ref _ t | .obj t | .lam _ t => depth t + 1
+  | .cell _ a b | .ap a b => max (depth a) (depth b) + 1
+  | _ => 0
+
+/-- eval denotes a call to eval_expr. call is dispatch after the function
+and (normally) its argument have been evaluated. -/
+inductive Phase where | eval | call
+open Phase
+
+def callable : E → Bool
+  | .fn _ | .lam .. | .obj _ | .cell none (.obj _) (.lam ..) | .ap (.fn "Map") _ => true
+  | _ => false
+
+inductive Run : Phase → E → E → Prop where
+  | literal : Run eval (.lit k v) (.lit k v)
+  | builtin : Run eval (.fn op) (.fn op)
+  | global : Run eval t r → Run eval (.ref name t) r
+  | lambda : Run eval (.lam p b) (.lam p b)
+  | nil : Run eval .nil .nil
+  | cell : Run eval x x' → Run eval xs xs' →
+      Run eval (.cell k x xs) (.cell k x' xs')
+  | object : Run eval xs ys → Run eval (.obj xs) (.obj ys)
+  | strict : Run eval f f' → Run eval a a' → Run call (.ap f' a') r →
+      Run eval (.ap f a) r
+  | lazy : op ∈ ["If","And","Or"] → Run eval f (.fn op) →
+      Run call (.ap (.fn op) (arr xs)) r → Run eval (.ap f (arr xs)) r
+  | beta : bindArgs p a = some bs → Run eval (replace (dict bs) b) r →
+      Run call (.ap (.lam p b) a) r
+  | lookup : findLast key xs = some v →
+      Run call (.ap (table xs fb) (.lit "str" key)) v
+  | fallback : keyLookup xs a = none → bindArgs p a = some bs →
+      Run eval (replace (dict bs) b) r →
+      Run call (.ap (table xs (some (p,b))) a) r
+  | branchT : Run eval c (boolLit true) → Run eval t r →
+      Run call (.ap (.fn "If") (arr [c,t,e])) r
+  | branchF : Run eval c (boolLit false) → Run eval e r →
+      Run call (.ap (.fn "If") (arr [c,t,e])) r
+  | scalar : tags op = .prim → scalarEval op a = .ok (k,v) → Run call (.ap (.fn op) a) (.lit k v)
+  | short : op ∈ ["And","Or"] → flag = (op == "Or") → Run eval a (boolLit flag) →
+      Run call (.ap (.fn op) (arr [a,b])) (boolLit flag)
+  | both : op ∈ ["And","Or"] → flag = (op == "And") → Run eval a (boolLit flag) → Run eval b (boolLit result) →
+      Run call (.ap (.fn op) (arr [a,b])) (boolLit result)
+  | partialMap : callable f = true → Run call (.ap (.fn "Map") f) (.ap (.fn "Map") f)
+  | map : Run eval (arr (xs.map (E.ap f))) (arr ys) →
+      Run call (.ap (.ap (.fn "Map") f) (arr xs)) (arr ys)
+  | merge : Run call (.ap (.fn "Merge") (arr [table xs f,table ys g]))
+      (deepMerge (depth (fields ys)) xs ys f g)
+
+/-- Zero or more reductions in the published direct model. -/
+inductive Steps : Tm → Tm → Prop where
+  | refl : Steps t t
+  | one : Reduce t u → Steps t u
+  | trans : Steps t u → Steps u v → Steps t v
+
+theorem Steps.lift {a b} (p : Steps a b) (F : Tm → Tm)
+    (h : ∀ {x y}, Reduce x y → Reduce (F x) (F y)) : Steps (F a) (F b) := by
+  induction p with
+  | refl => exact .refl
+  | one e => exact .one (h e)
+  | trans _ _ i j => exact .trans i j
+
+theorem Steps.binary {a a' b b'} {op : B} (p : Steps a a') (q : Steps b b') :
+    Steps (.two op a b) (.two op a' b') :=
+  .trans (p.lift (fun t => .two op t b) (fun r => .left r))
+    (q.lift (.two op a') (fun r => .right r))
+
+theorem array_eq (ρ xs) : erase ρ (arr xs) = array (xs.map (erase ρ)) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change pair _ (erase ρ (arr xs)) = pair _ (array (xs.map (erase ρ)))
+    rw [ih]
+
+theorem beta_step {p a bs} (m : bindArgs p a = some bs) (b ρ) :
+    Reduce (app (erase ρ (.lam p b)) (erase ρ a)) (erase ρ (replace (dict bs) b)) := by
+  obtain ⟨ns,hc,mat⟩ := binding m ρ
+  rw [named_beta ns hc]
+  exact .beta mat
+
+theorem miss_step {p a bs} (m : bindArgs p a = some bs) (xs b ρ) :
+    Reduce (app (erase ρ (table xs (some (p,b)))) (erase ρ a))
+      (erase ρ (replace (dict bs) b)) := by
+  obtain ⟨ns,hc,mat⟩ := binding m ρ
+  rw [named_beta ns hc]
+  simp only [table,erase,erase_fields]
+  exact .miss mat
+
+theorem hit_step {xs key v} (h : findLast key xs = some v) (fb ρ) :
+    Reduce (app (erase ρ (table xs fb)) (.con .atom)) (erase ρ v) := by
+  cases fb with
+  | none =>
+    simp only [table,erase,erase_fields]
+    exact .lookup (find_payload h _)
+  | some f =>
+    cases f
+    simp only [table,erase,erase_fields]
+    exact .hit (find_payload h _)
+
+theorem map_step (ρ f xs) :
+    Reduce (erase ρ (.ap (.ap (.fn "Map") f) (arr xs)))
+      (erase ρ (arr (xs.map (E.ap f)))) := by
+  simp only [erase, array_eq, List.map_map]
+  simpa only [List.map_map] using (Reduce.map (f := erase ρ f) (xs := xs.map (erase ρ)))
+
+theorem bool_step {op} (h : op ∈ ["And","Or"]) (a b flag ρ) :
+    Reduce (erase ρ (.ap (.fn op) (arr [a,b]))) (erase ρ (boolLit flag)) := by
+  simp at h
+  rcases h with rfl|rfl <;> exact .scalar
+
+/-- Every successful evaluation in the named semantics projects to a
+finite path, for any assignment of the remaining local variables. -/
+theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
+    Steps (erase ρ e) (erase ρ v) := by
+  induction run with
+  | literal | builtin | lambda | nil | partialMap _ => exact .refl
+  | global _ ih => exact ih
+  | cell _ _ ix iy => exact .binary ix iy
+  | object _ ih => exact ih.lift obj (fun e => .arg e)
+  | strict _ _ _ i j k => exact .trans (.binary i j) k
+  | lazy _ _ _ i j => exact .trans (.binary i .refl) j
+  | beta m _ ih => exact .trans (.one (beta_step m _ _)) ih
+  | lookup h => exact .one (hit_step h _ _)
+  | fallback _ m _ ih => exact .trans (.one (miss_step m _ _ _)) ih
+  | branchT _ _ _ ih => exact .trans (.one .yes) ih
+  | branchF _ _ _ ih => exact .trans (.one .no) ih
+  | scalar h _ =>
+    simp only [erase,h]
+    exact .one .scalar
+  | short h _ _ _ => exact .one (bool_step h _ _ _ _)
+  | both h _ _ _ _ _ => exact .one (bool_step h _ _ _ _)
+  | map _ ih => exact .trans (.one (map_step _ _ _)) ih
+  | merge => exact .one (.merge (deep_merge_sound _ _ _ _ _ _))
+
+/- Acyclic top-level definitions. As in _run, the interpreter caches
+evaluated right-hand sides. The model inlines source expressions. -/
+def emptyDefs : Defs := fun x => .g x
+
+def setDef (δ : Defs) (x : String) (e : E) : Defs :=
+  fun y => if x = y then link δ e else δ y
+
+def expand (δ : Defs) : Bindings → E → E
+  | [], t => link δ t
+  | (x,e)::ds, t => expand (setDef δ x e) ds t
+
+inductive Program : Defs → Bindings → E → E → Prop where
+  | done : Run eval (link δ e) (link δ v) → Program δ [] e (link δ v)
+  | more : Run eval (link δ e) (link δ v) →
+      Program (setDef δ x v) ds t r → Program δ ((x,e)::ds) t r
+
+def Progress (δ σ : Defs) := ∀ x ρ, Steps (erase ρ (δ x)) (erase ρ (σ x))
+
+theorem link_steps {δ σ} (h : Progress δ σ) (e ρ) :
+    Steps (erase ρ (link δ e)) (erase ρ (link σ e)) := by
+  induction e generalizing ρ with
+  | v | lit | fn | nil => exact .refl
+  | g x => exact h x ρ
+  | ref _ _ ih => exact ih ρ
+  | obj _ ih => exact (ih ρ).lift obj (fun e => .arg e)
+  | lam p _ ih =>
+    exact (ih (under (names p) ρ)).lift (.lam (shape p)) (fun e => .body e)
+  | cell _ _ _ ix iy => exact .binary (ix ρ) (iy ρ)
+  | ap _ _ ix iy => exact .binary (ix ρ) (iy ρ)
+
+theorem extend_progress {δ σ} (h : Progress δ σ) {e v}
+    (run : Run eval (link σ e) (link σ v)) (x) :
+    Progress (setDef δ x e) (setDef σ x v) := by
+  intro y ρ
+  simp only [setDef]
+  split
+  · exact .trans (link_steps h _ _) (forward run _)
+  · exact h y ρ
+
+theorem program_forward {σ ds t r} (p : Program σ ds t r)
+    {δ} (ok : Progress δ σ) (ρ) :
+    Steps (erase ρ (expand δ ds t)) (erase ρ r) := by
+  induction p generalizing δ with
+  | done h => exact .trans (link_steps ok _ _) (forward h _)
+  | more run _ ih => exact ih (extend_progress ok run _)
+
+theorem correspondence {ds t r} (p : Program emptyDefs ds t r) :
+    Steps (erase nilEnv (expand emptyDefs ds t)) (erase nilEnv r) :=
+  program_forward p (δ := emptyDefs) (fun _ _ => .refl) _
+
+theorem Steps.preserve {t u} (h : Steps t u) (sn : Terminates t) : Terminates u := by
+  induction h with
+  | refl => exact sn
+  | one r => exact sn.inv r
+  | trans _ _ i j => exact j (i sn)
+
+theorem result_normalises {ds t r} (p : Program emptyDefs ds t r)
+    (c : checked (erase nilEnv (expand emptyDefs ds t)) = true) :
+    Terminates (erase nilEnv r) :=
+  (correspondence p).preserve (checked_normalisation c)
+
+#print axioms named_beta
+#print axioms deep_merge_sound
+#print axioms forward
+#print axioms correspondence
+#print axioms result_normalises
+
+end Bridge

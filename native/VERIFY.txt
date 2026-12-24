@@ -1,0 +1,48 @@
+Checking NewfoundJSON
+'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_SN' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.checked_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Objects
+Checking Scalar
+Checking Correspondence
+'Bridge.named_beta' depends on axioms: [propext, Quot.sound]
+'Bridge.deep_merge_sound' depends on axioms: [propext]
+'Bridge.forward' depends on axioms: [propext, Quot.sound]
+'Bridge.correspondence' depends on axioms: [propext, Quot.sound]
+'Bridge.result_normalises' depends on axioms: [propext, Quot.sound]
+Checking Calls
+'Bridge.no_infinite_calls' depends on axioms: [propext, Quot.sound]
+Checking Checker
+'Bridge.typical_ambiguity' depends on axioms: [propext, Quot.sound]
+'Bridge.program_checked' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_calls' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_result' depends on axioms: [propext, Quot.sound]
+Checking MergeDepth
+'Bridge.merge_stable' depends on axioms: [propext, Quot.sound]
+Checking Link
+'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
+Checking Engine
+'Native.evaluate' depends on axioms: [propext, Quot.sound]
+'Native.run_sound' depends on axioms: [propext, Quot.sound]
+Checking Laws
+'Native.add_exact' depends on axioms: [propext, Quot.sound]
+'Native.sub_exact' depends on axioms: [propext, Quot.sound]
+'Native.mul_exact' depends on axioms: [propext, Quot.sound]
+'Native.last_key_wins' depends on axioms: [propext]
+Checking Parser
+Checking Purity
+Checking Main
+'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
+...........................................
+----------------------------------------------------------------------
+Ran 43 tests in 1.020s
+
+OK
+219/219 matched, 120 values, 25 successful checks, 74 matched rejections
+Matched 26287 float literals
+Matched Map over 200000 integers

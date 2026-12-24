@@ -1,0 +1,60 @@
+# NewfoundJSON native
+
+NewfoundJSON compiles to a standalone executable from Lean 4.19.0. The [Python prototype](../NewfoundJSON.py) remains available for comparison and sandbox mode.
+
+## Try it
+
+From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
+
+```sh
+./build.sh
+./nfj --pretty ../examples/failover.sj
+./nfj --pretty ../examples/overlay.sj
+./nfj -e 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
+```
+
+The last command prints `4`. Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it.
+
+Use the native CLI on trusted inputs. The Python prototype retains the original `--sandbox` options and resource budgets. A termination proof gives no bound on practical runtime, memory consumption or stack usage. An invalid call can still produce an evaluation error.
+
+## What Lean proves
+
+The evaluator in [Engine.lean](Engine.lean) returns a value together with a proof of the named evaluation rules. The compiler erases those proofs. The executable does not need to generate a trace or invoke a proof checker each time it runs.
+
+* **Termination.** `Native.evaluate` uses well-founded recursion with no fuel argument. [Calls.lean](Calls.lean) derives accessibility of recursive calls from strong normalisation, descent to subterms, and a size decrease on transparent global references. The signed-level checker and treatment of top-level definitions are in [Checker.lean](Checker.lean).
+* **Soundness.** For any definitions and expression, if `Native.run ds t = .ok v`, then the level check succeeded and the value has a derivation under `Native.Exec`. After erasure, the fully expanded source reaches the result in zero or more reductions of the original model, and the result is strongly normalising. This is `Native.run_sound`. No successful derivation is assumed as input.
+* **Text interface.** `Native.evalText_sound` in [Main.lean](Main.lean) establishes that a successful text evaluation came from a parsed program that passed static purity checking and satisfies the preceding theorem. The syntax tree returned by the parser determines the meaning of the input for this theorem.
+* **Concrete operations.** [Correspondence.lean](Correspondence.lean) defines the named rules, including low-binder restrictions, short-circuiting, key lookup, fallbacks, map and deep merge. [Laws.lean](Laws.lean) proves that the last occurrence of a key wins and that addition, subtraction and multiplication of successfully decoded integer operands produce the corresponding Lean integer strings. [Link.lean](Link.lean) proves the compiler's optimised global linking traversal equal to the direct definition.
+* **Trust boundary.** The build imports the original [strong normalisation proof](../lean/NewfoundJSON.lean) directly. Its reduction relation abstracts scalar payloads and key names. The named rules use [Scalar.lean](Scalar.lean) as their executable scalar specification. There is no independent proof of IEEE-754 compatibility, full equivalence to CPython, rejection completeness, the text grammar, static purity policy or output formatting. The native build relies on Lean's compiler and runtime and the host toolchain.
+
+The three entry points `Native.evaluate`, `Native.run_sound` and `Native.evalText_sound` were checked by Lean with `--trust=0`. Their reported axiom dependencies are confined to `propext` and `Quot.sound`. See [VERIFY.txt](VERIFY.txt) for the clean build and test log.
+
+## Performance
+
+Median time per complete request on one Linux x86-64 machine with an AMD EPYC 9V74 CPU and Python 3.12.16. Each timed request includes input, parsing, static checks, evaluation, formatting and output. The persistent measurements reuse a process for each language. The one-shot measurements start a new process for each program.
+
+| Program | Persistent Python | Persistent native | Speedup | One-shot speedup |
+|---|---:|---:|---:|---:|
+| Failover | 0.774 ms | 0.150 ms | 5.2× | 15.1× |
+| Overlay | 1.307 ms | 0.244 ms | 5.4× | 14.7× |
+| Church 16 | 0.460 ms | 0.075 ms | 6.2× | 15.4× |
+| Map 1,000 integers | 19.234 ms | 2.981 ms | 6.5× | 11.6× |
+| Divide 1,000 integers by 3 | 13.014 ms | 5.240 ms | 2.5× | 8.0× |
+| Map 10,000 integers | 146.400 ms | 30.274 ms | 4.8× | 6.1× |
+
+[benchmark.py](benchmark.py) alternates the two implementations across seven rounds. Every measured output is compared byte for byte. Both configuration examples are flattened to one line for the line-based protocol. [BENCHMARK.txt](BENCHMARK.txt) records the full timings and repetition counts. Results depend on hardware, system load and the input program.
+
+## Reproduce
+
+Use Bash and the Lean 4.19.0 toolchain specified in `lean-toolchain`, with `lean` and `leanc` on the path. Python 3.10 or later is needed for comparisons. No Mathlib or pip dependencies are required.
+
+```sh
+./build.sh                # check all Lean modules and compile nfj
+python3 check.py          # prototype tests and direct comparisons
+python3 wide.py           # large arrays and floating-point cases
+python3 benchmark.py      # one-shot and persistent timings
+```
+
+`./verify.sh` combines the build and both test commands. The suite includes 43 original Python tests and 219 native comparisons covering 120 values, 25 successful static checks and 74 rejections. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals and all 200,000 results of an integer map. These tests are empirical checks of compatibility.
+
+NewfoundJSON is distributed under the [BSD 3-Clause licence](../LICENSE), copyright 2026 R. Gutin.

@@ -1,0 +1,18 @@
+Linux x86_64, Python 3.12.16
+Medians of seven alternating rounds, milliseconds per complete request.
+One-shot includes interpreter startup. Persistent uses a prewarmed process per language.
+Both read the same line, parse, check, evaluate, format and write the full result.
+All outputs are compared byte for byte. Times include pipe I/O.
+Program       Mode         Reps  Python ms    Lean ms   Speedup
+failover      one-shot        1    57.8570     3.8271     15.1x
+failover      persistent    150     0.7739     0.1500      5.2x
+overlay       one-shot        1    57.8771     3.9322     14.7x
+overlay       persistent    150     1.3071     0.2440      5.4x
+Church 16     one-shot        1    53.7600     3.4797     15.4x
+Church 16     persistent    200     0.4604     0.0748      6.2x
+Map 1000      one-shot        1    77.4452     6.6995     11.6x
+Map 1000      persistent     10    19.2341     2.9809      6.5x
+Divide 1000   one-shot        1    75.7861     9.4599      8.0x
+Divide 1000   persistent     10    13.0143     5.2400      2.5x
+Map 10000     one-shot        1   208.4252    34.0345      6.1x
+Map 10000     persistent      2   146.4003    30.2735      4.8x
