@@ -117,7 +117,7 @@ See [level polymorphism](#level-polymorphism).
 
 ## The stratification rule
 
-“Pico-type system” is just my name for **stratification**. The “type” of a high variable like `$x` is a single integer level. Every use of `$x` must be at the level where it was bound.
+NewfoundJSON uses **stratification**. Each high variable (`$x`) is bound at an integer level, and every use must occur at that same level.
 
 - `{"key": expr}` — standard JSON object.
 - `{x: expr}` — **low** lambda (accepts only pure, closure-free JSON; exempt from the level rule).
