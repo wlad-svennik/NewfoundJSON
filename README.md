@@ -313,7 +313,7 @@ A terminating program can still produce an enormous result. Each application
 of `{x: [x, x]}` doubles the number of leaves, even without `$` variables.
 
 - **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
-- **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
+- **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, 1/0]` → `42`).
 - **Checking for finitary values.** The static checker tracks one bit per expression and checks both branches of `If`. It can reject a call such as `<{n: n + 1}> (<{$x: $x}> 42)` even though the inner call would return a number. The interpreter also checks each low parameter at runtime. For example, `<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes the static checks, then fails when `x` receives a function.
 - **`--sandbox` (Python only)**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
 
