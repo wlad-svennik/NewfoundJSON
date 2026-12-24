@@ -291,6 +291,34 @@ In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because to
 
 The Python prototype checks levels in one pass over the parsed expression after expanding `let`. It takes $O(N)$ expected time using a per-name stack of binding levels. A separate pass checks for finitary arguments to low parameters. Evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
+### Implicit computational complexity
+
+Stratification guarantees termination. Does fixing the range of levels
+also guarantee polynomial time? In NewfoundJSON, you can use `$x` as often
+as you like at its assigned level.
+
+```text
+DUP = {$x: [$x, $x]};
+<DUP> <DUP> <DUP> 0
+```
+
+Square brackets leave the level unchanged, so both copies of `$x` are legal.
+The result contains eight zeros. With $n$ calls, the interpreter has to print
+$2^n$ zeros, even though the range of levels stays the same. The same example
+works with `{x: [x, x]}`.
+
+One aim of *implicit computational complexity* is to design language rules
+that guarantee bounds on running time. For example, Kazushige Terui’s
+[light affine lambda calculus](https://www.kurims.kyoto-u.ac.jp/~terui/lalcjournal.pdf)
+restricts duplication. At any fixed depth, every reduction strategy normalises
+terms in polynomial time.
+
+For a close parallel to [level polymorphism](#level-polymorphism), see
+[Proposition 4](https://arxiv.org/pdf/0801.1253#page=22) of Patrick Baillot
+and Damiano Mazza’s *Linear Logic by Levels and Bounded Time Complexity*.
+They show that the levels in a connected proof net are unique up to a uniform
+shift. In `<ID> ID`, we can shift the levels of each copy of `ID` independently.
+
 ## Checks and limits
 
 The [Lean proof](lean/NewfoundJSON.lean) establishes **strong normalisation** for the
@@ -308,9 +336,6 @@ empirically.
 Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all seven
 [example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
 interpreter and compare it with the Python prototype.
-
-A terminating program can still produce an enormous result. Each application
-of `{x: [x, x]}` doubles the number of leaves, even without `$` variables.
 
 - **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, 1/0]` → `42`).
