@@ -119,8 +119,15 @@ See [level polymorphism](#level-polymorphism).
 
 NewfoundJSON uses **stratification**. Each high variable (`$x`) is bound at an integer level, and every use must occur at that same level.
 
+A **finitary** value is a number, string, boolean, `null`, an array of
+finitary values, or an object with finitary fields and no fallback.
+
+For example, `{"a": 1}` is finitary even though you can use it as a
+lookup function. Adding a fallback, as in `{"a": 1, x: x}`, makes it
+non-finitary.
+
 - `{"key": expr}` — standard JSON object.
-- `{x: expr}` — **low** lambda (accepts only pure, closure-free JSON; exempt from the level rule).
+- `{x: expr}` — **low** lambda. Its parameter accepts only finitary values and can occur at any level.
 - `{$x: expr}` — **high** lambda (accepts any value, including lambdas; subject to the level rule).
 - `<f> x` — applies `f` (a lambda or JSON object) to `x`.
 - `UPPER` — **global** definition (acyclic; shifts uniformly to fit any call site).
@@ -219,9 +226,10 @@ and `<` raises it again, so `$f` is used at its binding level.
 
 Both parsers translate `let p = e in b` to `<{p: b}> (e)`. A sequence
 becomes nested applications, and each tuple pattern stays together.
-The usual purity and stratification rules apply. Neither `let` nor `in`
-changes the level. The body extends as far right as possible, so use
-parentheses to limit its scope, as in `2 * (let x = 3 in x+4)`.
+Low variables still require finitary values. High variables still obey
+stratification. Neither `let` nor `in` changes the level. The body extends
+as far right as possible, so use parentheses to limit its scope, as in
+`2 * (let x = 3 in x+4)`.
 
 ## Functions and lookups
 
@@ -258,7 +266,7 @@ INC = {n: n + 1};
 
 Here `$f` is bound at `-1` and `$x` at `-2`. Inside `<$f> $x`, `<` raises the level to `-1` for `$f`, and `>` returns it to `-2` for `$x`.
 
-Low variables are exempt from this rule—analogous to strongly Cantorian sets in Quine’s *New Foundations*—because they can only hold pure, closure-free JSON. Thus `{x: {"copy": x}}` is valid, while `{$x: {"copy": $x}}` is rejected (`$x` is bound at `-1` but used at `-2`).
+Low variables can occur at any level because they can only hold finitary values. This is analogous to strongly Cantorian sets in Quine’s *New Foundations*. Thus `{x: {"copy": x}}` is valid, while `{$x: {"copy": $x}}` is rejected (`$x` is bound at `-1` but used at `-2`).
 
 ### Why this blocks infinite loops
 
@@ -279,7 +287,7 @@ In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because to
 
 ### Complexity and sign convention
 
-The Python prototype checks levels in one pass over the parsed expression after expanding `let`. It takes $O(N)$ expected time using a per-name stack of binding levels. Purity checking is a separate pass and evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
+The Python prototype checks levels in one pass over the parsed expression after expanding `let`. It takes $O(N)$ expected time using a per-name stack of binding levels. A separate pass checks for finitary arguments to low parameters. Evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
 ## Checks and limits
 
@@ -302,9 +310,9 @@ interpreter and compare it with the Python prototype.
 A terminating program can still produce an enormous result. Each application
 of `{x: [x, x]}` doubles the number of leaves, even without `$` variables.
 
-- **`--check-only`**: Verifies scope, stratification, and purity without evaluating, printing `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
+- **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
-- **Static purity check**: Tracks one bit per expression (checking both `If` branches) to ensure low lambdas only receive closure-free JSON. Objects with fallbacks contain a function and count as impure. The check is conservative—`<{n: n + 1}> (<{$x: $x}> 42)` is rejected even though the inner call returns a number—while indirect calls can defer failure to runtime (`<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes static checks, then fails when low binder `x` receives a function).
+- **Checking for finitary values.** The static checker tracks one bit per expression and checks both branches of `If`. It can reject a call such as `<{n: n + 1}> (<{$x: $x}> 42)` even though the inner call would return a number. The interpreter also checks each low parameter at runtime. For example, `<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes the static checks, then fails when `x` receives a function.
 - **`--sandbox` (Python only)**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
 
 | Resource | Default | Python field | CLI override |

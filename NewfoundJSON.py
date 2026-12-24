@@ -30,7 +30,7 @@
 """
 NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 
-- Plain lowercase variables (x): Cantorian pure-JSON data (exempt from stratification).
+- Plain lowercase variables (x) hold finitary JSON values and can occur at any level.
 - $-prefixed variables ($f): higher-order variables (strictly stratified in O(n)).
 - Uppercase names (BASE): top-level acyclic definitions and built-in combinators.
 - Bare primitive operators: ==, !=, +, -, *, /, unary -.
@@ -647,7 +647,7 @@ def _check_levels(expr: Expr, globals_env: dict[str, Expr] | None = None) -> Non
 
 
 # =============================================================================
-# 6. Static 1-Bit Purity Checker
+# 6. Static one-bit check for finitary values
 # =============================================================================
 
 def is_pure_json(e: Expr) -> bool:
@@ -714,7 +714,7 @@ class _PurityChecker:
             self.infer(e.left)
             self.infer(e.right)
             return True
-        # Visit every child, even after finding an impure sibling. An unchecked
+        # Visit every child, even after finding a non-finitary sibling. An unchecked
         # sibling can itself contain an invalid call, including in a dead branch.
         if isinstance(e, Array):
             pure = True
@@ -784,7 +784,7 @@ def check_purity(ast: Expr, globals_env: dict[str, Expr] | None = None) -> bool:
 
 
 # =============================================================================
-# 7. Budgeted Substitution, Runtime Purity Wall, Deep Merge & Evaluator
+# 7. Budgeted substitution, runtime checks for finitary values, deep merge and evaluation
 # =============================================================================
 
 def pat_vars(p: Pat) -> set[str]:
@@ -1355,13 +1355,13 @@ def run_self_tests() -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="NewfoundJSON",
-        description="NF-stratified JSON superset with Cantorian data variables and sandbox mode.",
+        description="NF-stratified JSON superset with finitary data variables and sandbox mode.",
     )
     ap.add_argument("file", nargs="?", help="Input file (reads stdin if omitted and -e is not set)")
     ap.add_argument("-e", "--expr", help="Evaluate expression directly from the command line")
     ap.add_argument("--sandbox", action="store_true", help="Forbid $-variables and enforce resource budgets")
-    ap.add_argument("--check-only", action="store_true", help="Run parse, stratification, and purity checks without evaluating")
-    ap.add_argument("--pretty", action="store_true", help="Pretty-print pure JSON output")
+    ap.add_argument("--check-only", action="store_true", help="Check scope, stratification and finitary arguments without evaluating")
+    ap.add_argument("--pretty", action="store_true", help="Pretty-print finitary JSON output")
     ap.add_argument("--max-steps", type=int, default=5_000, help="Step budget in --sandbox mode (default: 5000)")
     ap.add_argument("--max-output", type=int, default=2_000, help="Output node budget in --sandbox mode (default: 2000)")
     ap.add_argument("--self-test", action="store_true", help="Run built-in test suite and exit")

@@ -1,6 +1,6 @@
-/- Conservative, static purity policy of the prototype. Inference caches
+/- Static check for finitary arguments in the prototype. Inference caches
    a summary for each global and visits both sides of every expression.
-   The evaluator also enforces low-binder purity independently. -/
+   The evaluator also checks that each low variable receives a finitary value. -/
 import Engine
 namespace Native.Purity
 open Bridge

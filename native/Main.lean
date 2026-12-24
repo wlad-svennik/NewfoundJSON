@@ -11,7 +11,7 @@ def evalText (src : String) : Except String E :=
     | .error msg => .error msg
     | .ok () => run ds t
 
-/-- The parser and the static purity pass need no correctness hypotheses
+/-- The parser and the static check for finitary arguments need no correctness hypotheses
     for the executable soundness result at the syntax-tree boundary. -/
 theorem evalText_sound {src v} (h : evalText src = .ok v) :
     ∃ ds t, Text.parse src = .ok (ds,t) ∧ Purity.check ds t = .ok () ∧
