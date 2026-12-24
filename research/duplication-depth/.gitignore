@@ -1,0 +1,4 @@
+*.olean
+__pycache__/
+/four.json
+/NewfoundJSON_Depth_Soundness.lean

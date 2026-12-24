@@ -1,0 +1,107 @@
+# NewfoundJSON · Duplication depth in Lean
+
+This experimental checker adds an optional bound on duplication to
+[NewfoundJSON](../../README.md#implicit-computational-complexity). It leaves
+the ordinary interpreters unchanged. The Lean theorem
+[Depth.certified_sound](Certified.lean) guarantees termination and a bound
+on duplication for every accepted program. At fixed depth, the number of
+reduction steps and the sizes of intermediate values are polynomial in
+the input size, even for computations that end in an error.
+
+The design uses **certificate checking**. The existing Python worklist proposes a set of possible values and calls. Lean checks that this set contains the initial states and is closed under all relevant rules. The proof works for *any* producer of candidate sets. A producer error can cause a rejection. It cannot make Lean certify an unsafe execution of the given named tree.
+
+## Try it
+
+Use Lean 4.19.0 and Python 3.10 or later. Start at the repository root.
+
+```bash
+cd research/duplication-depth
+bash verify.sh
+python3 certified.py -d 3 examples/four.nfj
+python3 certified.py -d 3 examples/grid.nfj
+python3 certified.py -d 1 -e '<<Map> {x: x+1}> [1,2,3]'
+```
+
+The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the two kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
+
+```bash
+python3 certified.py -d 2 examples/four.nfj
+```
+
+For inspection, split proposal and checking into two commands. Each JSON line contains a named tree, the requested depth and a separate finite proposal. When inspecting an externally supplied file, verify that the tree and the requested depth are the ones you intended.
+
+```bash
+python3 export.py -d 3 examples/four.nfj > four.json
+LEAN_PATH=. lean --run Main.lean explain < four.json
+```
+
+For the proof alone, generate one self-contained file and check it with Lean 4.19.0. This version includes the named checker and both kernel examples. The JSON adapter and Python tools live in the modular package.
+
+```bash
+python3 standalone.py > NewfoundJSON_Depth_Soundness.lean
+lean --trust=0 -DwarningAsError=true NewfoundJSON_Depth_Soundness.lean
+```
+
+## Statement
+
+For a proposed certificate generator `propose`, expression `e` and bound `d`, the public theorem has this type.
+
+```lean
+theorem certified_sound (propose : Expr → Nat → Option Evidence) {e d}
+    (ok : certified propose e d = true) : Safe e d
+```
+
+Write $n$ for the named syntax size, including pattern nodes and literal magnitude bits. Define
+
+$$N=4n^2+2,\qquad B=N(N+1)(2N+1)^d.$$
+
+For every prefix of $m$ reduction steps ending in $v$, Lean proves
+
+- $v$ has duplication depth at most $d$.
+- The units in $v$, including reserves for unopened code, plus $m$ are at most $B$.
+- The live tree size, including charged integer bits, is at most $4(B-m)$.
+- The reduction relation is accessible from the initial expression. `no_infinite_run` spells out the sequence version.
+
+[Depth.check_sound](Size.lean) also proves preservation of the inferred root result set. For any natural $k$, [Meter.lean](Meter.lean) charges each visited state, including the first and last, by $(1+\text{lowered source size}+\text{live tree size})^k$. Its total is at most
+
+$$(B+1)(1+N+4B)^k.$$
+
+Thus both the step count and cumulative cost under every fixed-degree polynomial charge are polynomial for fixed $d$ and $k$. Degree zero counts states. Degree one allows a full scan per state. The quadratic bound on lowering is proved by structural induction in [Size.lean](Size.lean). The factor $N+1$ in the budget pays for the calls introduced by a saturated map.
+
+## Proof guide
+
+1. [Named.lean](Named.lean) resolves names and pattern leaves, computes free occurrences under nested lambdas, and converts function bodies to code with a separate slot per captured occurrence. It checks closedness and uniqueness of binding and value sites. The worklist cannot supply its own closure conversion.
+2. [Model.lean](Model.lean) defines terms, history labels, inferred ports, syntax checking and potential. [Wire.lean](Wire.lean) makes the tables finite. A table need only be closed under propagation. No exact least-fixed-point or completeness claim is required.
+3. [Copy.lean](Copy.lean) proves deep-copy preservation by induction on the actual finite value, even when abstract slots form cycles. The entire copied value, including saved callbacks and captures, costs at most $1/(w+1)$ of its old potential, where $w$ is the certified bound on fan-out. Lean verifies $w$ against source size.
+4. [Fill.lean](Fill.lean) makes each use consume one slot. [Binding.lean](Binding.lean) proves that distributing pattern leaves and filling a body preserve typing and fit within the original argument and closure budget.
+5. [Mapping.lean](Mapping.lean) charges each input once and proves the bound for all callback invocations together. [Merge.lean](Merge.lean) permits nested collisions, transfer, dropping and reordering of fields. When combining two fields, it removes both before reinserting the result.
+6. [Dispatch.lean](Dispatch.lean) checks every demanded function/argument pair. [Steps.lean](Steps.lean) proves the central one-step result. Each possible transition preserves its inferred port and **strictly decreases** potential. The transition relation cannot inspect the certificate or a depth limit.
+7. [Integers.lean](Integers.lean) proves that exact signed addition, subtraction, multiplication and negation fit the bit-width rule. [Theorem.lean](Theorem.lean) derives accessibility and the prefix bounds. [Certified.lean](Certified.lean) quantifies over any producer. [Replay.lean](Replay.lean) relates successful replay to the decoded named tree.
+
+## Concrete checks
+
+[Examples.lean](Examples.lean) contains closed named programs and certificates generated from `examples/four.nfj` and a two-by-two nested map. Lean proves acceptance by kernel reduction with `decide +kernel`. [Witness.lean](Witness.lean) constructs proofs of two actual runs in the abstraction, independently of the general safety theorem.
+
+| Program | Certified depth | Steps to data in the exhibited run |
+|---|---:|---:|
+| `FOUR = <TWICE> TWICE`, then `<<FOUR> INC> 0` | 3 | 18 |
+| `<<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]` | 2 | 16 |
+
+The witness driver chooses an admissible width for arithmetic. These traces establish reachability of data in the cost semantics. They make no claim about the precise numeral returned. The separate README compass example uses an additional `TWICE` and certifies at depth 3.
+
+The replay tests cover 73 repository inputs, 18 additional cases, four examples and 16 corrupted proposals, including a missing copy of a closure capture. The original prototype test suite also runs. A failed check can be conservative because several possible flows share a slot.
+
+## Exact boundary
+
+- The verified input is the named, site-labelled tree `Depth.Expr`. The external Python front end parses text, checks the original stratification and finitary conditions, expands local bindings and infix operators, turns top-level definitions into nested applications, numbers sites, interns keys and replaces literals by sizes. Checking an already supplied JSON request certifies the tree it contains. The translation from source text to that tree has no Lean refinement proof here.
+- The verified execution relation works with sizes and possible control flows. It covers either conditional branch, short-circuiting, object lookup and fallbacks, both evaluation orders, curried maps, captured callbacks and recursive merge. It abstracts concrete scalar answers. Function bodies open on invocation. Errors can stop a run. Certification does not imply successful output or bound a future unchecked call.
+- The bound concerns this explicit reduction and cost model. Relating the deployed Python or native Lean evaluator, low-level bit operations, or wall-clock time to that model is separate work. No theorem claims that Python's original stand-alone `depth.check` is correct on its own, that inference is complete, or that its running time has been mechanised. Use `certified.py` to require Lean's approval.
+- [Accounting.lean](Accounting.lean) contains the earlier abstract accounting result. The main proof uses its weights directly. It does not assume that an execution projects to an accounting trace. The checked proof uses only the ordinary Lean dependencies listed in the log. The two concrete run proofs report no axioms.
+
+## Shared files
+
+The checker uses the repository’s [Python front end](../../NewfoundJSON.py).
+Its tests read the [interpreter corpus](../../native/programs.json),
+[failover](../../examples/failover.nfj) and [overlay](../../examples/overlay.nfj)
+alongside the local [self-application](examples/four.nfj) and
+[compass grid](examples/grid.nfj) examples.

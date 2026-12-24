@@ -307,6 +307,14 @@ The result contains eight zeros. With $n$ calls, the interpreter has to print
 $2^n$ zeros, even though the range of levels stays the same. The same example
 works with `{x: [x, x]}`.
 
+The experimental [duplication-depth checker](research/duplication-depth/)
+tracks how often a value or a function has been copied along each path.
+Each call to `DUP` above adds one to the depth, so the checker accepts this
+program at depth 3 and rejects it at depth 2. At any fixed duplication depth, the
+[Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
+on reduction steps and intermediate sizes in the formal model. The checker
+also accepts `<TWICE> TWICE` and nested uses of `Map`.
+
 One aim of *implicit computational complexity* is to design language rules
 that guarantee bounds on running time. For example, Kazushige Terui’s
 [light affine lambda calculus](https://www.kurims.kyoto-u.ac.jp/~terui/lalcjournal.pdf)

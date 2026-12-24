@@ -1,0 +1,5 @@
+TWICE = {$f: {$x: <$f> <$f> $x}};
+RIGHT = {"N":"E", "E":"S", "S":"W", "W":"N"};
+OPPOSITE = <TWICE> RIGHT;
+CELLS = <TWICE> Map;
+<<CELLS> OPPOSITE> [["N","N","E"],["W","S","E"]]

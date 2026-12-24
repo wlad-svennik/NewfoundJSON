@@ -1,0 +1,4 @@
+TWICE = {$f: {$x: <$f> <$f> $x}};
+INC = {x: x+1};
+FOUR = <TWICE> TWICE;
+<<FOUR> INC> 0

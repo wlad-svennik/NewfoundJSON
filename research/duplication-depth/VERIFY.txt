@@ -1,0 +1,52 @@
+Python 3.12.16
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+Checking Accounting
+'Duplication.bound' depends on axioms: [propext, Quot.sound]
+Checking Model
+Checking Copy
+Checking Fill
+Checking Binding
+Checking Mapping
+Checking Merge
+Checking Dispatch
+Checking Steps
+Checking Theorem
+'Depth.sound' depends on axioms: [propext, Quot.sound]
+Checking Integers
+'Depth.integer_step' depends on axioms: [propext, Quot.sound]
+Checking Wire
+'Depth.verified' depends on axioms: [propext, Quot.sound]
+Checking Meter
+'Depth.full_soundness' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Size
+'Depth.check_sound' depends on axioms: [propext, Quot.sound]
+Checking Certified
+'Depth.certified_sound' depends on axioms: [propext, Quot.sound]
+'Depth.no_infinite_run' depends on axioms: [propext, Quot.sound]
+Checking Replay
+'Depth.replay_sound' depends on axioms: [propext, Quot.sound]
+Checking Main
+Checking Examples
+'Depth.Four.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Four.terminates' depends on axioms: [propext, Quot.sound]
+'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Cells.terminates' depends on axioms: [propext, Quot.sound]
+Checking Witness
+'Depth.Witness.four_trace' does not depend on any axioms
+'Depth.Witness.cells_trace' does not depend on any axioms
+----------------------------------------------------------------------
+Ran 16 tests in 0.669s
+
+OK
+failover: VERIFIED d=2 size=108
+four: VERIFIED d=3 size=33
+grid: VERIFIED d=3 size=61
+overlay: VERIFIED d=2 size=289
+73 repository inputs, 18 additional checks, 4 examples passed
+Depths: [(0, 62), (1, 13), (2, 9), (3, 8), (4, 1), (6, 2)]
+16 invalid proposals rejected: no calls, missing root, missing copies, missing free slots, bad callback, merge omission, insufficient width, inflated width, depth mismatch, depth overflow, false zero-depth claim, hidden capture, changed binding, false array width, bad site, more uses
+2 oversized programs rejected before execution
+VERIFIED d=3 size=33
+VERIFIED d=3 size=61
+Verification passed.
