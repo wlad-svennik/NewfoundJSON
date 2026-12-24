@@ -421,9 +421,9 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.cli("-e", '{"a":1,"b":2} == {"b":2,"a":1}').stdout, "true\n")
 
     def test_documented_failover(self):
-        example = (ROOT / "examples/failover.sj").read_text(encoding="utf-8")
+        example = (ROOT / "examples/failover.nfj").read_text(encoding="utf-8")
         self.assertIn(example, (ROOT / "README.md").read_text(encoding="utf-8"))
-        output = self.cli("--pretty", "examples/failover.sj").stdout
+        output = self.cli("--pretty", "examples/failover.nfj").stdout
         london = "https://lon.example.com"
         frankfurt = "https://fra.example.com"
         dublin = "https://dub.example.com"
@@ -443,7 +443,7 @@ class IntegrationTests(unittest.TestCase):
         })
 
     def test_sandbox_overlay(self):
-        output = self.cli("--sandbox", "--pretty", "examples/overlay.sj").stdout
+        output = self.cli("--sandbox", "--pretty", "examples/overlay.nfj").stdout
         self.assertIn("\n  {", output)
         gateway, worker = json.loads(output)
         self.assertEqual([gateway["name"], worker["name"]], ["gateway", "canary-worker"])
@@ -468,7 +468,7 @@ class IntegrationTests(unittest.TestCase):
             (("--sandbox", "-e", "{$x:$x}"), "SandboxErr"),
             (("-e", r'"\q"'), "SyntaxErr"),
             (("-e", "1/0"), "EvalErr"),
-            (("missing-input.sj",), "FileNotFoundError"),
+            (("missing-input.nfj",), "FileNotFoundError"),
         ):
             with self.subTest(args=args):
                 result = self.cli(*args, status=1)

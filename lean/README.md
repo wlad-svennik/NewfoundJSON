@@ -77,7 +77,7 @@ cmp Certificates.lean Regenerated.lean
 To generate and check certificates for your own files, pass the files after the checkout path.
 
 ```sh
-python3 export_examples.py "$repo" "$repo/examples/failover.sj" > MyPrograms.lean
+python3 export_examples.py "$repo" "$repo/examples/failover.nfj" > MyPrograms.lean
 lean -o NewfoundJSON.olean NewfoundJSON.lean
 LEAN_PATH=. lean MyPrograms.lean
 ```

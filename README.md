@@ -12,8 +12,8 @@ takes over. If Frankfurt goes down too, how do you get those requests to Dublin?
 In NewfoundJSON, a JSON object doubles as a function. Write
 `NO_LON <THEN> NO_FRA` to apply the two redirects in order.
 
-[examples/failover.sj](examples/failover.sj) generates three proxy configurations
-from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.sj`.
+[examples/failover.nfj](examples/failover.nfj) generates three proxy configurations
+from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.nfj`.
 
 ```text
 THEN = {[$f, $g]: {x: <$g> <$f> x}};
@@ -149,13 +149,15 @@ See [Stratification](#stratification) for level polymorphism and the full rules.
 
 ## Quick start
 
+Use `.nfj` for NewfoundJSON source files. Both interpreters also accept an expression with `-e` or a program on standard input.
+
 ### Native Lean interpreter
 
 With Bash and Lean 4.19.0 installed, build and run the failover example from the directory containing this README.
 
 ```bash
 ./native/build.sh
-./native/nfj --pretty examples/failover.sj
+./native/nfj --pretty examples/failover.nfj
 ```
 
 The compiled executable runs without Python. On the [failover benchmark](native/README.md#performance) it was 5.2× faster than the Python prototype with both processes running, and 15.1× faster including startup. Use the native CLI for trusted inputs. The Python prototype provides `--sandbox`.
@@ -166,8 +168,8 @@ The compiled executable runs without Python. On the [failover benchmark](native/
 
 ```bash
 python3 NewfoundJSON.py -e 'let p = 8080 in {"host": "localhost", "port": p}' --pretty
-python3 NewfoundJSON.py --check-only examples/failover.sj
-python3 NewfoundJSON.py --pretty examples/failover.sj
+python3 NewfoundJSON.py --check-only examples/failover.nfj
+python3 NewfoundJSON.py --pretty examples/failover.nfj
 python3 NewfoundJSON.py --self-test
 python3 -m unittest discover -s tests
 ```
@@ -181,7 +183,7 @@ The first command outputs:
 }
 ```
 
-Pass a file, `-e`, or stdin. Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings.
+Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings.
 
 ## Local bindings
 

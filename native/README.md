@@ -8,8 +8,8 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 
 ```sh
 ./build.sh
-./nfj --pretty ../examples/failover.sj
-./nfj --pretty ../examples/overlay.sj
+./nfj --pretty ../examples/failover.nfj
+./nfj --pretty ../examples/overlay.nfj
 ./nfj -e 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
 ./nfj -e 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
 ```

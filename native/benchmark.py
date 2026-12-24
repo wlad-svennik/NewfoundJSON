@@ -21,7 +21,7 @@ WORKERS = [[sys.executable, '-c', WORKER], LEANCLI + ['--batch']]
 
 def cases():
     for name in ['failover','overlay']:
-        text = (PY/'examples'/f'{name}.sj').read_text(encoding='utf-8')
+        text = (PY/'examples'/f'{name}.nfj').read_text(encoding='utf-8')
         assert '--' not in text
         yield name, text.replace('\n',' ').encode()+b'\n', 150
     yield 'Church 16', (b'TWO = {$f: {$x: <$f> <$f> $x}}; '
