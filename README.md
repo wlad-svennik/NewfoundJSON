@@ -158,7 +158,7 @@ The compiled executable runs without Python. On the [failover benchmark](native/
 [NewfoundJSON.py](NewfoundJSON.py) requires Python 3.10+ and uses only the standard library.
 
 ```bash
-python3 NewfoundJSON.py -e '<{p: {"host": "localhost", "port": p}}> 8080' --pretty
+python3 NewfoundJSON.py -e 'let p = 8080 in {"host": "localhost", "port": p}' --pretty
 python3 NewfoundJSON.py --check-only examples/failover.sj
 python3 NewfoundJSON.py --pretty examples/failover.sj
 python3 NewfoundJSON.py --self-test
@@ -175,6 +175,53 @@ The first command outputs:
 ```
 
 Pass a file, `-e`, or stdin. Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings.
+
+## Local bindings
+
+Use `let x = expression in body` to give a value a local name. Both
+interpreters support two ways of binding several names.
+
+**Sequential bindings.** Separate bindings with semicolons. Each expression
+can use the names introduced before it.
+
+```text
+let
+  port = 443;
+  secure = port == 443;
+  host = "localhost"
+in
+  {"host": host, "port": port, "tls": secure}
+```
+
+This returns `{"host": "localhost", "port": 443, "tls": true}`. A later
+binding can reuse a name. In `let x = 3; x = x+1 in x`, the second
+binding reads the old `x` and the body sees `4`.
+
+**Simultaneous bindings.** Use a tuple pattern to unpack an array.
+The entire right-hand side is evaluated before any of the new names
+come into scope. That lets you swap two values in one step.
+
+```text
+let x = 3; y = 4; [x, y] = [y, x] in [x, y]
+```
+
+This returns `[4, 3]`. Patterns can nest, must match the array shape
+and cannot bind the same name twice within one pattern.
+
+You can mix low and high variables in a pattern.
+
+```text
+let [$f, x] = [{n: n + 1}, 41] in {"answer": <$f> x}
+```
+
+This returns `{"answer": 42}`. The opening brace lowers the level by one
+and `<` raises it again, so `$f` is used at its binding level.
+
+Both parsers translate `let p = e in b` to `<{p: b}> (e)`. A sequence
+becomes nested applications, and each tuple pattern stays together.
+The usual purity and stratification rules apply. Neither `let` nor `in`
+changes the level. The body extends as far right as possible, so use
+parentheses to limit its scope, as in `2 * (let x = 3 in x+4)`.
 
 ## Functions and lookups
 
@@ -232,7 +279,7 @@ In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because to
 
 ### Complexity and sign convention
 
-The Python prototype checks levels in $O(N)$ expected time using a per-name stack of binding levels. Purity checking is a separate pass and evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
+The Python prototype checks levels in one pass over the parsed expression after expanding `let`. It takes $O(N)$ expected time using a per-name stack of binding levels. Purity checking is a separate pass and evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
 ## Checks and limits
 
@@ -248,7 +295,7 @@ sequence in the formal model. See [what Lean proves](native/README.md#what-lean-
 for the precise scope. Compatibility with the Python prototype is tested
 empirically.
 
-Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all six
+Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all seven
 [example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
 interpreter and compare it with the Python prototype.
 

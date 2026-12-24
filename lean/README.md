@@ -2,7 +2,7 @@
 
 Every expression accepted by the formal level checker has **no infinite reduction sequence** under `NewfoundJSON.Language.Reduce`. The theorem allows reduction under a lambda, in its argument and in either branch of a conditional. It assumes no evaluation strategy, fuel bound or sandbox.
 
-[NewfoundJSON.lean](NewfoundJSON.lean) is the entire proof. It uses Lean 4.19.0 and the bundled standard library. The six [example certificates](Certificates.lean) are separate from the proof.
+[NewfoundJSON.lean](NewfoundJSON.lean) is the entire proof. It uses Lean 4.19.0 and the bundled standard library. The seven [example certificates](Certificates.lean) are separate from the proof.
 
 ## Check it
 
@@ -62,7 +62,7 @@ The [native Lean evaluator](../native/README.md#what-lean-proves) uses this theo
 
 ## Reproduce the examples
 
-The certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, and shadowing. The first four use the [NewfoundJSON source snapshot](https://github.com/wlad-svennik/NewfoundJSON/tree/a682c7b84fb09e4469de0f40e79fcade7fdfd18c). Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones.
+The certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, shadowing and the [local binding swap](../README.md#local-bindings). The first four use the [NewfoundJSON source snapshot](https://github.com/wlad-svennik/NewfoundJSON/tree/a682c7b84fb09e4469de0f40e79fcade7fdfd18c). Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones. The swap checks the nested lambda applications produced by expanding both forms of `let`.
 
 The optional [exporter](export_examples.py) uses Python 3.10+ and imports the parser from a trusted local checkout. It expands closed globals by Lean definitions and converts variables to de Bruijn indices. It does not embed Python evaluation results. The generated proofs use Lean's `decide` on the formal checker. The exporter itself is outside Lean's trusted proof.
 

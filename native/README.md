@@ -10,10 +10,13 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 ./build.sh
 ./nfj --pretty ../examples/failover.sj
 ./nfj --pretty ../examples/overlay.sj
+./nfj -e 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
 ./nfj -e 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
 ```
 
-The last command prints `4`. Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it.
+The [local bindings](../README.md#local-bindings) example prints `[4, 3]`. The parser translates each binding into a lambda application before checking levels and purity. A tuple binds all its names at once. The last command prints `4`.
+
+Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it.
 
 Use the native CLI on trusted inputs. The Python prototype retains the original `--sandbox` options and resource budgets. A termination proof gives no bound on practical runtime, memory consumption or stack usage. An invalid call can still produce an evaluation error.
 
@@ -55,6 +58,6 @@ python3 wide.py           # large arrays and floating-point cases
 python3 benchmark.py      # one-shot and persistent timings
 ```
 
-`./verify.sh` combines the build and both test commands. The suite includes 43 original Python tests and 219 native comparisons covering 120 values, 25 successful static checks and 74 rejections. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals and all 200,000 results of an integer map. These tests are empirical checks of compatibility.
+`./verify.sh` combines the build and both test commands. The suite includes 52 Python tests and 272 native comparisons covering 146 values, 28 successful static checks and 98 rejections. The comparisons include sequential and simultaneous local bindings, shadowing, nested patterns, malformed input and level clashes. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals and all 200,000 results of an integer map. These tests are empirical checks of compatibility.
 
 NewfoundJSON is distributed under the [BSD 3-Clause licence](../LICENSE), copyright 2026 R. Gutin.

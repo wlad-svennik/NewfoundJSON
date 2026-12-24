@@ -162,4 +162,20 @@ theorem expression : Language.Terminates result := Language.checked_normalisatio
 
 end Shadowing
 
+namespace LetBindings
+
+-- Source SHA-256 e92b20be9a264be836b792171fe99c785d7f9cab9c0f2cb187f146fa9dc82679
+def result : Tm :=
+  (app (lam .low (app (lam .low (app (lam (tupleP [.low, .low]) (arrayT [(var 0), (var 1)]))
+  (arrayT [(var 0), (var 1)]))) (con .atom))) (con .atom))
+def whole : Tm :=
+  (arrayT [result])
+
+theorem all_terms : SN whole := checked_SN (by decide)
+theorem expression : Language.Terminates result := Language.checked_normalisation (by decide)
+#print axioms all_terms
+#print axioms expression
+
+end LetBindings
+
 end Certificates

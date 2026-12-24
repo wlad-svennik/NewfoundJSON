@@ -136,6 +136,12 @@ def precedence : List String → Nat
   | "<"::_ => 6
   | _ => 0
 
+-- Keep "let" and "in" available as ordinary local names outside binding syntax.
+def startsBinding : List String → Bool
+  | "["::_ => true
+  | name::"="::_ => isVar name || name.startsWith "$"
+  | _ => false
+
 mutual
 partial def expr (minPrec : Nat := 1) : Parse E := do
   let mut left ← atom
@@ -156,6 +162,19 @@ partial def expr (minPrec : Nat := 1) : Parse E := do
 
 partial def atom : Parse E := do
   let t ← pop
+  if t == "let" && startsBinding (← get) then
+    -- Collect in reverse so each earlier binder encloses the later RHSs.
+    let mut bindings : List (P × E) := []
+    repeat
+      let p ← patternP
+      eat "="
+      let rhs ← expr 1
+      bindings := (p,rhs)::bindings
+      if (← peek) != ";" then break
+      eat ";"
+    eat "in"
+    let body ← expr 1
+    return bindings.foldl (fun b (p,rhs) => .ap (.lam p b) rhs) body
   match t with
   | "<" =>
     let f ← expr 1

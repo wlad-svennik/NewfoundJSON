@@ -18,3 +18,5 @@ Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
 'Certificates.MixedPattern.expression' depends on axioms: [propext, Quot.sound]
 'Certificates.Shadowing.all_terms' depends on axioms: [propext, Quot.sound]
 'Certificates.Shadowing.expression' depends on axioms: [propext, Quot.sound]
+'Certificates.LetBindings.all_terms' depends on axioms: [propext, Quot.sound]
+'Certificates.LetBindings.expression' depends on axioms: [propext, Quot.sound]

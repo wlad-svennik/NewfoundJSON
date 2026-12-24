@@ -36,11 +36,12 @@ NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 - Bare primitive operators: ==, !=, +, -, *, /, unary -.
 - Prefix application associates to the right: <f> <g> x means <f> (<g> x).
 - Infix calls a <f> b pass [a, b] to f.
+- Local bindings: let x = e; [y, z] = pair in body.
 """
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import math
 import re
@@ -170,6 +171,7 @@ class Var:
     name: str
     is_global: bool = False
     is_strat: bool = False
+    pos: int = field(default=-1, compare=False, repr=False)
 
 
 @dataclass(frozen=True, eq=False)
@@ -206,6 +208,7 @@ class Array:
 class PVar:
     name: str
     is_strat: bool = False
+    pos: int = field(default=-1, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -447,13 +450,19 @@ class Parser:
         tok = self.peek()
         if tok.kind == "LOWER":
             self.i += 1
-            return Var(tok.text)
+            # Contextual syntax keeps existing locals called "let" and "in" valid.
+            if tok.text == "let" and (
+                self.peek().kind == "["
+                or (self.peek().kind in ("LOWER", "STRAT") and self.peek(1).kind == "=")
+            ):
+                return self.parse_let()
+            return Var(tok.text, pos=tok.pos)
         if tok.kind == "STRAT":
             self.i += 1
-            return Var(tok.text, is_strat=True)
+            return Var(tok.text, is_strat=True, pos=tok.pos)
         if tok.kind == "UPPER":
             self.i += 1
-            return Var(tok.text, is_global=True)
+            return Var(tok.text, is_global=True, pos=tok.pos)
         if tok.kind in ("STRING", "NUM"):
             self.i += 1
             return Lit(self.json_literal(tok))
@@ -473,6 +482,24 @@ class Parser:
         if tok.kind == "{":
             return self.parse_brace()
         raise SyntaxErr(f"pos {tok.pos}: unexpected token {tok.kind!r} ({tok.text!r})")
+
+    def parse_let(self) -> Expr:
+        """Lower sequential bindings to nested applications, one per pattern."""
+        bindings: list[tuple[Pat, Expr]] = []
+        while True:
+            pat = self.parse_pattern()
+            self.eat("=")
+            bindings.append((pat, self.parse_expr()))
+            if self.peek().kind != ";":
+                break
+            self.eat(";")
+        if self.peek().text != "in":
+            raise SyntaxErr(f"pos {self.peek().pos}: expected 'in' after local bindings")
+        self.eat("LOWER")
+        body = self.parse_expr()
+        for pat, rhs in reversed(bindings):
+            body = App(Lam(pat, body), rhs)
+        return body
 
     def parse_array(self) -> Array:
         self.eat("[")
@@ -527,10 +554,10 @@ class Parser:
         tok = self.peek()
         if tok.kind == "LOWER":
             self.i += 1
-            return PVar(tok.text, is_strat=False)
+            return PVar(tok.text, is_strat=False, pos=tok.pos)
         if tok.kind == "STRAT":
             self.i += 1
-            return PVar(tok.text, is_strat=True)
+            return PVar(tok.text, is_strat=True, pos=tok.pos)
         if tok.kind == "[":
             self.eat("[")
             pats = [self.parse_pattern()]
@@ -543,73 +570,80 @@ class Parser:
 
 
 # =============================================================================
-# 5. Single-Pass O(n) Stratification Checker ({ = +1, < = -1, []/()/OP = 0)
+# 5. Single-pass stratification on the desugared tree (depth = -level)
 # =============================================================================
 
 def check_stratified(
     tokens: tuple[Token, ...] | list[Token], globals_env: dict[str, Expr] | None = None
 ) -> None:
-    depth = 0
-    scopes: list[set[str]] = []
-    # Lookup the innermost binding without scanning enclosing scopes.
-    bindings: dict[str, list[int | None]] = {}
-    delim_stack: list[str] = []
-    in_pattern = False
+    """Check a single expression supplied as tokens, with or without a final EOF."""
+    ts = list(tokens)
+    if not ts or ts[-1].kind != "EOF":
+        end = ts[-1].pos + len(ts[-1].text) if ts else 0
+        ts.append(Token("EOF", "", end))
+    parser = Parser(ts)
+    expr = parser.parse_expr()
+    parser.eat("EOF")
+    _check_levels(expr, globals_env)
 
-    n = len(tokens)
-    for i, tok in enumerate(tokens):
-        k = tok.kind
-        if k == "{":
-            depth += 1
-            scopes.append(set())
-            nxt = tokens[i + 1].kind if i + 1 < n else "EOF"
-            if nxt in ("LOWER", "STRAT", "["):
-                delim_stack.append("LAM")
-                in_pattern = True
-            else:
-                delim_stack.append("OBJ")
-        elif k == "}":
-            delim_stack.pop()
-            for name in scopes.pop():
-                bindings[name].pop()
-            depth -= 1
-        elif k == "<":
-            depth -= 1
-            delim_stack.append("<")
-        elif k == ">":
-            delim_stack.pop()
-            depth += 1
-        elif k in ("[", "("):
-            delim_stack.append(k)
-        elif k in ("]", ")"):
-            delim_stack.pop()
-        elif k == ",":
-            if delim_stack and delim_stack[-1] == "OBJ" and not in_pattern:
-                nxt = tokens[i + 1].kind if i + 1 < n else "EOF"
-                if nxt in ("LOWER", "STRAT", "["):
-                    in_pattern = True
-        elif k == ":":
-            in_pattern = False
-        elif k == "UPPER" and globals_env is not None:
-            if tok.text not in BUILTINS and tok.text not in globals_env:
-                raise StratErr(f"pos {tok.pos}: undefined or forward global '{tok.text}'")
-        elif k in ("LOWER", "STRAT"):
-            if in_pattern:
-                if tok.text in scopes[-1]:
-                    raise StratErr(f"pos {tok.pos}: duplicate binder '{tok.text}'")
-                scopes[-1].add(tok.text)
-                bindings.setdefault(tok.text, []).append(depth if k == "STRAT" else None)
-            else:
-                if not bindings.get(tok.text):
-                    raise StratErr(f"pos {tok.pos}: unbound local '{tok.text}'")
-                bound = bindings[tok.text][-1]
-                if bound is not None and bound != depth:
-                    raise StratErr(
-                        f"pos {tok.pos}: stratification clash on '{tok.text}' "
-                        f"(bound at {bound}, used at {depth})"
-                    )
-    if depth != 0 or scopes or delim_stack:
-        raise StratErr("unbalanced delimiters")
+
+def _check_levels(expr: Expr, globals_env: dict[str, Expr] | None = None) -> None:
+    # Per-name stacks give expected constant-time lookup even with shadowing.
+    bindings: dict[str, list[int | None]] = {}
+
+    def bind(pat: Pat, depth: int, names: set[str]) -> None:
+        if isinstance(pat, PTuple):
+            for part in pat.pats:
+                bind(part, depth, names)
+            return
+        if pat.name in names:
+            raise StratErr(f"pos {pat.pos}: duplicate binder '{pat.name}'")
+        names.add(pat.name)
+        bindings.setdefault(pat.name, []).append(depth if pat.is_strat else None)
+
+    def clause(pat: Pat, body: Expr, depth: int) -> None:
+        names: set[str] = set()
+        bind(pat, depth, names)
+        visit(body, depth)
+        for name in names:
+            bindings[name].pop()
+
+    def visit(e: Expr, depth: int) -> None:
+        if isinstance(e, Var):
+            if e.is_global:
+                if globals_env is not None and e.name not in BUILTINS and e.name not in globals_env:
+                    raise StratErr(f"pos {e.pos}: undefined or forward global '{e.name}'")
+                return
+            if not bindings.get(e.name):
+                raise StratErr(f"pos {e.pos}: unbound local '{e.name}'")
+            bound = bindings[e.name][-1]
+            if bound is not None and bound != depth:
+                raise StratErr(
+                    f"pos {e.pos}: stratification clash on '{e.name}' "
+                    f"(bound at {bound}, used at {depth})"
+                )
+        elif isinstance(e, App):
+            visit(e.fn, depth - 1)
+            visit(e.arg, depth)
+        elif isinstance(e, Lam):
+            clause(e.pat, e.body, depth + 1)
+        elif isinstance(e, Obj):
+            for _, value in e.pairs:
+                visit(value, depth + 1)
+            if e.fallback is not None:
+                clause(*e.fallback, depth + 1)
+        elif isinstance(e, Array):
+            for item in e.items:
+                visit(item, depth)
+        elif isinstance(e, UnaryOp):
+            visit(e.operand, depth)
+        elif isinstance(e, BinOp):
+            visit(e.left, depth)
+            visit(e.right, depth)
+        elif not isinstance(e, Lit):
+            raise TypeError(e)
+
+    visit(expr, 0)
 
 
 # =============================================================================
@@ -1228,14 +1262,14 @@ def _run(
     # only after its entire right-hand side has passed the checks.
     definitions = dict(globals_env or {})
     checker = _PurityChecker(definitions)
-    for name, rhs, tok_slice in prog.defs:
+    for name, rhs, _ in prog.defs:
         if name in definitions:
             raise StratErr(f"duplicate definition '{name}'")
-        check_stratified(tok_slice, definitions)
+        _check_levels(rhs, definitions)
         checker.infer(rhs)
         definitions[name] = rhs
 
-    check_stratified(prog.expr_tokens, definitions)
+    _check_levels(prog.expr, definitions)
     checker.infer(prog.expr)
     if check_only:
         return None

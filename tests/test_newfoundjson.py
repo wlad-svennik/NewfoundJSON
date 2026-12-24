@@ -83,6 +83,97 @@ class LexerAndParserTests(unittest.TestCase):
         self.assertEqual(render(f"<{printed}> 4"), 4)
 
 
+class LetTests(unittest.TestCase):
+    def test_bindings_desugar_to_existing_applications(self):
+        def parse(src):
+            return nj.Parser(nj.lex(src)).parse_program().expr
+
+        for src, expanded in (
+            ("let x = 2 + 3 in x*x", "<{x: x*x}> (2 + 3)"),
+            ("let $x = 1 in $x", "<{$x: $x}> 1"),
+            ("let x=1; y=x+1 in x+y", "<{x: <{y: x+y}> (x+1)}> 1"),
+            ("let [x,y]=[3,4] in x-y", "<{[x,y]: x-y}> [3,4]"),
+        ):
+            with self.subTest(src=src):
+                self.assertEqual(parse(src), parse(expanded))
+                self.assertEqual(render(src), render(expanded))
+
+    def test_sequential_scope_shadowing_and_global_delimiters(self):
+        src = """
+            BASE = let x = 3; y = x + 1 in x*y;
+            let x = BASE; x = x + 1; z = let y = x; x = 2 in y*x
+            in [x, z, (let x = 0 in x), x]
+        """
+        self.assertEqual(render(src), [13, 26, 0, 13])
+        self.assertEqual(render("<{x: let x=x+1 in x}> 5"), 6)
+        self.assertEqual(render("let x=1 in [let x=2 in x, x]"), [2, 1])
+
+    def test_simultaneous_patterns_see_outer_values(self):
+        self.assertEqual(render("let x=3; y=4; [x,y]=[y,x] in [x,y]"), [4, 3])
+        self.assertEqual(render("let [a,[b,c]]=[2,[3,4]]; d=b+c in a*d"), 14)
+        self.assertEqual(render('let [$f,x]=[{n:n+1},41] in {"answer": <$f> x}'), {"answer": 42})
+        self.assertEqual(render("let p=[3,4]; [x,y]=p in x*x+y*y"), 25)
+
+    def test_body_extent_and_contextual_keywords(self):
+        self.assertEqual(render("2 * (let x=3 in x+4)"), 14)
+        self.assertEqual(render("2 * let x=3 in x+4"), 14)
+        self.assertEqual(render("<{x:x*2}> let x=3 in x+4"), 14)
+        self.assertEqual(render("<let $f={x:x+1} in $f> 41"), 42)
+        self.assertEqual(render('<{"k":0, k: let v=k in v}> "a"'), "a")
+        self.assertEqual(render('<{[let,in]: [in,let]}> [1,2]'), [2, 1])
+        self.assertEqual(render('let inlet = "let; in" -- in ;\nin inlet'), "let; in")
+
+    def test_binding_errors_are_static(self):
+        for src in (
+            "let x=x in x", "let x=y; y=1 in x", "let [x,y]=[1,x] in y",
+            "let [x,[y,x]]=[1,[2,3]] in x", "[let x=3 in x, x]",
+            "let $x=1 in {y:$x}", "let $f={n:n+1} in <$f> 41",
+            "let $x=1; y={z:$x} in y", "X=let x=Y in x; Y=1; X",
+        ):
+            with self.subTest(src=src), self.assertRaises(nj.StratErr):
+                nj.run(src, check_only=True)
+        for src in ("let x={n:n} in x", "let [x,$f]=[{n:n},1] in x"):
+            with self.subTest(src=src), self.assertRaises(nj.PurityErr):
+                nj.run(src, check_only=True)
+
+    def test_pattern_mismatch_and_eager_binding(self):
+        for src in ("let [x,y]=[1] in x", "let [x,y]=1 in 0", "let unused=1/0 in 42"):
+            with self.subTest(src=src):
+                self.assertIsNone(nj.run(src, check_only=True))
+                with self.assertRaises(nj.EvalErr):
+                    nj.run(src)
+        self.assertEqual(render("<If> [true,42,let x=1/0 in x]"), 42)
+
+    def test_malformed_bindings(self):
+        for src in (
+            "let x = 1", "let x = 1 in", "let x = in 0", "let x 1 in x",
+            "let X = 1 in X", "let []=[] in 1", "let [x,]=[1] in x",
+            "let x=1; in x", "let x=1;; y=2 in y", "let x=1, y=2 in y",
+        ):
+            with self.subTest(src=src), self.assertRaises(nj.SyntaxErr):
+                nj.run(src, check_only=True)
+
+    def test_token_checker_and_sandbox(self):
+        src = "let x=3; [y,z]=[x,4] in y*z"
+        nj.check_stratified(nj.lex(src))
+        nj.check_stratified(nj.lex(src)[:-1])
+        with self.assertRaisesRegex(nj.StratErr, "pos 6: unbound local"):
+            nj.check_stratified(nj.lex("let x=x in x"))
+        self.assertEqual(render(src, sandbox=True), 12)
+        with self.assertRaises(nj.SandboxErr):
+            nj.run("let $x=1 in $x", sandbox=True, check_only=True)
+
+    def test_readme_local_bindings(self):
+        doc = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = doc.split("## Local bindings\n", 1)[1].split("\n## ", 1)[0]
+        sequential, swap, mixed = [
+            block.split("```", 1)[0] for block in section.split("```text\n")[1:]
+        ]
+        self.assertEqual(render(sequential), {"host": "localhost", "port": 443, "tls": True})
+        self.assertEqual(render(swap), [4, 3])
+        self.assertEqual(render(mixed), {"answer": 42})
+
+
 class StratificationTests(unittest.TestCase):
     def test_prefix_chain_preserves_binding_levels(self):
         self.assertEqual(render('''COMPOSE = {[$f,$g]: {$x: <$f> <$g> $x}};

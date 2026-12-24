@@ -1,4 +1,4 @@
-"""Differential tests against the unmodified Python prototype."""
+"""Run the Python suite and compare its non-sandbox cases with the native CLI."""
 import json
 from pathlib import Path
 import random
