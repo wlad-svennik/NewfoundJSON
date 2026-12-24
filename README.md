@@ -1,6 +1,6 @@
 # [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations* which ensures that execution always finished.
+NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations* which ensures that execution always finishes.
 
 ## What happens when your backup fails?
 
