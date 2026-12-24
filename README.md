@@ -2,6 +2,8 @@
 
 NewfoundJSON extends JSON with higher-order functions and a stratification rule inspired by Quine’s *New Foundations* which ensures that execution always finishes.
 
+[Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
+
 ## What happens when your backup fails?
 
 Your proxy normally sends `/orders` to London. If London goes down, Frankfurt
@@ -221,7 +223,17 @@ Level checking runs in $O(N)$ expected time using a per-name stack of binding le
 
 ## Checks and limits
 
-Stratification is designed to achieve **termination** (strong normalization in the core calculus) by ruling out unbounded self-application. Even so, terminating programs can still blow up in size—repeatedly applying `{x: [x, x]}` doubles the output at every step without using `$` variables—and no formal strong normalization proof is claimed for the full language. Static checks and runtime budgets cover the gap.
+The [Lean proof](lean/NewfoundJSON.lean) establishes **strong normalisation** for the
+[formal model](lean/README.md#formal-scope). Every reduction sequence from a stratified
+expression ends, even when reducing inside a lambda. The model abstracts away
+object keys and scalar values. Its correspondence with the Python interpreter
+has yet to be verified.
+
+Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all six
+[example certificates](lean/Certificates.lean).
+
+A terminating program can still produce an enormous result. Each application
+of `{x: [x, x]}` doubles the number of leaves, even without `$` variables.
 
 - **`--check-only`**: Verifies scope, stratification, and purity without evaluating, printing `OK` on success. Runtime errors (division by zero, missing keys, calling non-functions like `<3> 4`) still raise `EvalErr` (stderr, exit 1).
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, <3> 4]` → `42`).
