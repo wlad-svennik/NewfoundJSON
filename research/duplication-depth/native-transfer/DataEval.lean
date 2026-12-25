@@ -12,10 +12,10 @@ structure Safe (L : Layout) (c : C) (B : Nat) {x : E} (r : Result x) : Prop wher
   job : ∀ {m p}, m ≤ B → Job L c p x m → paid L c (rate L B) m (8*m-1) r p
   val : ∀ {m p}, m ≤ B → At (Val L c) p x m → paid L c (rate L B) m (8*m-2) r p
   fields : ∀ {m t xs}, x = Bridge.fields xs → m ≤ B → JFields L c t xs m →
-     Pay (rate L B) m (8*m+1) r (Fout L c t)
+     Pay L (rate L B) m (8*m+1) r (Fout L c t)
 
   plain : ∀ {m t xs}, x = E.obj (Bridge.fields xs) → m ≤ B → JFields L c t xs m →
-     Pay (rate L B) m (8*m+2) r (fun v n => ∃ ys, v.val = E.obj (Bridge.fields ys) ∧ D L c t ys n)
+     Pay L (rate L B) m (8*m+2) r (fun v n => ∃ ys, v.val = E.obj (Bridge.fields ys) ∧ D L c t ys n)
 abbrev Down (L c B) {x} (go : Child x) := ∀ z h, Safe L c B (go z h)
 abbrev NextOK (L c B) {f a} (go : Next f a) := ∀ z h, Safe L c B (go z h)
 variable {B : Nat} {p : Port}
@@ -51,23 +51,25 @@ theorem arrayFits {xs i} (s : Tasks L c t id i xs m) :
     rw [nodes,Nat.mul_add];omega
 
 theorem jWidth {xs} (s : JFields L c t xs m) (le : m ≤ B) :
-    width (fields xs) ≤ ceiling (rate L B) := by
+    L.light = false → width (fields xs) ≤ ceiling (rate L B) := by
+  intro strict
   apply fieldsWidth.mpr;intro z hz
   obtain ⟨_,_,l,⟨_,small⟩,v⟩ := s.all hz
   have h := room L B;have := wide (rate L B)
-  exact ⟨by omega,(v.span h.1 (by omega)).1⟩
+  exact ⟨by omega,(v.span strict h.1 (by omega)).1⟩
 
 theorem tasksWidth {xs} (s : Tasks L c t id 0 xs m) (le : m ≤ B) :
-    width (arr xs) ≤ ceiling (rate L B) := by
+    L.light = false → width (arr xs) ≤ ceiling (rate L B) := by
+  intro strict
   apply arrWidth.mpr;intro z hz
   obtain ⟨_,_,l,_,v⟩ := s.all hz
   have h := room L B
-  exact (v.span h.1 (by omega)).1
+  exact (v.span strict h.1 (by omega)).1
 
 theorem payFields {xs} {go : Child (fields xs)}
     (ih : Down L c B go) (le : m ≤ B) (h : JFields L c t xs m) :
-    Pay (rate L B) m (8*m+1) (Count.add [fields xs] (step _ go)) (Fout L c t) := by
-  have sz : Fits (rate L B) (fields xs) := ⟨fits (Nat.le_trans (fieldsFits h) (by omega)) le, jWidth h le⟩
+    Pay L (rate L B) m (8*m+1) (Count.add [fields xs] (step _ go)) (Fout L c t) := by
+  have sz : Charged L (rate L B) (fields xs) := ⟨fits (Nat.le_trans (fieldsFits h) (by omega)) le, jWidth h le⟩
   cases xs with
   | nil =>
     cases h
@@ -76,7 +78,7 @@ theorem payFields {xs} {go : Child (fields xs)}
     cases h with
     | @cons _ _ a _ b g r =>
       obtain ⟨ok,v⟩ := g
-      change Pay _ _ _ (Count.add [fields (z::xs)] (node (.cell (some z.1) z.2 (fields xs)) go)) _
+      change Pay L _ _ _ (Count.add [fields (z::xs)] (node (.cell (some z.1) z.2 (fields xs)) go)) _
       rw [node]
       have pos := job_pos v
       apply weaken (tick (i:=8*a-1+(8*b+1)) sz _) (Nat.le_refl _) (by omega)
@@ -103,7 +105,7 @@ theorem payArray {xs} {go : Child (arr xs)} (ih : Down L c B go)
       rw [step.eq_1,show Native.asArray (.cell none x (arr xs)) = _ from recognise (x::xs)]
       rfl
   rw [e,plainArray]
-  have sz : Fits (rate L B) (arr xs) := ⟨fits (Nat.le_trans (arrayFits s) (by omega)) (by omega : m ≤ B),tasksWidth s (by omega)⟩
+  have sz : Charged L (rate L B) (arr xs) := ⟨fits (Nat.le_trans (arrayFits s) (by omega)) (by omega : m ≤ B),tasksWidth s (by omega)⟩
   apply weaken (tick (i:=8*m) sz _) (Nat.le_refl _) (by omega)
   have g := itemsPay (go:=fun x h => go x (.arrayItem h)) (f:=id)
     (fun x h _ _ l k => (ih x (.arrayItem h)).job l k) (by omega : m ≤ B) s
@@ -115,11 +117,11 @@ theorem payArray {xs} {go : Child (arr xs)} (ih : Down L c B go)
 
 theorem payPlain {xs} {go : Child (.obj (fields xs))}
     (ih : Down L c B go) (le : m ≤ B) (h : JFields L c t xs m) :
-    Pay (rate L B) m (8*m+2) (Count.add [.obj (fields xs)] (step _ go))
+    Pay L (rate L B) m (8*m+2) (Count.add [.obj (fields xs)] (step _ go))
       (fun v n => ∃ ys, v.val = E.obj (fields ys) ∧ D L c t ys n) := by
-  change Pay _ _ _ (Count.add [.obj (fields xs)] (node (.obj (fields xs)) go)) _
+  change Pay L _ _ _ (Count.add [.obj (fields xs)] (node (.obj (fields xs)) go)) _
   rw [node]
-  have sz : Fits (rate L B) (.obj (fields xs)) := ⟨fits (by rw [nodes];have := fieldsFits h;omega) le, jWidth h le⟩
+  have sz : Charged L (rate L B) (.obj (fields xs)) := ⟨fits (by rw [nodes];have := fieldsFits h;omega) le, jWidth h le⟩
   refine weaken (tick sz (post ((ih _ .object).fields rfl le h) ?_)) (Nat.le_refl _) (by omega)
   rintro ⟨_,_⟩ n _ ⟨ys,rfl,g⟩
   exact ret ⟨_,rfl,g⟩
@@ -153,7 +155,7 @@ theorem lam_eval {p r} {h : CallsEnd (.lam p r)} :
 theorem payObj {xs fb} {h : CallsEnd (table xs fb)} (ih : Down L c B (children _ h))
     (mem : t ∈ p) (hk : t.k = K.obj)
     (le : W c t.h.length + m + n ≤ B)
-    (sz : Fits (rate L B) (table xs fb))
+    (sz : Charged L (rate L B) (table xs fb))
     (s : JFields L c t xs m) (a : FB (Val L c) c t fb n) :
     paid L c (rate L B) (W c t.h.length + m+n) (8*(W c t.h.length+m+n)-2)
       (recE _ h) p := by
@@ -179,10 +181,14 @@ theorem payObj {xs fb} {h : CallsEnd (table xs fb)} (ih : Down L c B (children _
       h0 (Nat.le_refl _) (by omega) ?_) ?_
     · rintro ⟨_,_⟩ n l ⟨ys,rfl,ds⟩
       refine ⟨n,1,l,by omega,?_⟩
-      change Pay _ _ _ (recE (.lam pp b) _ >>= _) _
+      change Pay L _ _ _ (recE (.lam pp b) _ >>= _) _
       rw [lam_eval]
-      simp only [Fits,table,nodes,width] at sz
-      exact ⟨single (by simp only [Fits,nodes,width];omega),n,Nat.le_refl _,by simp [Count.add,Count.ok,Nat.add_comm],_,rfl,ds⟩
+      simp only [Charged,table,nodes,width] at sz
+      have small : Charged L (rate L B) (.lam pp b) := by
+        simp only [Charged,nodes,width]
+        refine ⟨by omega,fun strict => ?_⟩
+        have := sz.2 strict;omega
+      exact ⟨single small,n,Nat.le_refl _,by simp [Count.add,Count.ok,Nat.add_comm],_,rfl,ds⟩
     · rintro v n _ ⟨ys,eq,ds⟩
       unfold Output;rw [eq,Nat.add_right_comm]
       exact ⟨_,mem,V.pack (.obj hk ds (.some ok g))⟩

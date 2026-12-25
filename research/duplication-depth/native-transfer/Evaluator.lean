@@ -33,7 +33,7 @@ theorem jobPay {h : CallsEnd x} (ck : Checks L.prog c)
   | done g => exact weaken (valuePay ih le g) (Nat.le_refl _) (by omega)
   | ref _ g =>
     rw [unfoldE]
-    change Pay _ _ _ (Count.add [_] (node (.ref _ _) _)) _
+    change Pay L _ _ _ (Count.add [_] (node (.ref _ _) _)) _
     rw [node]
     refine weaken (tick sz (post ((ih _ .global).val le g) ?_)) (Nat.le_refl _) (by omega)
     rintro ⟨_,_⟩ _ _ v;exact ret v

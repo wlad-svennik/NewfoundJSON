@@ -18,6 +18,7 @@ def check_cli(binary):
         (["-d", "0", "-e", six], 1), (["-d", "-1", "-e", "1"], 2),
         (["-d"], 2), (["-e"], 2),
         (["--infer", "-e", seven], 1),
+        (["--infer", "-d", "12", "-e", "<<Fold> {[a,x]:a*a}> [2,[0,0]]"], 1),
         (["--infer", "-d", "2", HERE.parent / "examples/four.nfj"], 1),
         (["--infer", "-e", "["], 1), (["--infer"], 2), (["--infer", "-d", "-1", "-e", six], 2),
     ]:
@@ -27,6 +28,8 @@ def check_cli(binary):
             raise AssertionError((args, expected, result.returncode, result.stderr))
     for args, minimum in [
         ([HERE.parent / "examples/four.nfj"], 3),
+        ([depth.REPO / "examples/fibonacci.nfj"], 2),
+        (["-e", "<<Fold> {[a,x]:a+a}> [1,[0,0,0]]"], 2),
         (["-e", "1/0"], 0), (["-d", "0", "-e", "1"], 0),
         (["-e", "let x=1 in [x,x]"], 1),
         (["-e", "<<Filter> Not> []"], 0),
@@ -87,6 +90,18 @@ def check_folds(build, stream):
             ])
     check_generated("folds", cases, build, stream)
 
+    # Compare both generators with an independent integer recurrence.
+    cases = []
+    for n in (0, 1, 2, 3, 8, 16):
+        for a, b in ((0, 1), (-7, 4), (10**80, 10**81-1)):
+            args = json.dumps([[a, b], [0]*n])
+            for op in ("+", "-"):
+                u, v = a, b
+                for _ in range(n):
+                    u, v = v, u+v if op == "+" else u-v
+                cases.append(("<<Fold> {[[a,b],x]:[b,a" + op + "b]}> " + args, [u, v]))
+    check_generated("additive recurrences", cases, build, stream)
+
 
 def check_generated(label, cases, build, stream):
     inputs = [[depth.check(s, 6), s] for s, _ in cases]
@@ -115,6 +130,13 @@ def check(build):
     folded = "<<Fold> {[a,x]:a+x}> [0,[1,2]]"
     sources += [
                 (repo / "examples/subtotals.nfj").read_text(),
+                (repo / "examples/fibonacci.nfj").read_text(),
+                "<<Fold> {[[a,b],x]:[b,a-b]}> [[0,1],[0,0]]",
+                "<<Fold> {[a,x]:let y=a in y+y}> [1,[0,0]]",
+                "<<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "M=2/3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "<<Fold> {[a,x]:a*a}> [2,[]]", "<Fold> {[a,x]:a*a}",
+                "<<Fold> {[a,x]:a+a}> [-" + "9"*200 + ",[0,0,0,0]]",
                 "Fold", "<Fold> {[a,x]:a+x}", folded, "Fold={x:x+1}; <Fold> 1",
                 "F=Fold; <<F> {[a,x]:a+x}> [0,[1,2,3]]",
                 "<<Fold> {[a,x]:a+x}> [0,<<Filter> {x:true}> [1,2]]",
@@ -169,12 +191,13 @@ def check(build):
     items, = [v for (t, _), v in bad["evidence"]["kids"] if t["k"] == "arr" and t["w"] == 1]
     items.remove(max(items, key=lambda t: t["site"]))
     invalid.append(bad)
-    # A partial application has no step calls yet. The same closure size
-    # and capture table would suffice if the verifier skipped linearity.
-    bad = propose("<Fold> {[a,x]:a+x}", 0)
-    bad["text"] = "<Fold> {[a,x]:a+a}"
-    bad["source"]["app"]["a"]["lam"]["body"]["arith"]["b"]["var"]["x"] = "a"
-    invalid.append(bad)
+    # The native syntax must independently justify a fresh arithmetic
+    # scalar. Changing the operator or adding a product elsewhere cancels it.
+    double = "<<Fold> {[a,x]:a+a}> [2,[0,0]]"
+    for src, operator in [(double, "+"), ("M=2/3; " + double, "/")]:
+        bad = propose(src, 2)
+        bad["text"] = src.replace(operator, "*")
+        invalid.append(bad)
     bad = propose(folded, 1)
     for (t, i), values in bad["evidence"]["kids"]:
         if t["k"] == "arr" and t["h"] == [-2] and i == 0:
@@ -204,14 +227,17 @@ def check(build):
 
     rejected = [[0, "<<Filter> Not> [true]"], [1, "<<Filter> {x:x == x}> [1]"],
                 [1, moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}"],
-                [6, (repo / "examples/fibonacci.nfj").read_text()],
+                [1, (repo / "examples/fibonacci.nfj").read_text()],
                 [6, (repo / "examples/baskets.nfj").read_text()],
                 [0, folded], [6, "<Fold> {z:z}"], [6, "<Fold> Not"],
-                [6, "<Fold> {[a,x]:a+a}"], [6, "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]"],
+                [6, "<<Fold> {[a,x]:a*a}> [2,[0,0]]"], [6, "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]"],
                 [6, "<<Fold> {[[a,b],x]:[a,a]}> [[0,0],[1,2]]"],
                 [3, "DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]"],
-                [3, "<<Fold> {[a,x]:let y=a in y+y}> [0,[1,2]]"],
+                [3, "<<Fold> {[a,x]:let y=a in y*y}> [2,[1,2]]"],
                 [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
+                [6, "S={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]"],
+                [6, "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]"],
+                [6, "(s=2;for x in [0,0] (s:=s*s);s)"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
     pairs = [[v["depth"],s] for v,s in zip(valid,sources,strict=True)]

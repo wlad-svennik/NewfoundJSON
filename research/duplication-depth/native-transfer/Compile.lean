@@ -101,8 +101,8 @@ theorem compile {ρ mode u} (e : Shape L ρ mode u x) {h : H} {γ : Depth.Env} {
     obtain ⟨⟨l,_⟩,_⟩ := Depth.node_ok.mp k
     simp only [width,Nat.max_le] at sz
     have := floorChunk L
-    refine ⟨_,?_,Work.done ⟨_,l,V.pack (.lit (j:=1) rfl (by decide) (by omega)
-      (by rw [Nat.mul_one];exact Nat.le_trans (digitLe _) (by omega)))⟩⟩
+    refine ⟨_,?_,Work.done ⟨_,l,V.pack (.lit (j:=1) rfl (by decide) (fun _ => by omega)
+      (fun _ => by rw [Nat.mul_one];exact Nat.le_trans (digitLe _) (by omega)))⟩⟩
     simp [Depth.T.atH_len,Expr.skeleton,Depth.E.units,Depth.T.pad,sc,Nat.add_mul]
     <;> omega
   | @prim op _ i b =>

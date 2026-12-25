@@ -1,16 +1,11 @@
 import Mapping
 namespace Depth
 
-/-- Count free occurrences after lexical resolution, including uses in
-    closures. Discarding an accumulator component requires no copies. -/
-def Pat.affine : Pat → Bool
-  | .bind uses => decide (uses.length ≤ 1)
-  | .tuple _ ps => ps.affine
-  | .endp => true
-  | .next _ p ps => p.affine && ps.affine
-
+/-- The binding and copy checks apply to every possible incoming value,
+    including results of earlier turns. Repeated uses are permitted only
+    when those obligations close at the requested depth. -/
 def Pat.stepOK : Pat → Bool
-  | .tuple 2 (.next 0 acc (.next 1 _ .endp)) => acc.affine
+  | .tuple 2 (.next 0 _ (.next 1 _ .endp)) => true
   | _ => false
 
 abbrev FoldStart (P : Program) (c : C) (f g : T) :=

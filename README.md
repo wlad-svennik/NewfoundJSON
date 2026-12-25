@@ -485,12 +485,18 @@ can certify folds over bounded arrays with JSON accumulators, including
 nested folds. It checks at most 4,096 positions per fold. This planning
 limit does not apply to ordinary evaluation.
 
-The [duplication-depth checker](research/duplication-depth/#fold) accepts
-a step lambda `{[acc, item]: ...}` when it uses each accumulator component
-at most once and all copy obligations fit the depth limit. The sum above
-uses `total` once. A step like `{[a,x]: [a,a]}` would double the number of
-copies of the seed on every iteration, so the checker rejects it.
-The whole [subtotals program](examples/subtotals.nfj) certifies at depth 4.
+The [duplication-depth checker](research/duplication-depth/#fold) certifies
+the [Fibonacci loop](examples/fibonacci.nfj) at depth 2. Its update
+`[a,b] := [b,a+b]` uses `b` twice, but the sum needs at most one more
+bit than the wider operand. Starting from `[0,1]`, eight turns return `21`.
+
+Repeated squaring behaves differently. Starting from `2`, after $n$ turns
+`a := a*a` needs $2^n+1$ bits. [Lean proves](research/duplication-depth/Recurrences.lean)
+both width bounds and rules out a certificate at any depth for the direct
+squaring fold with a literal seed and nonempty array. The checker also
+rejects `[a,a]` as a repeating step because it doubles the whole value.
+The sharper addition and subtraction rule currently requires a program
+free of multiplication, including its global definitions.
 
 ## Stratification
 
@@ -577,7 +583,7 @@ At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
 also accepts `<TWICE> TWICE`, nested maps, [first-class filters](research/duplication-depth/#filter)
-and [folds with affine accumulators](research/duplication-depth/#fold).
+and [folds with additive updates](research/duplication-depth/#fold).
 For instance, `<<Fold> {[a,x]:a+x}> [0,[1,2,3]]` needs depth 1. The step
 runs three times, passing the running sum forward once each time.
 

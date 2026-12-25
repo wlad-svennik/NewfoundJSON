@@ -22,7 +22,7 @@ theorem jobArr {xs} (h : Job L c p (arr xs) m) :
   | _ => cases xs <;> cases he
 
 theorem boolPay {r : Result x} {i} (h : paid L c B m i r p) :
-    Pay B m i (readBool r) (fun _ j => j = 0) := by
+    Pay L B m i (readBool r) (fun _ j => j = 0) := by
   unfold readBool
   apply post h
   intro x u _ _
@@ -51,24 +51,23 @@ theorem choosePay {z} {go : Next (.fn "If") (arr [x,y,z])}
       (by omega) (widen u.2 l)) ?_) (by omega) (by omega)
     rintro ⟨_,_⟩ _ _ k;exact ret k
 
-theorem literal {k s j} (h : sc w ∈ p) (pos : 0 < j) (sz : Small (chunk L*j) (k,s)) :
+theorem literal {k s j} (h : sc w ∈ p) (pos : 0 < j) (sz : L.light = false → Small (chunk L*j) (k,s)) :
     At (Val L c) p (.lit k s) (W c w*j) := by
-  have a : k.utf8ByteSize ≤ 5 := sz.1
+  have a : L.light = false → k.utf8ByteSize ≤ 5 := fun l => (sz l).1
   have := floorChunk L
   exact ⟨_,h,by simpa only [Depth.sc_len] using (V.pack (L:=L) (c:=c)
-    (.lit (k:=k) (s:=s) (t:=sc w) rfl pos (by omega) sz.2))⟩
+    (.lit (k:=k) (s:=s) (t:=sc w) rfl pos (fun l => Nat.le_trans (a l) (by omega)) (fun l => (sz l).2)))⟩
 
-theorem testResult {k s op a} (h : sc w ∈ p) (b : Builtin op)
+theorem testResult {k s op a} (h : sc w ∈ p) (b : Builtin L op)
     (e : scalarEval op a = .ok (k,s)) :
     At (Val L c) p (.lit k s) (W c w) := by
-  have no : op ≠ "neg" ∧ ¬ maths op := by
-    simp [Builtin] at b
-    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [maths]
-  have := floorChunk L
-  have z := scalarBound (b:=chunk L) (by omega) ⟨fun h => False.elim (no.1 h),
-    fun _ _ _ m => False.elim (no.2 m)⟩ e
-  simpa only [Nat.mul_one] using literal (L:=L) (c:=c) (k:=k) (s:=s) (j:=1) h (by decide)
-    (by rw [Nat.mul_one];exact z)
+  simpa only [Nat.mul_one] using literal (L:=L) (c:=c) (k:=k) (s:=s) (j:=1) h (by decide) (by
+    intro strict
+    rw [Nat.mul_one]
+    apply scalarBound _ _ e
+    · have := floorChunk L;omega
+    simp [Builtin,strict] at b
+    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Supports,maths])
 
 theorem logicPay {o} {go : Next (.fn o) (arr [x,y])}
     (hop : o ∈ ["And","Or"]) (ih : NextOK L c B go)
@@ -92,8 +91,8 @@ theorem logicPay {o} {go : Next (.fn o) (arr [x,y])}
     unfold Output;rw [eq,Nat.add_zero,← Nat.mul_one (W c w)]
     have := floorChunk L
     cases b
-    · exact literal k (by decide) (by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) false)
-    · exact literal k (by decide) (by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) true)
+    · exact literal k (by decide) (fun _ => by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) false)
+    · exact literal k (by decide) (fun _ => by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) true)
 
 theorem lazyPay {o} {go : Next (.fn o) x} {q}
     (ck : Checks L.prog c) (ih : NextOK L c B go)

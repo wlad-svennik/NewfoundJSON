@@ -20,22 +20,26 @@ theorem bits_mul (x y : Int) : bits (x*y) ≤ bits x + bits y := by
   rw [Int.natAbs_mul, Nat.pow_add]
   exact Nat.mul_lt_mul_of_lt_of_lt (bits_fit x) (bits_fit y)
 
+/-- Additive feedback can cost only one bit per operation, even when
+    both operands depend on the previous accumulator. -/
+theorem joint_max (x y : Int) :
+    x.natAbs + y.natAbs < 2 ^ (max (bits x) (bits y) + 1) := by
+  have a := Nat.lt_of_lt_of_le (bits_fit x)
+    (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_max_left (bits x) (bits y)))
+  have b := Nat.lt_of_lt_of_le (bits_fit y)
+    (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_max_right (bits x) (bits y)))
+  rw [Nat.pow_succ]
+  omega
+
+theorem bits_add_max (x y : Int) : bits (x+y) ≤ max (bits x) (bits y) + 1 :=
+  bits_min (Nat.succ_pos _) (Nat.lt_of_le_of_lt (Int.natAbs_add_le x y) (joint_max x y))
+theorem bits_sub_max (x y : Int) : bits (x-y) ≤ max (bits x) (bits y) + 1 :=
+  bits_min (Nat.succ_pos _) (Nat.lt_of_le_of_lt (Int.natAbs_sub_le x y) (joint_max x y))
+
 theorem joint (x y : Int) : x.natAbs + y.natAbs < 2 ^ (bits x + bits y) := by
-  have a := bits_fit x
-  have b := bits_fit y
-  have px := bits_positive x
-  have py := bits_positive y
-  by_cases h : bits x ≤ bits y
-  · have w := Nat.pow_le_pow_right (by decide : 0 < 2) h
-    have q := Nat.pow_le_pow_right (by decide : 0 < 2)
-      (show bits y + 1 ≤ bits x + bits y by omega)
-    rw [Nat.pow_succ] at q
-    omega
-  · have w := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_of_not_ge h)
-    have q := Nat.pow_le_pow_right (by decide : 0 < 2)
-      (show bits x + 1 ≤ bits x + bits y by omega)
-    rw [Nat.pow_succ] at q
-    omega
+  have := bits_positive x
+  have := bits_positive y
+  exact Nat.lt_of_lt_of_le (joint_max x y) (Nat.pow_le_pow_right (by decide) (by omega))
 
 theorem bits_add (x y : Int) : bits (x+y) ≤ bits x + bits y :=
   bits_min (Nat.add_pos_left (bits_positive x) _)

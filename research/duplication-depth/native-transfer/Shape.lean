@@ -3,6 +3,7 @@ namespace Carry
 open Bridge
 open Depth (T H K C Port W Expr Pattern Uses Code sc Checks valid)
 structure Layout where
+  light : Bool
   prog : Depth.Program
   cap : Nat
   key : String → Nat
@@ -38,14 +39,15 @@ inductive Mode where
 
 def binary (op : String) (x y : E) := E.ap (.fn op) (arr [x,y])
 abbrev Bin (op : String) := op ∈ ["+","-","*","/","==","!="]
-abbrev Builtin (op : String) := op ∈ ["If","And","Or","Map","Fold","Filter","Merge","Not","LT","GT","LE","GE"]
+abbrev Builtin (L : Layout) (op : String) :=
+  (L.light = true ∧ (op = "+" ∨ op = "-")) ∨ op ∈ ["If","And","Or","Map","Fold","Filter","Merge","Not","LT","GT","LE","GE"]
 def code (p : Pattern) (b : Expr) : Code := ⟨p.bind b.uses,b.skeleton,b.site⟩
 /-- Syntactic alignment. The code equation identifies the lambda at its site.
     The substitution is explicit at each occurrence, including under binders. -/
 inductive Shape (L : Layout) : Local → Mode → Expr → E → Prop where
   | var : String.utf8ByteSize x ≤ L.cap → Shape L ρ .tm (.var i x) (ρ x)
   | atom : width (.lit k s) ≤ L.cap → Shape L ρ .tm (.atom i bits) (.lit k s)
-  | prim : Builtin op → Shape L ρ .tm (.prim i (cat op)) (.fn op)
+  | prim : Builtin L op → Shape L ρ .tm (.prim i (cat op)) (.fn op)
   | lam : Patt p q → (names p).Nodup → (L.prog i = code q b ∧ q.size+b.size ≤ L.cap ∧ patternWidth p ≤ L.cap) →
       Shape L (shadow (names p) ρ) .tm b r →
       Shape L ρ .tm (.lam i q b) (.lam p r)

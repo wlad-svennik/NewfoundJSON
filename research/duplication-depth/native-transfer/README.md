@@ -43,7 +43,7 @@ native-transfer/.build/nfj-depth --infer ../../examples/subtotals.nfj
 native-transfer/.build/nfj-depth -d 4 ../../examples/subtotals.nfj
 ```
 
-These print `4` and `{"subtotals": [200, 0, 60], "total": 260}`. [FoldEval](FoldEval.lean) proves that the native loop can pay for all its turns while transferring the accumulator once per turn. See the [step restriction and worked examples](../README.md#fold).
+These print `4` and `{"subtotals": [200, 0, 60], "total": 260}`. [FoldEval](FoldEval.lean) proves that the native loop can pay for all its turns while transferring the accumulator once per turn. See the [copy rules and worked examples](../README.md#fold).
 
 ## Why the certificate applies to this program
 
@@ -82,6 +82,33 @@ Each token has at most $W$ UTF-8 bytes. For a term $u$, write $b(u)$ for one uni
 $$
 \sum_u (n+b(u)+1)^k \le (C+1)(n+D+1)^k.
 $$
+
+### Additive updates
+
+In `[a,b] := [b,a+b]`, a copy of `b` goes into a sum. The number can
+grow with each turn even when the structural depth stays fixed.
+[Growth](Growth.lean) shows that a sum or difference needs at most one
+more decimal digit than its wider operand. Allowing one additional byte
+for a sign gives a bound of two extra bytes per strict dispatch.
+
+[The gate](Gate.lean) checks [every definition and the final expression](Tokens.lean)
+for multiplication. Only a multiplication-free parse may match `+` or `-`
+to a fresh scalar call. In this case the structural proof bounds tree nodes
+and visits. A second argument bounds token widths.
+
+- [AdditiveData](AdditiveData.lean) proves that substitution, tuple binding and recursive merge preserve the width bound and cannot introduce multiplication.
+- [AdditiveEval](AdditiveEval.lean) accumulates the allowance over the instrumented evaluator's trace, including failure prefixes.
+- [AdditiveCalls](AdditiveCalls.lean) covers primitive calls, callbacks, the evolving accumulator, and lazy branches that have no strict dispatch.
+- [AdditiveRun](AdditiveRun.lean) proves the invariant through evaluation and the global cache.
+
+[Carry.additive_bound](Transfer.lean) gives at most $n+F+6+2v$ bytes per token in
+the recorded terms and final result, where $v$ is the actual number of events.
+`widthRoom` proves this fits $W$ whenever $v\le C$. The same polynomial bounds
+therefore apply in both cases. The integration tests change an addition to
+multiplication and separately change a division in an unrelated global to
+multiplication. Both changes invalidate the proposed additive certificate.
+
+### General arithmetic
 
 [Decimal](Decimal.lean) proves bounds for the native decimal reader and integer printer. [Growth](Growth.lean) proves that the sum of the two digit allowances covers addition, subtraction and multiplication. Each duplicated value takes its allowance with it. [Clone](Clone.lean) pays for copying, [Beta](Beta.lean) handles substitution, and [MapEval](MapEval.lean) accounts for callbacks. [Evaluator](Evaluator.lean) proves the invariant by induction on the native call relation. [Top](Top.lean) extends it to the global cache.
 

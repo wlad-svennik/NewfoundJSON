@@ -7,6 +7,9 @@
 'Depth.full_soundness' depends on axioms: [propext, Quot.sound]
 'Depth.Fast.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fibonacci.width' depends on axioms: [propext, Quot.sound]
+'Depth.Squaring.width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Squaring.rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.certified_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.no_infinite_run' depends on axioms: [propext, Quot.sound]
 'Depth.Four.accepted' depends on axioms: [propext, Quot.sound]
@@ -15,9 +18,11 @@
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Depth.Sum.accepted' depends on axioms: [propext, Quot.sound]
-'Depth.Sum.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Depth.Witness.sum_trace' does not depend on any axioms
+'Depth.Product.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Product.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fibonacci.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Witness.product_trace' does not depend on any axioms
 'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms

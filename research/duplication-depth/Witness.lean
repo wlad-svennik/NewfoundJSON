@@ -178,9 +178,9 @@ theorem filter_trace : Run Filtered.src.lower.program (Filtered.src.skeleton.lab
 
 /-- Both turns consume the preceding accumulator. The six steps are saving
     the callback, expanding the fold and two beta/arithmetic pairs. -/
-theorem sum_trace : Run Sum.src.lower.program (Sum.src.skeleton.label []) 6
+theorem product_trace : Run Product.src.lower.program (Product.src.skeleton.label []) 6
     (.node (sc 1) 2 .nil) := by
-  have s := Run.start (P:=Sum.src.lower.program) (Sum.src.skeleton.label [])
+  have s := Run.start (P:=Product.src.lower.program) (Product.src.skeleton.label [])
   have a := s.next (.func (.dispatch (.save rfl)))
   have b := a.next (.dispatch (.fold rfl rfl rfl rfl rfl (.next (.next .nil))))
   have c := b.next (.input (.fields (.head (.mapped (.beta rfl rfl rfl
@@ -192,7 +192,7 @@ theorem sum_trace : Run Sum.src.lower.program (Sum.src.skeleton.label []) 6
     (.arith (.hole (.skip .here)) (.hole .here))))
   exact e.next (.scalar (by decide))
 
-#print axioms sum_trace
+#print axioms product_trace
 #print axioms filter_trace
 #print axioms four_trace
 #print axioms cells_trace

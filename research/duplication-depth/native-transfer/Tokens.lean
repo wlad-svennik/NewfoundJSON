@@ -2,6 +2,16 @@ import Growth
 namespace Carry
 open Bridge
 
+def additive : E → Bool
+  | .fn o => o != "*"
+  | .ap x y | .cell _ x y => additive x && additive y
+  | .obj x | .ref _ x | .lam _ x => additive x
+  | _ => true
+
+def additiveProgram : Bindings → E → Bool
+  | [],x => additive x
+  | (_,y)::ds,x => additive y && additiveProgram ds x
+
 def patternWidth : P → Nat
   | .hi x | .lo x => x.utf8ByteSize
   | .nil => 0

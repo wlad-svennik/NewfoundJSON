@@ -13,6 +13,44 @@ import NewfoundJSON as nf  # noqa: E402
 
 
 DEFAULT_DEPTH = 6
+BUILTINS = nf.BUILTINS | {"+", "-"}
+
+
+def structural_program(program):
+    """Match the native projection. Keep the original AST for evaluation.
+
+    Each sum/difference uses its operands normally and returns a fresh
+    scalar. The native gate checks the absence of multiplication itself.
+    """
+    fold = product = False
+
+    def visit(e):
+        nonlocal fold, product
+        if isinstance(e, nf.Var):
+            fold |= e.is_global and e.name == "Fold"
+        elif isinstance(e, nf.BinOp):
+            product |= e.op == "*"
+            x, y = visit(e.left), visit(e.right)
+            if e.op in {"+", "-"}:
+                return nf.App(nf.Var(e.op, is_global=True), nf.Array((x, y)))
+            return nf.BinOp(e.op, x, y)
+        elif isinstance(e, nf.UnaryOp):
+            return nf.UnaryOp(e.op, visit(e.operand))
+        elif isinstance(e, nf.Lam):
+            return nf.Lam(e.pat, visit(e.body))
+        elif isinstance(e, nf.App):
+            return nf.App(visit(e.fn), visit(e.arg))
+        elif isinstance(e, nf.Array):
+            return nf.Array(tuple(map(visit, e.items)))
+        elif isinstance(e, nf.Obj):
+            fb = e.fallback
+            return nf.Obj(tuple((k, visit(v)) for k, v in e.pairs),
+                          None if fb is None else (fb[0], visit(fb[1])))
+        return e
+
+    defs = tuple((z, visit(e), ts) for z, e, ts in program.defs)
+    body = visit(program.expr)
+    return nf.Program(defs, body, program.expr_tokens) if fold and not product else program
 
 
 def add_depth_argument(parser):
@@ -58,6 +96,7 @@ class Analysis:
     def __init__(self, program, bound):
         if bound < 0:
             raise ValueError("depth must be nonnegative")
+        program = structural_program(program)
         self.program = program
         self.bound = bound
         self.peak = 0
@@ -84,7 +123,7 @@ class Analysis:
         self.number[id(e)] = i
         self.sites.append(e)
         if isinstance(e, nf.Var):
-            if e.is_global and e.name in nf.BUILTINS:
+            if e.is_global and e.name in BUILTINS:
                 return set()
             self.uses[0 if e.is_global else env[e.name], e.name].append(i)
             return {i}
@@ -227,7 +266,7 @@ class Analysis:
 
     def install(self, e, i, h, dst):
         if isinstance(e, nf.Var):
-            if e.is_global and e.name in nf.BUILTINS:
+            if e.is_global and e.name in BUILTINS:
                 self.emit(dst, Tag("B", i, h))
             # Other occurrences receive facts from their binding or a copy.
         elif isinstance(e, nf.Lit):
@@ -281,8 +320,6 @@ class Analysis:
                     pat = self.sites[a.site].pat if a.kind == "L" else None
                     if not isinstance(pat, nf.PTuple) or len(pat.pats) != 2:
                         raise DepthError("certified Fold requires a [accumulator, item] lambda")
-                    if any(len(self.uses[a.site, x]) > 1 for x in names(pat.pats[0])):
-                        raise DepthError("Fold accumulator components must be used at most once")
                 p = Tag({"Map": "P", "Filter": "F", "Fold": "D"}[op], f.site, f.h)
                 self.emit((p, "callback"), a)
                 self.emit(dst, p)
@@ -298,8 +335,8 @@ class Analysis:
                             self.emit(dst, o)
                     self.pairs((a, 0), (a, 1), root)
             else:
-                assert op in {"Not", "And", "Or"} | nf.CMP_GLOBALS
-                self.emit(dst, scalar(len(f.h)))  # fresh bounded Boolean
+                assert op in {"Not", "And", "Or", "+", "-"} | nf.CMP_GLOBALS
+                self.emit(dst, scalar(len(f.h)))  # fresh scalar
         elif f.kind == "P" and a.kind == "A":
             out = Tag("A", f.site, f.h, a.width)
             self.emit(dst, out)

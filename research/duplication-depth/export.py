@@ -131,7 +131,7 @@ class Compiler:
     def expr(self,e):
         i=self.id(e)
         if isinstance(e,nf.Var):
-            if e.is_global and e.name in nf.BUILTINS:
+            if e.is_global and e.name in depth.BUILTINS:
                 return dict(prim=dict(i=i,op=self.builtin(i)['k']))
             return dict(var=dict(i=i,x=e.name.removesuffix("#global") if e.is_global else e.name))
         if isinstance(e,nf.Lit):

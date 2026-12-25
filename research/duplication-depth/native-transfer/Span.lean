@@ -12,8 +12,11 @@ def modeSpan : Mode → Nat
 theorem binWidth {o} (h : Bin o) : String.utf8ByteSize o ≤ 6 := by
   simp [Bin] at h
   rcases h with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
-theorem primWidth {o} (h : Builtin o) : String.utf8ByteSize o ≤ 6 := by
-  simp [Builtin] at h
+theorem primWidth {o} (h : Builtin L o) : String.utf8ByteSize o ≤ 6 := by
+  rcases h with ⟨_,rfl|rfl⟩|h
+  · decide
+  · decide
+  simp at h
   rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 theorem named {z p} (h : z ∈ names p) : String.utf8ByteSize z ≤ patternWidth p := by
   induction p with
@@ -76,7 +79,7 @@ theorem fieldsWidth {xs} : width (fields xs) ≤ w ↔
     change width (.cell (some z.1) z.2 (fields xs)) ≤ w ↔ _
     simp [width,keyWidth,Nat.max_le,ih,and_assoc]
 
-theorem Val.span {K} (h : Val L c t x m) (a : L.cap ≤ K) (b : m ≤ K) :
+theorem Val.span {K} (h : Val L c t x m) (strict : L.light = false) (a : L.cap ≤ K) (b : m ≤ K) :
     width x ≤ ceiling K := by
   have cap := wide K
   induction m using Nat.strongRecOn generalizing t x with
@@ -85,6 +88,7 @@ theorem Val.span {K} (h : Val L c t x m) (a : L.cap ≤ K) (b : m ≤ K) :
     cases h.view with
     | @lit j s _ k _ pos ksz sz =>
       have hi := within (n:=j) a (Nat.le_trans (Nat.le_mul_of_pos_left _ w) b)
+      specialize ksz strict; specialize sz strict
       have := byteLe s
       rw [width];unfold chunk at ksz;omega
     | prim op _ => exact Nat.le_trans (primWidth op) (by omega)
@@ -135,13 +139,13 @@ theorem Val.span {K} (h : Val L c t x m) (a : L.cap ≤ K) (b : m ≤ K) :
 def side : Goal → Nat
   | .fields _ fb => fbSpan fb
   | _ => 0
-theorem Work.span {g K} (h : Work L c g x m) (a : L.cap ≤ K) (b : m ≤ K) :
+theorem Work.span {g K} (h : Work L c g x m) (strict : L.light = false) (a : L.cap ≤ K) (b : m ≤ K) :
     width x ≤ ceiling K ∧ side g ≤ ceiling K := by
   have cap := wide K
   induction h with
   | done v | ref _ v =>
     obtain ⟨_,_,t⟩ := v
-    have := t.span a b
+    have := t.span strict a b
     simp only [side,width];omega
   | bin op _ _ _ i j =>
     have := binWidth op

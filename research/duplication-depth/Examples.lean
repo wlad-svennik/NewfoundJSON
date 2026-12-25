@@ -372,7 +372,7 @@ theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.l
 #print axioms accepted
 #print axioms terminates
 end Filtered
-namespace Sum
+namespace Product
 def src : Expr := (.app 1 (.app 2 (.prim 3 .fold) (.lam 4 (.tuple 2 (.next 0 (.name "a") (.next 1 (.name "x") .endp))) (.arith 5 (.var 6 "a") (.var 7 "x")))) (.array 8 2 (.cell 0 (.atom 9 1) (.cell 1 (.array 10 2 (.cell 0 (.atom 11 1) (.cell 1 (.atom 12 2) .nil))) .nil))))
 def ev : Evidence := ⟨2,1,[0, 1, 6, 7],[
   ⟨⟨2,[]⟩,[
@@ -454,5 +454,155 @@ theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.l
   (check_sound accepted).1
 #print axioms accepted
 #print axioms terminates
-end Sum
+end Product
+namespace Fibonacci
+def src : Expr := (.app 1 (.app 2 (.prim 3 .fold) (.lam 4 (.tuple 2 (.next 0 (.tuple 2 (.next 0 (.name "a") (.next 1 (.name "b") .endp))) (.next 1 (.name "x") .endp))) (.array 5 2 (.cell 0 (.var 6 "b") (.cell 1 (.app 7 (.prim 8 .test) (.array 9 2 (.cell 0 (.var 10 "a") (.cell 1 (.var 11 "b") .nil)))) .nil))))) (.array 12 2 (.cell 0 (.array 13 2 (.cell 0 (.atom 14 1) (.cell 1 (.atom 15 1) .nil))) (.cell 1 (.array 16 2 (.cell 0 (.atom 17 1) (.cell 1 (.atom 18 1) .nil))) .nil))))
+def ev : Evidence := ⟨2,2,[0, 1, 6, 10, 11],[
+  ⟨⟨2,[]⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨12,[]⟩,[
+  ⟨.arr,12,[],2⟩]⟩,
+  ⟨⟨3,[]⟩,[
+  ⟨.fold,3,[],0⟩]⟩,
+  ⟨⟨4,[]⟩,[
+  ⟨.lam,4,[],4⟩]⟩,
+  ⟨⟨13,[]⟩,[
+  ⟨.arr,13,[],2⟩]⟩,
+  ⟨⟨16,[]⟩,[
+  ⟨.arr,16,[],2⟩]⟩,
+  ⟨⟨14,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨15,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨17,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨18,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨5,[-1]⟩,[
+  ⟨.arr,5,[-1],2⟩]⟩,
+  ⟨⟨5,[-2]⟩,[
+  ⟨.arr,5,[-2],2⟩]⟩,
+  ⟨⟨1,[]⟩,[
+  ⟨.arr,13,[],2⟩,
+  ⟨.arr,5,[-1],2⟩,
+  ⟨.arr,5,[-2],2⟩]⟩,
+  ⟨⟨6,[-1]⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨7,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨6,[-2]⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨7,[-2]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨8,[-1]⟩,[
+  ⟨.test,8,[-1],0⟩]⟩,
+  ⟨⟨9,[-1]⟩,[
+  ⟨.arr,9,[-1],2⟩]⟩,
+  ⟨⟨8,[-2]⟩,[
+  ⟨.test,8,[-2],0⟩]⟩,
+  ⟨⟨9,[-2]⟩,[
+  ⟨.arr,9,[-2],2⟩]⟩,
+  ⟨⟨10,[-1]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨11,[-1]⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨10,[-2]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨11,[-2]⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩],[
+  ⟨⟨⟨.reducer,3,[],0⟩,0⟩,[
+  ⟨.lam,4,[],4⟩]⟩,
+  ⟨⟨⟨.arr,12,[],2⟩,0⟩,[
+  ⟨.arr,13,[],2⟩]⟩,
+  ⟨⟨⟨.arr,12,[],2⟩,1⟩,[
+  ⟨.arr,16,[],2⟩]⟩,
+  ⟨⟨⟨.arr,13,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,13,[],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,16,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,16,[],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,0⟩,[
+  ⟨.arr,13,[],2⟩,
+  ⟨.arr,5,[-1],2⟩,
+  ⟨.arr,5,[-2],2⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-2],2⟩,0⟩,[
+  ⟨.arr,13,[],2⟩,
+  ⟨.arr,5,[-1],2⟩,
+  ⟨.arr,5,[-2],2⟩]⟩,
+  ⟨⟨⟨.arr,3,[-2],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.reducer,3,[-1],0⟩,0⟩,[
+  ⟨.lam,4,[-1],4⟩]⟩,
+  ⟨⟨⟨.reducer,3,[-2],0⟩,0⟩,[
+  ⟨.lam,4,[-2],4⟩]⟩,
+  ⟨⟨⟨.arr,9,[-1],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[-1],2⟩,0⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,9,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,9,[-2],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[-2],2⟩,0⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,9,[-2],2⟩,1⟩,[
+  ⟨.scalar,0,[0, 0],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[-2],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩],[
+  ⟨⟨⟨.fold,3,[],0⟩,⟨.lam,4,[],4⟩⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨⟨.test,8,[-1],0⟩,⟨.arr,9,[-1],2⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.test,8,[-2],0⟩,⟨.arr,9,[-2],2⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.reducer,3,[],0⟩,⟨.arr,12,[],2⟩⟩,[
+  ⟨.arr,13,[],2⟩,
+  ⟨.arr,5,[-1],2⟩,
+  ⟨.arr,5,[-2],2⟩]⟩,
+  ⟨⟨⟨.lam,4,[-1],4⟩,⟨.arr,3,[-1],2⟩⟩,[
+  ⟨.arr,5,[-1],2⟩]⟩,
+  ⟨⟨⟨.lam,4,[-2],4⟩,⟨.arr,3,[-2],2⟩⟩,[
+  ⟨.arr,5,[-2],2⟩]⟩],[
+  ⟨⟨.reducer,3,[],0⟩,-1⟩,
+  ⟨⟨.reducer,3,[],0⟩,-2⟩,
+  ⟨⟨.lam,4,[],4⟩,-1⟩,
+  ⟨⟨.lam,4,[],4⟩,-2⟩,
+  ⟨⟨.scalar,0,[],0⟩,11⟩,
+  ⟨⟨.scalar,0,[],0⟩,6⟩,
+  ⟨⟨.scalar,0,[0],0⟩,11⟩,
+  ⟨⟨.scalar,0,[0],0⟩,6⟩],[
+  ],[
+  ⟨4,[]⟩],[
+  ⟨.arr,13,[],2⟩,
+  ⟨.arr,5,[-1],2⟩,
+  ⟨.arr,5,[-2],2⟩]⟩
+theorem accepted : check src 2 ev = true := by decide +kernel
+theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.label []) :=
+  (check_sound accepted).1
+#print axioms accepted
+#print axioms terminates
+end Fibonacci
 end Depth

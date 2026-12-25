@@ -16,25 +16,25 @@ def eager (x y g : E) (h : Run .eval x g) (go : Child (.ap x y)) : Result (.ap x
   return ⟨v,.strict h hu r⟩
 
 theorem postExtra {α β : Type} {K i j : Nat} {p : α → Nat → Prop} {q : β → Nat → Prop}
-    {r : Count α} {f : α → Count β} (h : Pay K m i r p)
-    (k : ∀ x u, u ≤ m → p x u → Pay K u j (f x) q) : Pay K m (i+j) (r >>= f) q :=
+    {r : Count α} {f : α → Count β} (h : Pay L K m i r p)
+    (k : ∀ x u, u ≤ m → p x u → Pay L K u j (f x) q) : Pay L K m (i+j) (r >>= f) q :=
   bindPay (b:=0) h k
 
 theorem fitCall (vf : Val L c f v n) (va : Val L c a y m) (le : n+m ≤ B) :
-    Fits (rate L B) (.ap v y) := by
+    Charged L (rate L B) (.ap v y) := by
   have h := room L B
   refine ⟨fits ?_ le,?_⟩
   · have := vf.tree;have := va.tree;rw [nodes,Nat.mul_add];omega
-  · rw [width,Nat.max_le]
-    exact ⟨vf.span h.1 (by omega),va.span h.1 (by omega)⟩
+  · intro strict;rw [width,Nat.max_le]
+    exact ⟨vf.span strict h.1 (by omega),va.span strict h.1 (by omega)⟩
 
 theorem callPrim {o : String} (h : o.utf8ByteSize ≤ 6) (v : Val L c t x m) (le : m ≤ B) :
-    Fits (rate L B) (.ap (.fn o) x) := by
+    Charged L (rate L B) (.ap (.fn o) x) := by
   have a := room L B
   refine ⟨fits ?_ le,?_⟩
   · have := v.tree;simp only [nodes];omega
-  · rw [width,Nat.max_le]
-    exact ⟨(fnFits h).2,v.span a.1 (by omega)⟩
+  · intro strict;rw [width,Nat.max_le]
+    exact ⟨(fnFits (L:=L) (B:=B) h).2 strict,v.span strict a.1 (by omega)⟩
 
 theorem applyPay {go : Child (.ap x y)} {h : Run .eval x v}
     (ck : Checks L.prog c) (ih : Down L c B go)
@@ -82,7 +82,7 @@ theorem appPay {go : Child (.ap x y)}
     (link : ∀ f ∈ q, ∀ a ∈ r, c.link f a p)
     (le : 1+n+m ≤ B) (vf : Job L c q x n) (z : Job L c r y m) :
     paid L c (rate L B) (1+n+m) (8*(1+n+m)-1) (Count.add [.ap x y] (step _ go)) p := by
-  change Pay _ _ _ (Count.add [.ap x y] (node (.ap x y) go)) _
+  change Pay L _ _ _ (Count.add [.ap x y] (node (.ap x y) go)) _
   rw [node]
   refine charge (tick (m:=n+m) (i:=8*n-1+(8*m+(1+8*B))) (jobFits (.app link vf z) le) ?_) (by omega)
     (by simp only [Nat.mul_add,Nat.mul_one];have := margin L B;omega) (fun _ _ _ => id)

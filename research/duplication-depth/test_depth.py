@@ -99,20 +99,34 @@ class CheckerTests(unittest.TestCase):
         self.peak("(n=0;s=0;for x in [1,2] ([n,s]:=[n+1,s+x]);[n,s])", 1)
         self.peak("(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)", 2)
 
-    def test_fold_linearity(self):
+    def test_additive_recurrences(self):
+        fib = (REPO / "examples/fibonacci.nfj").read_text()
+        with patch.object(nf, 'eval_expr', side_effect=AssertionError):
+            self.peak(fib, 2)
+        self.assertEqual(nf.fmt(nf.run(fib)), "21")
+        self.peak("<<Fold> {[[a,b],x]:[b,a-b]}> [[0,1],[0,0]]", 2)
+        self.peak("<<Fold> {[a,x]:let y=a in y+y}> [1,[0,0]]", 2)
+        self.peak("<<Fold> {[a,x]:a+a}> [1,[" + ",".join(["0"]*128) + "]]", 2)
+        self.peak("<Fold> {[a,x]:a*a}", 0)
+        self.peak("<<Fold> {[a,x]:a*a}> [2,[]]", 0)
+
+    def test_fold_feedback(self):
         for src in ["F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]",
                     "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]",
                     "<<Fold> {[[a,b],x]:[a,a]}> [[0,0],[1,2]]",
                     "<<Fold> {[a,x]:<If> [x,a,a]}> [0,[true]]",
-                    "<Fold> {[a,x]:a+a}"]:
-            with self.assertRaisesRegex(DepthError, "at most once", msg=src):
+                    "<<Fold> {[a,x]:a*a}> [2,[0,0]]",
+                    "S={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]",
+                    "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                    "(s=2;for x in [0,0] (s:=s*s);s)"]:
+            with self.assertRaisesRegex(DepthError, "copy", msg=src):
                 check(src, 6)
         for src in ["<Fold> {z:z}", "<Fold> Not"]:
             with self.assertRaisesRegex(DepthError, "lambda", msg=src):
                 check(src, 6)
         # One syntactic occurrence does not discharge copies made downstream.
         for src in ["DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]",
-                    "<<Fold> {[a,x]:let y=a in y+y}> [0,[1,2]]"]:
+                    "<<Fold> {[a,x]:let y=a in y*y}> [2,[1,2]]"]:
             with self.assertRaisesRegex(DepthError, "copy", msg=src):
                 check(src, 4)
 

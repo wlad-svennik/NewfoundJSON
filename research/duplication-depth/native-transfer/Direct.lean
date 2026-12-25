@@ -27,7 +27,7 @@ theorem negative {h : CallsEnd (.ap (.fn "neg") x)}
   obtain ⟨i,hi,l,dig⟩ := g.credit
   refine post (tick (callPrim (by decide) g (by omega)) (scalarPay (L:=L) (Or.inr rfl) (link f k) hi
     (Nat.le_trans (Nat.mul_le_mul_right _ (Depth.Wanti c (by omega))) l)
-    ⟨fun _ => dig, by simp [maths]⟩)) ?_
+    (fun strict => ⟨fun _ => dig strict, by simp [maths]⟩))) ?_
   rintro ⟨_,_⟩ _ _ k;exact ret k
 
 theorem binaryPay {o} {h : CallsEnd (binary o x y)}
@@ -46,13 +46,14 @@ theorem binaryPay {o} {h : CallsEnd (binary o x y)}
   change v = arr [xx,yy] at e;subst v
   obtain ⟨i,hi,l,dx⟩ := vx.credit
   obtain ⟨j,hj,r,dy⟩ := vy.credit
-  have sz : Fits (rate L B) (E.ap (.fn o) (arr [xx,yy])) := by
+  have sz : Charged L (rate L B) (E.ap (.fn o) (arr [xx,yy])) := by
     have h := room L B
     refine ⟨fits (m:=m+n) ?_ (by omega),?_⟩
     · have := vx.tree;have := vy.tree
       simp only [arr,List.foldr,nodes,Nat.mul_add];omega
-    · have := vx.span h.1 (by omega)
-      have := vy.span h.1 (by omega)
+    · intro strict
+      have := vx.span strict h.1 (by omega)
+      have := vy.span strict h.1 (by omega)
       have := binWidth op
       have := wide (rate L B)
       simp only [width,arr,List.foldr,keyWidth];omega
@@ -60,12 +61,15 @@ theorem binaryPay {o} {h : CallsEnd (binary o x y)}
   · rw [Nat.mul_add]
     exact Nat.add_le_add (Nat.le_trans (Nat.mul_le_mul_right _ (Depth.Wanti c (by omega))) l)
       (Nat.le_trans (Nat.mul_le_mul_right _ (Depth.Wanti c (by omega))) r)
-  · have p : 0 < chunk L := by have := floorChunk L;omega
+  · intro strict
+    have p : 0 < chunk L := by have := floorChunk L;omega
     constructor
     · exact fun _ => Nat.zero_le _
     · intro _ _ eq _
       cases arr_inj eq
-      exact ⟨_,_,Nat.mul_pos p hi,Nat.mul_pos p hj,dx,dy,by rw [Nat.mul_add];omega⟩
+      have := Nat.mul_pos p hi
+      have := Nat.mul_pos p hj
+      exact ⟨_,_,dx strict,dy strict,by rw [Nat.mul_add];omega,fun _ => by rw [Nat.mul_add];exact Nat.le_refl _⟩
   rintro ⟨_,_⟩ _ _ k;exact ret k
 
 theorem partPay {h : CallsEnd (.ap (.fn "Map") x)}
@@ -79,7 +83,7 @@ theorem partPay {h : CallsEnd (.ap (.fn "Map") x)}
   refine over (postExtra (j:=1) (q:=fun v j => ∃ g, v.val = .ap (.fn "Map") g ∧ At (Val L c) (c.kid t 0) g j)
      ((ih _ .actual).val (by omega) u) ?_) ?_
   · rintro ⟨v,_⟩ j lj g
-    have sz : Fits (rate L B) (.ap (.fn "Map") v) :=
+    have sz : Charged L (rate L B) (.ap (.fn "Map") v) :=
       callPrim (by decide) g.choose_spec.2 (by omega)
     dsimp only
     rw [dispatch.eq_2,primitive.eq_5]
@@ -101,7 +105,7 @@ theorem predicatePay {h : CallsEnd (.ap (.fn "Filter") x)}
   refine over (postExtra (j:=1) (q:=fun v j => ∃ g, v.val = .ap (.fn "Filter") g ∧ At (Val L c) (c.kid t 0) g j)
      ((ih _ .actual).val (by omega) u) ?_) ?_
   · rintro ⟨v,_⟩ j lj g
-    have sz : Fits (rate L B) (.ap (.fn "Filter") v) :=
+    have sz : Charged L (rate L B) (.ap (.fn "Filter") v) :=
       callPrim (by decide) g.choose_spec.2 (by omega)
     dsimp only
     rw [dispatch.eq_2,primitive.eq_7]
@@ -123,7 +127,7 @@ theorem reducerPay {h : CallsEnd (.ap (.fn "Fold") x)}
   refine over (postExtra (j:=1) (q:=fun v j => ∃ g, v.val = .ap (.fn "Fold") g ∧ At (Val L c) (c.kid t 0) g j)
      ((ih _ .actual).val (by omega) u) ?_) ?_
   · rintro ⟨v,_⟩ j lj g
-    have sz : Fits (rate L B) (.ap (.fn "Fold") v) :=
+    have sz : Charged L (rate L B) (.ap (.fn "Fold") v) :=
       callPrim (by decide) g.choose_spec.2 (by omega)
     dsimp only
     rw [dispatch.eq_2,primitive.eq_6]

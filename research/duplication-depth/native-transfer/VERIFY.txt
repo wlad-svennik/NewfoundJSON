@@ -80,8 +80,10 @@ Checking DepthExamples
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Depth.Sum.accepted' depends on axioms: [propext, Quot.sound]
-'Depth.Sum.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Product.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Product.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fibonacci.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Clock
 Checking Decimal
 Checking FloatRange
@@ -114,7 +116,13 @@ Checking Direct
 Checking Evaluator
 Checking Globals
 Checking Top
+Checking AdditiveData
+Checking AdditiveEval
+Checking AdditiveCalls
+Checking AdditiveRun
+'Carry.Linear.program' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Transfer
+'Carry.additive_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Erase
 Checking EraseCalls
 Checking EraseEngine
@@ -270,7 +278,7 @@ Checking SourceTime
 'Carry.Gen.certificate_sound' depends on axioms: [propext, Quot.sound]
 'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking GenTests
-Checked 19 generated certificates and fixed points, 11 refusals.
+Checked 21 generated certificates and fixed points, 11 refusals.
 Checked linear syntax accounting on long single tokens, comments and operator chains.
 Checking FactIndex
 'Carry.Gen.Indexed.install_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -322,13 +330,14 @@ Checking MinimumDepth
 'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
-136 checked runs matched, 12 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 29 targeted cases.
+144 checked runs matched, 13 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 32 targeted cases.
 208 generated filters matched both producers and expected outputs, 207 lower depth limits rejected.
 96 generated folds matched both producers and expected outputs, 75 lower depth limits rejected.
-One-run minima matched 973 bounded decisions on 139 sources.
-156 streaming results and 5 check-only decisions matched.
-Lean generator matched 136 checked runs and rejected 20 negative cases.
+36 generated additive recurrences matched both producers and expected outputs, 30 lower depth limits rejected.
+One-run minima matched 1029 bounded decisions on 147 sources.
+167 streaming results and 5 check-only decisions matched.
+Lean generator matched 144 checked runs and rejected 23 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

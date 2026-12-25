@@ -36,10 +36,13 @@ theorem numberInt {x v} (i : Num.isInt x = true) (h : Num.number x = .ok v) :
   cases h
   exact ⟨rfl,parseInt e⟩
 
-theorem joint10 {i j x y : Nat} (hi : 0 < i) (hj : 0 < j)
-    (hx : x < 10^i) (hy : y < 10^j) : x+y < 10^(i+j) := by
-  have l : 10^i * 10 ≤ 10^(i+j) := by rw [← Nat.pow_succ];exact Nat.pow_le_pow_right (by decide) (by omega)
-  have r : 10^j * 10 ≤ 10^(i+j) := by rw [← Nat.pow_succ];exact Nat.pow_le_pow_right (by decide) (by omega)
+/-- A sum or difference needs at most one more decimal digit than
+    its wider operand. Only a product needs the sum of the widths. -/
+theorem joint10 {i j x y : Nat} (hx : x < 10^i) (hy : y < 10^j) :
+    x+y < 10^(max i j+1) := by
+  have l := Nat.pow_le_pow_right (by decide : 0 < 10) (Nat.le_max_left i j)
+  have r := Nat.pow_le_pow_right (by decide : 0 < 10) (Nat.le_max_right i j)
+  rw [Nat.pow_succ]
   omega
 
 theorem integerOut {b : Nat} {q : Num.Q} {s} (p : 5 ≤ b)
@@ -48,8 +51,8 @@ theorem integerOut {b : Nat} {q : Num.Q} {s} (p : 5 ≤ b)
 
 def maths (op : String) := op = "+" ∨ op = "-" ∨ op = "*" ∨ op = "/"
 theorem arithmetic {b x y : Nat} {a c v op} (bp : floatLimit+5 ≤ b)
-    (hp : 0 < x) (hq : 0 < y) (ha : intDigits a ≤ x) (hc : intDigits c ≤ y)
-    (add : maths op → x+y ≤ b)
+    (ha : intDigits a ≤ x) (hc : intDigits c ≤ y)
+    (add : maths op → max x y + 1 ≤ b ∧ (op = "*" → x+y ≤ b))
     (r : Num.calculate op a c = .ok v) : Small b v := by
   simp only [Num.calculate,bind,Except.bind,pure,Except.pure] at r
   split at r
@@ -74,14 +77,15 @@ theorem arithmetic {b x y : Nat} {a c v op} (bp : floatLimit+5 ≤ b)
     obtain ⟨dw,bw⟩ := numberInt (Bool.and_eq_true_iff.mp ii).2 ec
     have hu := Nat.lt_of_lt_of_le bu (Nat.pow_le_pow_right (by decide) ha)
     have hw := Nat.lt_of_lt_of_le bw (Nat.pow_le_pow_right (by decide) hc)
-    have limb := Nat.pow_le_pow_right (by decide : 0 < 10) sum
-    have h := Nat.lt_of_lt_of_le (joint10 hp hq hu hw) limb
+    have limb := Nat.pow_le_pow_right (by decide : 0 < 10) sum.1
+    have h := Nat.lt_of_lt_of_le (joint10 hu hw) limb
     simp only [ii,Bool.not_true,Bool.false_and,Bool.false_eq_true,if_false,du,dw,Int.natCast_one,
       Int.mul_one] at r
     split at r
     · exact integerOut (by omega) (Nat.lt_of_le_of_lt (Int.natAbs_add_le _ _) h) r
     · exact integerOut (by omega) (Nat.lt_of_le_of_lt (Int.natAbs_sub_le _ _) h) r
     · refine integerOut (by omega) ?_ r
+      have limb := Nat.pow_le_pow_right (by decide : 0 < 10) (sum.2 rfl)
       dsimp only;rw [Int.natAbs_mul];rw [Nat.pow_add] at limb
       exact Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt hu hw) limb
     · split at r <;> first | contradiction | exact smallFloat bp r
@@ -91,7 +95,7 @@ theorem arithmetic {b x y : Nat} {a c v op} (bp : floatLimit+5 ≤ b)
 def Supports (op : String) (a : E) (b : Nat) :=
   (op = "neg" → intDigits a ≤ b) ∧
   (∀ x y, a = arr [x,y] → maths op →
-    ∃ i j, 0 < i ∧ 0 < j ∧ intDigits x ≤ i ∧ intDigits y ≤ j ∧ i+j ≤ b)
+    ∃ i j, intDigits x ≤ i ∧ intDigits y ≤ j ∧ max i j + 1 ≤ b ∧ (op = "*" → i+j ≤ b))
 theorem scalarBound {op a b v} (l : floatLimit+5 ≤ b) (p : Supports op a b)
     (h : scalarEval op a = .ok v) : Small b v := by
   unfold scalarEval at h
@@ -110,9 +114,9 @@ theorem scalarBound {op a b v} (l : floatLimit+5 ≤ b) (p : Supports op a b)
   · cases h;exact boolean (by omega) _
   · rename_i x y _ _ _ _
     by_cases m : maths op
-    · obtain ⟨_,_,hi,hj,hx,hy,le⟩ := p.2 _ _ rfl m
-      exact arithmetic l hi hj hx hy (fun _ => le) h
-    · exact arithmetic l (Nat.succ_pos _) (Nat.succ_pos _) (Nat.le_succ _) (Nat.le_succ _)
+    · obtain ⟨_,_,hx,hy,le⟩ := p.2 _ _ rfl m
+      exact arithmetic l hx hy (fun _ => le) h
+    · exact arithmetic l (Nat.le_refl _) (Nat.le_refl _)
         (fun a => False.elim (m a)) h
   · contradiction
 end Carry

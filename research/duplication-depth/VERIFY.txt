@@ -29,6 +29,10 @@ Checking Audit
 Checking Named
 Checking Size
 'Depth.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Recurrences
+'Depth.Fibonacci.width' depends on axioms: [propext, Quot.sound]
+'Depth.Squaring.width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Squaring.rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Certified
 'Depth.certified_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.no_infinite_run' depends on axioms: [propext, Quot.sound]
@@ -42,23 +46,25 @@ Checking Examples
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Depth.Sum.accepted' depends on axioms: [propext, Quot.sound]
-'Depth.Sum.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Product.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Product.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fibonacci.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Witness
-'Depth.Witness.sum_trace' does not depend on any axioms
+'Depth.Witness.product_trace' does not depend on any axioms
 'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms
 ----------------------------------------------------------------------
-Ran 28 tests in 0.679s
+Ran 29 tests in 0.762s
 
 OK
 failover: VERIFIED d=2 size=108
 four: VERIFIED d=3 size=33
 grid: VERIFIED d=3 size=61
 overlay: VERIFIED d=2 size=289
-73 repository inputs, 32 additional checks, 4 examples passed
-Depths: [(0, 66), (1, 19), (2, 13), (3, 8), (4, 1), (6, 2)]
+73 repository inputs, 35 additional checks, 4 examples passed
+Depths: [(0, 66), (1, 19), (2, 16), (3, 8), (4, 1), (6, 2)]
 27 invalid proposals rejected: no calls, missing root, missing copies, missing free slots, bad callback, merge omission, insufficient width, inflated width, depth mismatch, depth overflow, false zero-depth claim, hidden capture, missing fold copy reducer, missing fold copy lam, missing fold call, missing fold seed, missing fold result, missing fold feedback, missing filter split, missing predicate call, missing mask, missing empty result, missing survivor move, changed binding, false array width, bad site, more uses
 2 oversized programs rejected before execution
 VERIFIED d=3 size=33

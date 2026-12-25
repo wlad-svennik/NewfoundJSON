@@ -8,13 +8,13 @@ variable {B K i : Nat}
 
 theorem seqBind {α β : Type} {r : Count α} {f : α → Count β}
     {p : α → Nat → Prop} {q : β → Nat → Prop} {z}
-    (h : Pay K m i r p)
-    (k : ∀ x u, u ≤ m → p x u → Pay K (u+n) z (f x) q) :
-    Pay K (m+n) (i+z) (r >>= f) q := bindPay h k
+    (h : Pay L K m i r p)
+    (k : ∀ x u, u ≤ m → p x u → Pay L K (u+n) z (f x) q) :
+    Pay L K (m+n) (i+z) (r >>= f) q := bindPay h k
 
 theorem over {α} {r : Count α} {p q : α → Nat → Prop}
-    (h : Pay K m i r p) (k : ∀ x u, u ≤ m → p x u → q x (n+u)) :
-    Pay K (n+m) i r q := by
+    (h : Pay L K m i r p) (k : ∀ x u, u ≤ m → p x u → q x (n+u)) :
+    Pay L K (n+m) i r q := by
   cases r <;> simp only [Pay,Nat.mul_add] at *
   · obtain ⟨sm,_,l,b,v⟩ := h
     refine ⟨sm,_,?_,?_,k _ _ l v⟩
@@ -30,7 +30,7 @@ theorem walkPay {all xs acc : List E} {f : E → E}
     (allIH : ∀ x h j m, m ≤ B → Job L c (c.kid t j) (f x) m →
       paid L c K m (8*m-1) (go x h) (c.kid t j))
     (le : m ≤ B) (s : Tasks L c t f i xs m) :
-    Pay K m (8*m) (walk f go xs acc sub inv)
+    Pay L K m (8*m) (walk f go xs acc sub inv)
       (fun y n => ∃ ys, y.val = acc.reverse ++ ys ∧ ys.length = xs.length ∧
          Rows (Val L c) c t i ys n) := by
   induction xs generalizing i acc m with
@@ -54,7 +54,7 @@ theorem itemsPay {xs : List E} {f : E → E}
     (ih : ∀ x h j m, m ≤ B → Job L c (c.kid t j) (f x) m →
       paid L c K m (8*m-1) (go x h) (c.kid t j))
     (le : m ≤ B) (s : Tasks L c t f 0 xs m) :
-    Pay K m (8*m) (mapItems f xs go)
+    Pay L K m (8*m) (mapItems f xs go)
       (fun y n => y.val.length = xs.length ∧ Rows (Val L c) c t 0 y.val n) := by
   refine mono (walkPay (go:=go) (sub:=fun _ g => g) (acc:=[]) (inv:=fun _ g => g)
     ih le s) (Nat.le_refl _) (Nat.le_refl _) ?_

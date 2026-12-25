@@ -17,6 +17,9 @@ def tests():
     filtered = '<<Filter> {x:<x> "ok"}> [{"ok":false},{"ok":true}]'
     folded = '<<Fold> {[a,x]:a+x}> [0,[1,2]]'
     extra=[
+        (shared/'fibonacci.nfj').read_text(),
+        '<<Fold> {[a,x]:a+a}> [1,[0,0,0]]',
+        '<<Fold> {[[a,b],x]:[b,a-b]}> [[0,1],[0,0]]',
         folded, 'Fold', '<Fold> {[a,x]:x}', '<<Fold> {[a,x]:a+x}> [0,[]]',
         '<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]',
         '<<Fold> {[a,x]:[a,x]}> [0,[1,2]]',

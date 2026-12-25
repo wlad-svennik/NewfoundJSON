@@ -66,9 +66,9 @@ inductive FB (V : Score) (c : C) (t : T) : Fallback → Nat → Prop where
 /-- The ghost weight of a concrete value. Only the original native syntax
     is stored by the executable. No evaluator call is a premise here. -/
 inductive Raw (L : Layout) (c : C) (R : Score) : Score where
-  | lit : t.k = K.scalar → 0 < j → k.utf8ByteSize ≤ chunk L →
-      digits s ≤ chunk L*j → Raw L c R t (.lit k s) (W c t.h.length*j)
-  | prim : Builtin op → t.k = cat op → Raw L c R t (.fn op) (W c t.h.length)
+  | lit : t.k = K.scalar → 0 < j → (L.light = false → k.utf8ByteSize ≤ chunk L) →
+      (L.light = false → digits s ≤ chunk L*j) → Raw L c R t (.lit k s) (W c t.h.length*j)
+  | prim : Builtin L op → t.k = cat op → Raw L c R t (.fn op) (W c t.h.length)
   | lam : t.k = K.lam → Patt p q → (names p).Nodup → (L.prog t.site = code q b ∧ q.size+b.size ≤ L.cap ∧ patternWidth p ≤ L.cap) →
       Shape L (shadow (names p) ρ) .tm b r →
       Slots L R ρ (c.kid t) (Depth.minusNames b.uses q) m →

@@ -144,7 +144,7 @@ theorem projectPay {xs fb} {go : Next (table xs fb) x} {l r}
     obtain ⟨_,u,lu,hk,g,mem,vy⟩ := s.all (find_mem eq)
     have z := ok _ (Depth.allowed_mem hk.1) _ mem
     rw [if_neg (L.pos _)] at z
-    exact ⟨by simp [Sized],u,by omega, by simp only [List.length_nil,Nat.zero_add];exact Nat.le_trans (Nat.mul_le_mul_left _ (by omega)) (Nat.le_add_right _ _),g,z,vy⟩
+    exact ⟨by simp [Recorded],u,by omega, by simp only [List.length_nil,Nat.zero_add];exact Nat.le_trans (Nat.mul_le_mul_left _ (by omega)) (Nat.le_add_right _ _),g,z,vy⟩
   · rename_i no
     cases h with
     | nil => exact fail
