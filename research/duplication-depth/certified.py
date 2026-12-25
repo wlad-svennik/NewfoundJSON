@@ -37,7 +37,7 @@ def certify(src, d):
 
 if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('-d','--depth',type=int,required=True)
+    depth.add_depth_argument(p)
     p.add_argument('-e','--expr')
     p.add_argument('file',nargs='?',type=Path)
     a=p.parse_args()

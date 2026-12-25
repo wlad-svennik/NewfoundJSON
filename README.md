@@ -309,8 +309,19 @@ works with `{x: [x, x]}`.
 
 The experimental [duplication-depth checker](research/duplication-depth/)
 tracks how often a value or a function has been copied along each path.
-The checker infers a duplication depth of 3 because the original zero
-undergoes three successive rounds of copying. At any fixed duplication depth, the
+The original zero undergoes three successive rounds of copying, so the
+duplication depth here is 3.
+
+```sh
+python3 research/duplication-depth/depth.py -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
+```
+
+This prints `CERTIFIED at depth 3`. The optional `-d` flag sets the **maximum**
+duplication depth. It defaults to 6, which covers all 73 programs in the
+[example corpus](native/programs.json). With `-d 2`, the checker rejects this
+example. The ordinary interpreters impose no such limit.
+
+At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
 also accepts `<TWICE> TWICE` and nested uses of `Map`.

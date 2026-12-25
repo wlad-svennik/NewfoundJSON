@@ -44,12 +44,12 @@ From the repository root with Lean 4.19.0 and Python 3.10 or later, run
 ```sh
 cd research/duplication-depth/native-transfer
 bash verify.sh --keep
-python3 checked.py --lean -d 3 ../examples/four.nfj
+python3 checked.py --lean ../examples/four.nfj
 python3 checked.py --lean -d 1 -e '<<Map> {x:x+1}> [1,2,3]'
 python3 checked.py --lean -d 1 -e 'let x=1 in [x,x]'
 ```
 
-These return `4`, `[2, 3, 4]` and `[1, 1]`. Changing the first depth to 2 or the last to 0 should cause rejection.
+These return `4`, `[2, 3, 4]` and `[1, 1]`. The first command uses the default limit of 6. Adding `-d 2` to that command or changing the last limit to 0 causes rejection.
 
 The `--lean` option sends only the source and depth to [the compiled runner](FastCLI.lean). Generation and validation exchange an in-memory Lean value. The [incremental implementation](INCREMENTAL.md) produces exactly the same proposals as the reference generator for every input. The default uses the Python worklist. The verification script compares all 98 successful certifications on both paths and tests six invalid inputs to the Lean generator.
 

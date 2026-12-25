@@ -18,12 +18,12 @@ Use Lean 4.19.0 and Python 3.10 or later. From the repository root run
 ```sh
 cd research/duplication-depth
 bash native-transfer/verify.sh --keep
-python3 native-transfer/checked.py --lean -d 3 examples/four.nfj
+python3 native-transfer/checked.py --lean examples/four.nfj
 python3 native-transfer/checked.py -d 3 examples/four.nfj
 python3 native-transfer/checked.py -d 2 -e '<<Map> {x:x+1}> [1,2,3]'
 ```
 
-The two runs of `four.nfj` both return `4`. The last command returns `[2, 3, 4]`. At depth 2 the first program fails certification. The `--lean` flag selects [compiled incremental inference](INCREMENTAL.md). Lean proves that it produces exactly the same requests and results as the reference generator. The default Python producer also uses the compiled verifier. A missing certificate, malformed request or incompatible tree stops execution. An accepted program can still give a language error such as division by zero. Both kinds of failure have nonzero exit status.
+The optional `-d N` flag sets the maximum duplication depth for a single program. Both the wrapper and the compiled checker default to 6. The two runs of `four.nfj` both return `4`. The last command returns `[2, 3, 4]`. At depth 2 the first program fails certification. The `--lean` flag selects [compiled incremental inference](INCREMENTAL.md). Lean proves that it produces exactly the same requests and results as the reference generator. The default Python producer also uses the compiled verifier. A missing certificate, malformed request or incompatible tree stops execution. An accepted program can still give a language error such as division by zero. Both kinds of failure have nonzero exit status.
 
 The build always starts in a fresh directory. The `--keep` option saves the resulting Lean modules and the compiled `.build/nfj-depth` executable. Use `--check-stream` on that executable to certify multiple programs in one process. Rebuild after changing the sources. The runner reads a file or standard input as UTF-8 without converting line endings. It can also take an expression with `-e`.
 

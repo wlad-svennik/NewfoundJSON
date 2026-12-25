@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+import depth
 from export import Compiler, Producer, nf, parse
 
 
@@ -51,7 +52,7 @@ def run_batch(items, build=HERE / ".build", *, lean_generator=False, interpreted
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-d", "--depth", type=int, required=True)
+    depth.add_depth_argument(parser)
     parser.add_argument("--lean", action="store_true",
                         help="generate the certificate in Lean from the native parse")
     parser.add_argument("-e", "--expr")

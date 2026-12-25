@@ -1,6 +1,8 @@
 """Regression tests for depth.py. These test the checker, not the theorem."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,21 @@ T = 'TWICE = {$f: {$x: <$f> <$f> $x}}; INC = {x:x+1}; '
 
 
 class CheckerTests(unittest.TestCase):
+    def test_default_depth_cli(self):
+        def cli(tool, *args, src):
+            return subprocess.run([sys.executable, ROOT / tool, *args], input=src,
+                                  text=True, capture_output=True)
+
+        six = 'DUP = {$x: [$x, $x]}; ' + '<DUP> '*6 + '0'
+        seven = six[:-1] + '<DUP> 0'
+        self.assertEqual(cli('depth.py', src=six).stdout.strip(), 'CERTIFIED at depth 6')
+        self.assertEqual(cli('depth.py', src=seven).returncode, 1)
+        self.assertEqual(cli('depth.py', '-d', '7', src=seven).returncode, 0)
+        self.assertEqual(cli('depth.py', '-d', '0', src=six).returncode, 1)
+        proposal = json.loads(cli('export.py', src='1').stdout)
+        self.assertEqual((proposal['depth'], proposal['evidence']['d']), (6, 6))
+        self.assertEqual(json.loads(cli('export.py', '-d', '0', src='1').stdout)['depth'], 0)
+
     def peak(self, src, d):
         self.assertEqual(check(src, d), d, src)
         if d:

@@ -7,9 +7,27 @@ from checked import HERE, nf, propose, run_batch
 import depth
 
 
+def check_cli(binary):
+    six = 'DUP = {$x: [$x, $x]}; ' + '<DUP> '*6 + '0'
+    seven = six[:-1] + '<DUP> 0'
+    for args, expected in [
+        ([HERE.parent / "examples/four.nfj"], 0),
+        (["-e", six], 0), (["-e", seven], 1),
+        (["-d", "7", "-e", seven], 0), (["--depth", "0", "-e", "1"], 0),
+        (["-d", "0", "-e", six], 1), (["-d", "-1", "-e", "1"], 2),
+        (["-d"], 2), (["-e"], 2),
+    ]:
+        result = subprocess.run([binary, *args], capture_output=True, text=True)
+        if result.returncode != expected or (
+                expected == 1 and "Rejected by the Lean checker" not in result.stderr):
+            raise AssertionError((args, expected, result.returncode, result.stderr))
+    print("Native file, expression, depth limits and malformed arguments passed.")
+
+
 def check(build):
     if not (build / "nfj-depth").is_file():
         raise RuntimeError("Build the compiled checker with verify.sh --keep")
+    check_cli(build / "nfj-depth")
     repo = depth.REPO
     four = (HERE.parent / "examples/four.nfj").read_text()
     sources = json.loads((repo / "native/programs.json").read_text())

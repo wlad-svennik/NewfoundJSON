@@ -1,6 +1,6 @@
 # Incremental duplication depth inference
 
-The compiled checker accepts ordinary NewfoundJSON source and a depth limit. No source annotations are required. Lean proves that it returns exactly the same proposal, acceptance decision and execution result as the [reference implementation](GENERATION.md).
+The compiled checker accepts ordinary NewfoundJSON source. For a file or `-e` expression the maximum duplication depth defaults to 6. Override it with `-d N` or `--depth N`. No source annotations are required. Lean proves that it returns exactly the same proposal, acceptance decision and execution result as the [reference implementation](GENERATION.md).
 
 ## Running it
 
@@ -8,11 +8,11 @@ From this directory, with Lean 4.19.0 and Python 3.10 or later, run
 
 ```sh
 bash verify.sh --keep
-.build/nfj-depth -d 3 ../examples/four.nfj
+.build/nfj-depth ../examples/four.nfj
 .build/nfj-depth -d 1 -e '<<Map> {x:x+1}> [1,2,3]'
 ```
 
-These print `4` and `[2, 3, 4]`. For repeated requests keep a process open. Each line contains a depth and a string of source code.
+These print `4` and `[2, 3, 4]`. For repeated requests keep a process open. Each stream request still specifies its own limit in a JSON pair containing the depth and a string of source code.
 
 ```sh
 printf '%s\n' '[0,"let x=1 in [x,x]"]' '[1,"let x=1 in [x,x]"]' | .build/nfj-depth --check-stream

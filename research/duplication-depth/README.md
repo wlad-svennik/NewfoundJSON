@@ -27,15 +27,20 @@ Both producers infer the required copy information from ordinary source. The [co
 
 ## Try it
 
+The depth tools default to a maximum duplication depth of 6. Use `-d N` or `--depth N` to change it. The Python analysis reports the peak it reached. Lean checks the proposed bound, so `VERIFIED d=6` means the program fits within 6.
+
 Use Lean 4.19.0 and Python 3.10 or later. Start at the repository root.
 
 ```bash
 cd research/duplication-depth
 bash verify.sh
-python3 certified.py -d 3 examples/four.nfj
+python3 depth.py examples/four.nfj
+python3 certified.py examples/four.nfj
 python3 certified.py -d 3 examples/grid.nfj
 python3 certified.py -d 1 -e '<<Map> {x: x+1}> [1,2,3]'
 ```
+
+For `four.nfj`, the analysis reports depth 3 and the certificate verifies at the default limit of 6.
 
 The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the two kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
 
@@ -46,7 +51,7 @@ python3 certified.py -d 2 examples/four.nfj
 For inspection, split proposal and checking into two commands. Each JSON line contains a named tree, the requested depth and a separate finite proposal. When inspecting an externally supplied file, verify that the tree and the requested depth are the ones you intended.
 
 ```bash
-python3 export.py -d 3 examples/four.nfj > four.json
+python3 export.py examples/four.nfj > four.json
 LEAN_PATH=. lean --run Main.lean explain < four.json
 ```
 

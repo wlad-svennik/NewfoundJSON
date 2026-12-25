@@ -12,6 +12,14 @@ sys.path.insert(0, str(REPO))
 import NewfoundJSON as nf  # noqa: E402
 
 
+DEFAULT_DEPTH = 6
+
+
+def add_depth_argument(parser):
+    parser.add_argument("-d", "--depth", type=int, default=DEFAULT_DEPTH,
+                        help="maximum duplication depth (default %(default)s)")
+
+
 class DepthError(ValueError):
     """An abstract copy path crossed the proposed bound."""
 
@@ -330,7 +338,7 @@ def check(source: str, depth: int) -> int:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("-d", "--depth", type=int, required=True)
+    add_depth_argument(p)
     p.add_argument("-e", "--expr")
     p.add_argument("file", nargs="?", type=Path)
     args = p.parse_args()

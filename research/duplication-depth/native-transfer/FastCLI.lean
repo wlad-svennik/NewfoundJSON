@@ -59,12 +59,24 @@ def measureCases (baseline : Bool) (path reps : String) : IO Unit := do
       let (a,b) ← sample baseline text d
       IO.println s!"{i} {d} {a} {b}"
 
-def single (d text : String) : IO UInt32 := do
-  let some k := d.toNat? | throw (IO.userError "expected a nonnegative depth")
+def defaultDepth : Nat := 6
+
+def usageText := s!"Usage: nfj-depth [-d DEPTH] (FILE | -e SOURCE)\nMaximum duplication depth defaults to {defaultDepth}."
+
+def single (k : Nat) (text : String) : IO UInt32 := do
   match Quick.run text k with
   | none => IO.eprintln "Rejected by the Lean checker"; return 1
   | some (.error msg) => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
   | some (.ok v) => IO.println (Native.render v); return 0
+
+def runInput (k : Nat) (args : List String) : IO UInt32 := do
+  match args with
+  | ["-e",src] => return ← single k src
+  | [path] =>
+    if !path.startsWith "-" then return ← single k (← IO.FS.readFile path)
+  | _ => pure ()
+  IO.eprintln usageText
+  return 2
 
 end Carry.CLI
 
@@ -77,11 +89,11 @@ def main (args : List String) : IO UInt32 := do
     | ["--certificates",path] => CLI.serve false path
     | ["--benchmark",path,n] => CLI.measureCases false path n
     | ["--baseline",path,n] => CLI.measureCases true path n
-    | ["-d",d,"-e",src] => return ← CLI.single d src
-    | ["-d",d,path] => return ← CLI.single d (← IO.FS.readFile path)
-    | _ =>
-      IO.eprintln "Usage: nfj-depth -d DEPTH FILE | -d DEPTH -e SOURCE"
-      return 2
+    | ["-h"] | ["--help"] => IO.println CLI.usageText
+    | "-d" :: d :: rest | "--depth" :: d :: rest =>
+      let some k := d.toNat? | throw (IO.userError "expected a nonnegative depth")
+      return ← CLI.runInput k rest
+    | _ => return ← CLI.runInput CLI.defaultDepth args
     return 0
   catch err =>
     IO.eprintln (toString err)

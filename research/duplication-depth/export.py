@@ -216,11 +216,11 @@ def dump(x):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('-d',type=int,required=True)
+    depth.add_depth_argument(parser)
     parser.add_argument('file',nargs='?',type=Path)
     args=parser.parse_args()
     try:
         src=args.file.read_text() if args.file else sys.stdin.read()
-        print(dump(request(src,args.d)))
+        print(dump(request(src,args.depth)))
     except (depth.DepthError,nf.NewfoundJSONErr,ValueError,RecursionError) as ex:
         sys.exit(str(ex))
