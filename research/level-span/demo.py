@@ -25,6 +25,23 @@ def witness(h: int) -> str:
     return "\n".join(lines + [f"<{fn}> 0"])
 
 
+def inline_witness(h: int) -> str:
+    """Write Witness.term (h - 2) directly, with no global definitions."""
+    if h < 2:
+        raise ValueError("the family starts at 2")
+    if h == 2:
+        return '<<Fold> {[$a,$i]: [$a,$a]}> [0, INPUT]'
+    dup = '{$x: [$x,$x]}'
+    twice = '{$f: {$x: <$f> <$f> $x}}'
+    seed = dup if h == 3 else twice
+    fn = '<<Fold> {[$a,$i]: {$x: <$a> <$a> $x}}> [' + seed + ', INPUT]'
+    for _ in range(h - 4):
+        fn = f"<{fn}> {twice}"
+    if h >= 4:
+        fn = f"<{fn}> {dup}"
+    return f"<{fn}> 0"
+
+
 def tower(height: int, x: int) -> int:
     for _ in range(height):
         if x > 16:
@@ -35,20 +52,21 @@ def tower(height: int, x: int) -> int:
 
 def check(h: int, n: int, native: Path | None = None) -> int:
     leaves = tower(h-1, n)
-    program = witness(h)
-    if span(program) != h or program.count("Fold") != 1:
-        raise AssertionError(program)
-    src = f"INPUT = {[0]*n};\n{program}"
     expected = "0"
     for _ in range(leaves.bit_length()-1):
         expected = f"[{expected}, {expected}]"
-    result = nf.fmt(nf.run(src))
-    if result != expected:
-        raise AssertionError((h, n, "Python"))
-    if native is not None:
-        out = subprocess.check_output([native, "-e", src], text=True, timeout=20)
-        if out.strip() != expected:
-            raise AssertionError((h, n, "native"))
+    for generate in (witness, inline_witness):
+        program = generate(h)
+        if span(program) != h or program.count("Fold") != 1:
+            raise AssertionError(program)
+        src = f"INPUT = {[0]*n};\n{program}"
+        result = nf.fmt(nf.run(src))
+        if result != expected:
+            raise AssertionError((h, n, "Python"))
+        if native is not None:
+            out = subprocess.check_output([native, "-e", src], text=True, timeout=20)
+            if out.strip() != expected:
+                raise AssertionError((h, n, "native"))
     return leaves
 
 

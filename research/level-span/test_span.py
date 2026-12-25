@@ -1,6 +1,6 @@
 import unittest
 
-from demo import check, tower, witness
+from demo import check, inline_witness, tower, witness
 from span import Interval, ROOT, measure, nf, span
 
 
@@ -43,9 +43,15 @@ class SpanTests(unittest.TestCase):
         source = (ROOT / "examples/subtotals.nfj").read_text(encoding="utf-8")
         self.assertEqual(span(source), 2)
 
+    def test_first_step(self):
+        self.assertEqual(span("INPUT == []"), 1)
+        for xs, expected in [("[]", "true"), ("[0]", "false")]:
+            self.assertEqual(nf.fmt(nf.run(f"INPUT={xs}; INPUT == []")), expected)
+
     def test_towers(self):
         for h in range(2, 31):
             self.assertEqual(span(witness(h)), h)
+            self.assertEqual(span(inline_witness(h)), h)
         for h, n in [(2, 3), (3, 3), (4, 1), (5, 0)]:
             self.assertEqual(check(h, n), tower(h-1, n))
         with self.assertRaises(ValueError):

@@ -1,0 +1,147 @@
+/- Bounds for the primitive dispatch rules. Reuse the native decimal and
+   binary floating-point growth proofs for scalar payloads. -/
+import Overlay
+namespace Hierarchy
+noncomputable section
+open Bridge Phase Carry
+
+theorem digit_size (x : E) : intDigits x ≤ sz x := by
+  cases x <;> try exact Nat.zero_le _
+  case lit k s =>
+    unfold intDigits
+    split
+    · simp_all only [E.lit.injEq]; subst_vars; apply Nat.le_trans (digitLe _); simp only [sz];omega
+    · exact Nat.zero_le _
+
+theorem scalar_size {op x k v} (r : scalarEval op x = .ok (k,v)) :
+    sz (.lit k v) ≤ sz x + floatLimit + 20 := by
+  have p : Supports op x (sz x + floatLimit + 8) := by
+    constructor
+    · intro _;have := digit_size x;omega
+    intro u t e _
+    subst x
+    exact ⟨sz u + 1,sz t + 1,by omega,by omega,
+      Nat.le.step (digit_size u),Nat.le.step (digit_size t),
+      by simp only [arr,List.foldr,sz];omega⟩
+  obtain ⟨h,g⟩ := scalarBound (by omega) p r
+  dsimp at h g
+  rw [sz];have := byteLe v;omega
+
+def std (i) (a : D i) : D i := bump i (plus i a a) (floatLimit + 32)
+def extra (m : Nat) : (i : Nat) → D i → D i
+  | 0, a => a
+  | j+1, a => fun b => bump j (iterB j a b m) 1
+
+def builtinB (m : Nat) : (i : Nat) → D i
+  | 0 => K 0 2
+  | j+1 => fun a => plus j (std j a) (extra m j a)
+
+variable {m i : Nat} {v f : E} {a : D i}
+
+theorem std_ge (a : D i) : Below i a (std i a) :=
+  (Below.left ..).trans (raise ..)
+
+theorem partial_map {F : D (i+1)} (h : V m (i+1) F f) :
+    Acts m i (Info m i) (extra m (i+1) F) (.ap (.fn "Map") f) := by
+  intro x v w b q t
+  generalize eq : "Map" = name at t
+  cases t with
+  | map r =>
+    have u := map_ready h q
+    obtain ⟨g,z⟩ := parts_root u.2 r
+    have d := iter_mono (F:=F) (a:=b) (arr_len q)
+    exact ⟨grow g (d.trans (raise _ 1)),by
+      simp only [extra,bump_num];exact Nat.succ_le_succ (Nat.le_trans z d.read_le)⟩
+  | fold => contradiction
+
+theorem partial_fold {F : D (i+1)} (lo : 2 ≤ m) (h : V m (i+1) F f) :
+    Acts m i (Info m i) (extra m (i+1) F) (.ap (.fn "Fold") f) := by
+  intro x v w b q t
+  generalize eq : "Fold" = name at t
+  cases t with
+  | map => contradiction
+  | fold r =>
+    have items := val_head (val_tail q)
+    have seed := grow_ready (val_ready (val_head q)) (raise _ (read (i+1) F + 8))
+    have u := fold_ready (n:=0) h seed items lo
+    rw [Nat.zero_add] at u
+    obtain ⟨g,z⟩ := parts_root u.2 r
+    have d := iter_mono (F:=F) (a:=b) (arr_len items)
+    exact ⟨grow g (d.trans (raise _ 1)),by
+      simp only [extra,bump_num];exact Nat.succ_le_succ (Nat.le_trans z d.read_le)⟩
+
+def out (m i) (a : D i) := plus i (std i a) (extra m i a)
+theorem out_le (m) (a : D i) : Below i a (out m i a) :=
+  (std_ge a).trans (Below.left ..)
+theorem out_sz (m) (a : D i) :
+    read i a + read i a + (floatLimit + 32) ≤ read i (out m i a) := by
+  simp [out,std]
+
+theorem builtin_act (lo : 2 ≤ m) (op : String) :
+    Acts m i (Info m i) (builtinB m (i+1)) (.fn op) := by
+  intro x v w a q t
+  change V m i (out m i a) v ∧ w ≤ read i (out m i a)
+  have s := out_sz m a
+  cases t with
+  | scalar p r =>
+    have := scalar_size r;have := q.size
+    refine ⟨⟨by omega,trivial,.lit,?_⟩,by omega⟩
+    cases i <;> trivial
+  | partialFold u =>
+    refine ⟨⟨?_,trivial,.fold q.value,?_⟩,by omega⟩
+    · have := q.size;rw [sz,sz];omega
+    · apply info_mono (Below.right ..)
+      cases i with
+      | zero => trivial
+      | succ i => rw [Info,Walk];exact partial_fold lo q
+  | partialMap u =>
+    refine ⟨⟨?_,trivial,.map q.value,?_⟩,by omega⟩
+    · have := q.size;rw [sz,sz];omega
+    · apply info_mono (Below.right ..)
+      cases i with
+      | zero => trivial
+      | succ i => rw [Info,Walk];exact partial_map q
+  | merge =>
+    have r := fun n => Overlay.merged (n:=n) (val_head q) (val_head (val_tail q))
+    exact ⟨grow (r _) ((raise ..).trans (Below.left ..)),by omega⟩
+  | branchT r u =>
+    obtain ⟨d,b⟩ := lazy_ok (by simp) (val_parts q) (.branchT r u)
+    exact ⟨grow d (out_le ..),by omega⟩
+  | branchF r u =>
+    obtain ⟨d,b⟩ := lazy_ok (by simp) (val_parts q) (.branchF r u)
+    exact ⟨grow d (out_le ..),by omega⟩
+  | short p g u =>
+    obtain ⟨d,b⟩ := lazy_ok (List.mem_cons_of_mem _ p) (val_parts q) (.short p g u)
+    exact ⟨grow d (out_le ..),by omega⟩
+  | both p g u v =>
+    obtain ⟨d,b⟩ := lazy_ok (List.mem_cons_of_mem _ p) (val_parts q) (.both p g u v)
+    exact ⟨grow d (out_le ..),by omega⟩
+
+theorem builtin_ready (lo : 2 ≤ m) (i op) : Ready m i (builtinB m i) (.fn op) := by
+  apply val_ready
+  refine ⟨?_,trivial,.fn,?_⟩
+  · cases i with
+    | zero => exact Nat.le_refl 2
+    | succ j =>
+      rw [read]
+      exact Nat.le_trans (by rw [sz];omega) (out_sz m (K j 0))
+  · cases i with
+    | zero => trivial
+    | succ j => rw [Info,Walk];exact builtin_act lo op
+
+theorem paid_builtin {X} {c : Ctx X} {h} (l : i ≤ h) :
+    Paid h c i (fun n _ => builtinB n i) := by
+  cases i with
+  | zero => exact .lit (.const 2) 0 l
+  | succ j =>
+    apply Paid.lam (c:=c) (f:=fun n x => out n j x.2) l
+    have v : Paid h (More c j) j (fun _ x => x.2) := .var .arg
+    refine ((v.add v).add (.lit (.const _) j (by omega))).add ?_
+    cases j with
+    | zero => exact v
+    | succ j =>
+      have f := (paid_iter (i:=j) (c:=More c (j+1)) l).ap v l
+      apply Paid.lam (c:=More c (j+1)) (f:=fun n x => bump j (iterB j x.1.2 x.2 n) 1) (by omega)
+      exact ((f.wk j).ap (.var .arg) (by omega)).add (.lit (.const 1) j (by omega))
+end
+end Hierarchy

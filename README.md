@@ -2,7 +2,7 @@
 
 NewfoundJSON extends JSON with higher-order functions. It uses **stratification**, a rule inspired by Quine’s *New Foundations*, to guarantee termination.
 
-[Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
+[Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it) · [Level-span hierarchy](research/level-span/)
 
 ## How many bytes can a transformation return?
 
@@ -376,8 +376,18 @@ The Python prototype checks levels in one pass over the parsed expression after 
 
 ### Implicit computational complexity
 
-Stratification guarantees termination. Does fixing the range of levels
-also guarantee polynomial time? In NewfoundJSON, you can use `$x` as often
+Fix the program and let its input grow. The difference between the
+highest and lowest stratification levels, measured after expanding globals,
+gives a [strict complexity hierarchy](research/level-span/). At spans 0
+and 1, output size and evaluation work are polynomially bounded. At span 2,
+a single `Fold` can produce $2^n$ leaves from an array of length $n$.
+At span 3, a single `Fold` can produce $2^{2^n}$. Each further level adds
+one exponential. Lean proves the [bound and matching examples](research/level-span/Hierarchy.lean)
+and [strict inclusion at every level](research/level-span/Strict.lean)
+for successful evaluations in the named semantics.
+
+If the **source itself grows**, even span 1 permits exponential output.
+In NewfoundJSON, you can use `$x` as often
 as you like at its assigned level.
 
 ```text

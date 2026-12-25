@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from demo import witness
+from demo import inline_witness, witness
 from span import ROOT, nf, span
 
 
@@ -14,8 +14,10 @@ def corpus():
     for folder in (ROOT / "examples", ROOT / "research/output-size/examples"):
         for path in sorted(folder.rglob("*.nfj")):
             yield path.read_text(encoding="utf-8")
+    yield "INPUT == []"
     for height in range(2, 31):
         yield witness(height)
+        yield inline_witness(height)
     yield "A0={$x:$x};" + "".join(
         f"A{i+1}=<A{i}> A{i};" for i in range(70)) + "A70"
 

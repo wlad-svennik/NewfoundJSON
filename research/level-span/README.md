@@ -1,5 +1,7 @@
 # A hierarchy from stratification levels
 
+[Lean theorems](Hierarchy.lean) · [Strict inclusion](Strict.lean) · [Check from source](#reproduce) · [Build log](VERIFY.txt)
+
 How much can a single `Fold` do? Let `INPUT` be a flat array of $m$ zeros.
 These examples have just one occurrence of `Fold` each. The entries count
 zero leaves in the output, including duplicates.
@@ -33,45 +35,78 @@ At span 4, change the seed to `TWICE` and the last line to
 
 ## Statement
 
-Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a stratified program
-$P$ in the [language with Fold](../../README.md#fold) at
-[revision 9e9f1d3](https://github.com/wlad-svennik/NewfoundJSON/tree/9e9f1d37fe53f66647df06349d0a69d8fcea6d5d).
-Vary its **data** input, a finitary JSON tree of size $n$. Count tree
-nodes, scalar payload lengths and key lengths, including repeated copies.
-Use exact integers measured by bit length and fixed precision floats.
+Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a checked program
+$P$ in the [language with Fold](../../README.md#fold). Vary its input,
+a finite JSON tree of size $n$. Count repeated copies separately.
 
-**Level-span bound.** If the span is $H$, there is a polynomial $p_P$
-such that successful evaluations have expanded result size and abstract
-evaluation work at most
+**Upper bound.** For level span $H$ there is a polynomial $p_P$ such
+that the expanded result size and the number of evaluation events in
+every successful run are both at most
 
 $$
 E_{\max(0,H-1)}(p_P(n)).
 $$
 
-Work counts source evaluation and dispatch events, including callback
-invocations and loop visits. Count a primitive action as one event.
-The argument also bounds the maximum size of a value encountered. This is
-a data-complexity result for eager evaluation with the usual lazy branches.
-It gives neither a quota for a particular input nor a bound on all reduction
-strategies. Source size is fixed. Parser time, host stack limits, physical
-sharing, machine instructions and wall time are outside the statement.
+**Strictness.** Let $\mathcal C_H$ contain the transformations on finite
+arrays of pure JSON definable at span at most $H$. The same program must
+return the prescribed pure result on every such input. Lean proves
 
-**Strictness.** For every $H\ge 2$, a fixed program of span $H$ attains
-$E_{H-1}(m)$ leaves on inputs of size $\Theta(m)$. Consequently the classes
-of JSON transformations definable with span at most $1,2,3,\ldots$ form a
-strict ascending chain. Each lower bound separates the transformation
-itself from *all* programs of smaller span by output size, independently
-of how the output is computed. This does not identify every function
-computable in a given time class with a NewfoundJSON program.
+$$
+\mathcal C_H \subsetneq \mathcal C_{H+1}\qquad\text{for every }H\ge 0.
+$$
 
-[Proof of the upper bound](PROOF.md) · [What changes with Range](RANGE.md)
+The first inclusion is strict even though both levels have polynomial
+upper bounds. `INPUT == []` has span 1. At span 0 an application is
+impossible. If the result of a span-0 program is a literal, that literal
+cannot distinguish two input arrays. The proof follows this observation
+through arbitrary chains of global definitions.
 
-**Verification status.** [Span.lean](Span.lean) proves that the interval
-calculation gives the exact bounds of the syntax tree (`exact_bounds`)
-and that caching agrees with explicitly linking every global reference
-(`program_eq`). The tower bound, separation and classification with
-`Range` are paper proofs. The existing [Lean cost checker](../output-size/)
-provides separate quantitative guarantees for individual plans.
+For each $H\ge2$ the single-`Fold` program at span $H$ returns exactly
+$E_{H-1}(m)$ zero leaves on any input array of length $m$. Fix any
+lower-span competitor. On all sufficiently long flat arrays of zeros,
+the witness exceeds **both** the output size and the work of every
+successful run of that competitor. The threshold can depend on the
+competitor. This separates the transformations even when the competing
+program uses a different algorithm. Whether every function computable
+within a given time bound is expressible is a separate question.
+
+## What Lean checks
+
+| Result | Where to look |
+| --- | --- |
+| Exact extrema, and agreement between cached intervals and full global expansion | [Span.lean](Span.lean), `exact_bounds` and `program_eq` |
+| The counted relation erases to exactly the existing `Native.Exec` semantics | [Upper.lean](Upper.lean), `counted` |
+| Fixed-program bounds, including a corollary for successful `Native.run` calls | [Hierarchy.lean](Hierarchy.lean), `span_upper` and `native_bound` |
+| Definition of the transformation classes and strictness for all natural spans | [Strict.lean](Strict.lean), `Defines` and `hierarchy` |
+| Each output literal costs at least one event in aggregate | [Work.lean](Work.lean), `leaves_le_events` |
+| Exactly one `Fold`, exact span, leaf count, work lower bound and eventual dominance | [Hierarchy.lean](Hierarchy.lean), `Witness.sharp` and `Witness.dominates` |
+
+The formal statements start at the [named syntax](../../native/Named.lean).
+They require the [scope and stratification check](../../native/Checker.lean)
+with `INPUT` in scope, plus [`Regular`](Scope.lean). This condition rules
+out internal reference nodes and requires a fixed list of cells for an
+array tail, allowing a final fallback lambda. A hand-built syntax tree
+cannot splice a variable directly into the tail. The proof assumes this
+shape condition and leaves parser correctness separate. `pureJSON` tests
+for data constructors, without validating literal spellings.
+
+[`sz` and `T`](Trace.lean) specify the units. Size counts expanded syntax
+nodes with UTF-8 lengths for literal tags, payloads and field names.
+Work counts rules in a successful [named derivation](../../native/Correspondence.lean),
+including eager definitions, calls and evaluation of map and fold bodies.
+Scalar arithmetic, lookup and recursive merge each take one dispatch
+event. `native_bound` uses the executable soundness theorem with an
+initial `INPUT` definition. Counting starts after binding the data.
+The existence of witness evaluations is proved in `Native.Exec`.
+The executable corollary goes from successful native runs to derivations.
+
+These results concern fixed-source data complexity. They give no claim
+about parser time, peak memory, arbitrary reduction strategies or elapsed
+time. The [plan checker](../output-size/) computes separate numerical
+budgets for specific programs. The [hypothetical Range extension](RANGE.md)
+and its comparison with System T remain a paper argument.
+
+[Proof outline and Lean guide](PROOF.md)
 
 ## Measuring the span
 
@@ -124,7 +159,12 @@ $E_{H-2}(p(m))$ for every polynomial $p$.
 
 ## Reproduce
 
-From this directory with Python 3.10 or later, run
+From this directory, run `./verify.sh` with Lean 4.19.0. It builds
+the hierarchy and its dependencies from source in a temporary directory
+with `--trust=0` and warnings as errors. The only reported axioms for
+the main theorems are `propext`, `Classical.choice` and `Quot.sound`.
+
+For the examples with Python 3.10 or later, run
 
 ```sh
 python3 span.py -e '<<Fold> {[$a,i]: [$a,$a]}> [0, INPUT]'
@@ -138,9 +178,10 @@ python3 compare.py
 ```
 
 The calculator uses the prototype parser and static checks. It does not
-evaluate the source. The demo compares the entire output tree against an
-independent construction and skips towers above 65,536 leaves.
-`compare.py` checks the Lean proofs with `--trust=0` and compares
+evaluate the source. The demo checks the readable programs above and the inline terms
+used in [Witness.lean](Witness.lean) against an independent construction
+of the entire tree. It skips towers above 65,536 leaves.
+`compare.py` checks the span calculator with `--trust=0` and compares
 both implementations on the native corpus, examples, tower family
 and a chain of 70 global applications. The Lean driver assumes a
 statically valid source. Its correctness theorems start at the syntax tree.

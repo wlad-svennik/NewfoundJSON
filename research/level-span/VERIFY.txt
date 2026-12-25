@@ -1,0 +1,70 @@
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+Checking NewfoundJSON
+'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_SN' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.checked_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Objects
+Checking Scalar
+Checking Correspondence
+'Bridge.named_beta' depends on axioms: [propext, Quot.sound]
+'Bridge.deep_merge_sound' depends on axioms: [propext]
+'Bridge.forward' depends on axioms: [propext, Quot.sound]
+'Bridge.correspondence' depends on axioms: [propext, Quot.sound]
+'Bridge.result_normalises' depends on axioms: [propext, Quot.sound]
+Checking Calls
+'Bridge.no_infinite_calls' depends on axioms: [propext, Quot.sound]
+Checking Checker
+'Bridge.typical_ambiguity' depends on axioms: [propext, Quot.sound]
+'Bridge.program_checked' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_calls' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_result' depends on axioms: [propext, Quot.sound]
+Checking MergeDepth
+'Bridge.merge_stable' depends on axioms: [propext, Quot.sound]
+Checking Link
+'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
+Checking Engine
+'Native.evaluate' depends on axioms: [propext, Quot.sound]
+'Native.run_sound' depends on axioms: [propext, Quot.sound]
+Checking Laws
+'Native.add_exact' depends on axioms: [propext, Quot.sound]
+'Native.sub_exact' depends on axioms: [propext, Quot.sound]
+'Native.mul_exact' depends on axioms: [propext, Quot.sound]
+'Native.last_key_wins' depends on axioms: [propext]
+Checking Lexer
+Checking Parser
+Checking Decimal
+Checking FloatRange
+Checking Growth
+Checking Span
+Checking Ranks
+Checking Polynomial
+Checking Trace
+Checking Potential
+Checking Compose
+Checking Overlay
+Checking Builtin
+Checking Stable
+Checking Scope
+Checking Fundamental
+Checking Upper
+'Hierarchy.upper' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.output_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Square
+Checking Witness
+Checking Strict
+'Hierarchy.strict' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Work
+'Hierarchy.leaves_le_events' depends on axioms: [propext, Quot.sound]
+'Hierarchy.Witness.work_floor' depends on axioms: [propext, Quot.sound]
+Checking Hierarchy
+'Hierarchy.counted' depends on axioms: [propext, Quot.sound]
+'Hierarchy.span_upper' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.native_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.Witness.sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.Witness.dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.hierarchy' depends on axioms: [propext, Classical.choice, Quot.sound]

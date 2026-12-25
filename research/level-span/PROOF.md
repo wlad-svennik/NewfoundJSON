@@ -7,6 +7,38 @@ program into a simply typed expression over addition. At the highest type
 level only a fixed number of substitutions are needed, even as the input
 grows. Each remaining level contributes at most one exponential.
 
+## Lean proof guide
+
+The key correspondence with simply typed lambda calculus is visible in
+[Ranks.lean](Ranks.lean). Starting from $D_0=\mathbb N$, a cost at level
+$j+1$ has type $D_j\to D_j$. For example, squaring a function changes a
+bound for $f$ into one for $f\circ f$. Iterating this operation $m$ times
+changes one use into $2^m$ uses. [Square.lean](Square.lean) proves this
+for actual NewfoundJSON closures. The simple types belong to the **bounds**.
+The source program has only its ordinary stratification checks and the
+[syntax condition](README.md#what-lean-checks).
+
+The following sections give the paper argument. There are three useful
+differences in the formalisation.
+
+* [Potential.lean](Potential.lean) uses all endofunctions with a pointwise
+  order. The application estimate pays for $F(A)$ and $F(0)$ separately,
+  avoiding a monotonicity assumption on arbitrary functions. The formal
+  resource conclusions concern result size and rule count. The discussion
+  of maximum intermediate value size below is on paper.
+* [Compose.lean](Compose.lean) uses a common bound `iterB` for `Map` and
+  `Fold`. The proof of `paid_iter` binds the preceding state once. An
+  iterator at level $j+2$ repeats applications at level $j+1$, strictly
+  below the ceiling. [Fundamental.lean](Fundamental.lean) assembles the
+  estimates by induction on checked syntax, including rebased globals.
+* In [Ranks.lean](Ranks.lean), `B` charges a product for applications at
+  the highest rank. Ordinary lower applications have additive weight.
+  [`Paid`](Polynomial.lean) requires this weight to be polynomial in
+  input size. `B.lower` eliminates the highest rank by substitution.
+  For closed ground estimates this first pass stays within the weight.
+  At each subsequent rank `Lin.weight` costs at most one exponential.
+  This is where the $H-1$ in [`span_upper`](Hierarchy.lean) comes from.
+
 ## 1. Model and arity invariant
 
 Fix the source and consider a successful evaluation on data of size $n$.
