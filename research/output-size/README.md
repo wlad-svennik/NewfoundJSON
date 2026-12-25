@@ -1,4 +1,4 @@
-# Certify JSON payload size before deployment
+# Certify execution cost and JSON payload size before deployment
 
 The order export below attaches the order to each item. A two-item sample takes
 166 bytes. The same program can exceed a 256 KiB budget when the order has 85
@@ -10,7 +10,7 @@ ITEMS = <INPUT> "items";
 <<Map> {item: {"order": ORDER, "item": item}}> ITEMS
 ```
 
-[Ten tight bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
+[Execution cost](#execution-cost) · [14 work examples](WORK.md) · [Ten tight byte bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
 
 ## Run the checker
 
@@ -51,7 +51,7 @@ python3 size.py "$d/transform.nfj" "$d/schema.json" --limit 256 --input "$d/inpu
 ```
 
 With input, the compact payload goes to stdout and the report to stderr. The
-CLI appends one newline for framing. The quota covers the payload only.
+CLI appends one newline for framing. The byte quota covers the payload only.
 Use `--jsonl FILE` for a batch sharing one plan. The Python wrapper buffers
 the batch. Use `--json` for a machine-readable report including the formula,
 parameters, suggestions and any decoded results. The report envelope and a
@@ -59,14 +59,129 @@ subsequent JSON re-encoding have their own sizes.
 
 | Status | Meaning |
 |---|---|
-| 0 | An upper bound was obtained. Any supplied quota was met and any supplied inputs ran successfully. |
-| 1 | The bound exceeds the quota. The checker withholds all payloads. |
+| 0 | Bounds were obtained. Any supplied quotas were met and any supplied inputs ran successfully. |
+| 1 | At least one bound exceeds its quota. The checker withholds all payloads. |
 | 2 | Invalid input, unsupported analysis, analysis depth exhausted or evaluation error. |
 
-Omit `--limit` to compute a bound without enforcing a quota. A conservative
+Omit `--limit` to compute a byte bound without enforcing a byte quota. A conservative
 bound can exceed the attainable maximum, for example when `If` has a
 constant condition. The checker considers both arms. A refusal alone does
 not prove that an oversized output exists. Each of the original [ten examples](DEMOS.md) has a witness that attains its reported bound.
+
+## Execution cost
+
+The same schema can give two programs the same output quota and very
+different execution costs. For example, the [stock export](examples/04-stock/)
+looks up the warehouse inside a callback. Its linked body includes all
+of `INPUT`. Substitution visits that body once per row, then evaluation
+visits the referenced value again. The [cached version](examples/04-stock/cached.nfj)
+looks up the warehouse once and refers to the resulting string.
+
+| Program | Work formula for at most n rows | Bound at 120 rows | Byte bound |
+|---|---:|---:|---:|
+| Original | 18n² + 103n + 27 | 271,587 | 13,440 |
+| Cached warehouse | 95n + 39 | 11,439 | 13,440 |
+
+Try a 12,000-unit quota. The first command refuses the contract before
+evaluating a request. The second admits the full batch size and executes
+the sample in 229 units.
+
+```bash
+d=examples/04-stock
+python3 size.py "$d/transform.nfj" "$d/schema.json" --work-limit 12000
+python3 size.py "$d/cached.nfj" "$d/schema.json" --work-limit 12000 --input "$d/input.json"
+```
+
+Use `--work` to infer a formula without imposing a work quota. Combine
+`--work-limit` and `--limit` to enforce both constraints. Each limit applies
+per input. With `--jsonl`, one analysis covers all the records. The
+`--json` report includes the unsimplified formula, bound, separate admission
+decisions and a list of measured charges. The default byte-only mode still
+uses the original interpreter.
+
+```python
+from size import check
+
+rows = {"type": "array", "maxItems": 4,
+        "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+report, payloads = check("<<Map> {x:x}> INPUT", rows,
+                         work_limit=58, inputs=[[], [12], [1, 2, 3, 4]])
+assert report["workBound"] == 58
+assert report["actualWork"] == [10, 22, 58]
+```
+
+For this example the formula is 12n + 10. The input and its reference
+cost 1 + 2n and 2 + 2n. Map setup and the output terminator contribute
+seven units. Each iteration adds one list cell and a seven-unit callback.
+The checker analyses a single symbolic element, even for a very large n.
+
+### Definition of a work unit
+
+[Meter.lean](Meter.lean) defines the executable accounting rules. The
+meter runs on concrete linked syntax. It receives neither the work
+estimate nor the work limit. These deterministic charges are a policy
+for comparing and limiting evaluations. They do not measure processor
+instructions, elapsed time or peak memory.
+
+| Event | Units |
+|---|---|
+| Visit an expression, including a named reference | 1, plus the visits to evaluated children |
+| Prepare a call after evaluating the function | 1, even if evaluation of the argument fails |
+| Bind a lambda argument or execute a fallback | Node count of the linked body plus node count of the argument, then evaluation of the substituted body |
+| Look up an object key | One additional unit per top-level field, including shadowed entries |
+| Scalar primitive, including comparison | Compact byte count of its argument, including array framing for a binary primitive |
+| Recursive Merge | Square of the node count of its two-element argument array |
+| Map | One unit per visited entry and one for the final terminator on completion, plus each callback application |
+| If | Evaluate the guard and just the selected arm, after call setup |
+
+A scalar, list terminator or variable is one node. Each array or field
+cell adds one node to its two children. An object, reference or lambda
+adds one to its child. A call adds one to its function and argument.
+A program pays for the input, every evaluated global definition and the
+final expression. Visiting a lambda alone costs one. Binding it can
+therefore cost much more. A failed subexpression stops the remaining
+evaluation and retains all charges incurred so far.
+
+The static analysis adds sequential costs, takes the maximum of the two
+possible branch costs after paying for the guard, and multiplies the
+callback bound by the array cap. It also allows for misses on fallback
+tables. For opaque subtrees with b encoded bytes, [cap_nodes](Footprint.lean)
+gives a conservative bound of 2b + 1 nodes. A long string and a collection
+of many small items can have similar byte counts. This explains much of
+the slack in the order, payment and consent examples.
+
+The cost of a primitive is its stated charge. The model does not bound
+the internal CPU work of big-integer arithmetic, equality, key comparison
+or recursive merging by that number of machine operations. Parsing, linking,
+validation, static analysis, transport, rendering and the accounting
+overhead itself are outside the evaluation charge. Keep independent
+resource controls for untrusted input.
+
+### Soundness of the cost analysis
+
+- [work_sound](ExecutionCost.lean) proves the estimate for every input
+  matching the schema and every evaluation depth at least as large as
+  the successful analysis depth. It covers both errors and successful
+  results and rules out exhaustion of the depth parameter.
+- [native_work](NativeWork.lean) proves that whenever the original
+  `Native.run` succeeds on such an input, the meter returns exactly
+  the same value within the predicted cost.
+- [run_hit](MeterTrace.lean) constructs a derivation in the original
+  named evaluation semantics for each successful metered run.
+- [Plan.admitted and Plan.both](WorkPlan.lean) connect the numerical
+  quota checks to the actual guarded API. Invalid inputs are refused
+  before evaluation. Every successful admitted response fits both limits.
+
+Work certification can decline programs accepted by the byte checker.
+For instance, the byte checker can ignore an opaque `If` condition. Work
+certification requires an analysable data result for the guard. Both
+branches must be analysable even when the condition is a constant.
+A refused contract can still have cheap individual inputs. Tightening a
+schema calls for running the checker on the new contract.
+
+See [all fourteen work formulas and measurements](WORK.md). Run
+`python3 work_demo.py` to regenerate the table, or add `--compare-native`
+after building the ordinary interpreter.
 
 ## Arithmetic, dynamic keys and recursive Merge
 
@@ -202,7 +317,7 @@ array literal. Unsupported result paths fail closed.
 `--fuel` bounds the depth of symbolic evaluation, with a default of 256.
 It gives no limit on the total amount of analysis work.
 
-## Exactly what Lean proves
+## Output-size proof
 
 [Wire.infer_sound](Analyse.lean) quantifies over all future inputs fitting the
 schema. For every successful evaluation by the original `Native.run` on that
@@ -237,7 +352,7 @@ never needs to render and measure a candidate output to justify admission.
 | [Analyse](Analyse.lean) | Sound symbolic evaluation and transfer to the native evaluator with cached globals. |
 | [GateSize](GateSize.lean) | Executable validation, reusable plans and the admission theorem. |
 
-The proof addresses output size. A certified program can still produce
+This theorem addresses output size. A certified program can still produce
 a language error. It gives no CPU, stack, heap, time or isolation guarantee.
 The Python schema translation, host type validation, formula display,
 suggestions, transport, compiler and machine code are outside the proof.
@@ -264,4 +379,8 @@ requests, Unicode escapes, empty batches, nested values, higher-order programs,
 invalid schemas, conservative refusal, 200 deterministic random arrays and
 200 random recursive overlays. The [extension tests](test_extensions.py)
 compare the four additional examples and numeric and lookup boundary cases
-byte for byte with the native CLI.
+byte for byte with the native CLI. The [work tests](test_work.py) also
+cover early errors, lazy branches, higher-order substitution, combined
+quotas, exact formulas, the stock rewrite and 200 random mapped arrays.
+The verification script runs both sets of demonstrations, checks both
+generated reports for drift and compares stress tests with the native CLI.

@@ -12,7 +12,9 @@ for module in "${proofs[@]}"; do
   LEAN_PATH=.build/audit:../../native/.build lean --trust=0 -DwarningAsError=true \
     --root="$dir" -o ".build/audit/$module.olean" "$dir/$module.lean"
 done
-python3 -m unittest -v test_size.py test_extensions.py
+python3 -m unittest -v test_size.py test_extensions.py test_work.py
 python3 demo.py --compare-native
 python3 demo.py --markdown | diff -u DEMOS.md -
+python3 work_demo.py --compare-native
+python3 work_demo.py --markdown | diff -u WORK.md -
 echo "Documentation matches the live reports."

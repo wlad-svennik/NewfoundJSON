@@ -66,6 +66,22 @@ Checking GateSize
 'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Footprint
+Checking Meter
+Checking MeterTrace
+Checking CallBudget
+Checking Combinators
+Checking ExecutionCost
+'Wire.Cost.work_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.run_hit' depends on axioms: [propext, Quot.sound]
+Checking WorkPlan
+'Wire.Cost.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.Plan.both' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Replay
+Checking ReplayControl
+Checking NativeWork
+'Wire.Cost.native_work' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Driver
 Checking NewfoundJSON
 'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
@@ -118,6 +134,12 @@ Checking Main
 'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.work_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.run_hit' depends on axioms: [propext, Quot.sound]
+'Wire.Cost.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.Plan.both' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Cost.native_work' depends on axioms: [propext, Classical.choice, Quot.sound]
 test_cli (test_size.SizeTests.test_cli) ... ok
 test_empty_and_escapes (test_size.SizeTests.test_empty_and_escapes) ... ok
 test_fail_closed_schema (test_size.SizeTests.test_fail_closed_schema) ... ok
@@ -138,9 +160,18 @@ test_many_nested_overlays (test_extensions.ExtensionTests.test_many_nested_overl
 test_merge_order_and_projection (test_extensions.ExtensionTests.test_merge_order_and_projection) ... ok
 test_opaque_merge (test_extensions.ExtensionTests.test_opaque_merge) ... ok
 test_signed_and_carry (test_extensions.ExtensionTests.test_signed_and_carry) ... ok
+test_branch_costs_and_errors (test_work.WorkTests.test_branch_costs_and_errors) ... ok
+test_cli_and_independent_quotas (test_work.WorkTests.test_cli_and_independent_quotas) ... ok
+test_constants_and_dispatch (test_work.WorkTests.test_constants_and_dispatch) ... ok
+test_fallback_and_missing (test_work.WorkTests.test_fallback_and_missing) ... ok
+test_output_only_does_not_certify_guard (test_work.WorkTests.test_output_only_does_not_certify_guard) ... ok
+test_randomized_traces (test_work.WorkTests.test_randomized_traces) ... ok
+test_repeated_higher_order_application (test_work.WorkTests.test_repeated_higher_order_application) ... ok
+test_stock_comparison (test_work.WorkTests.test_stock_comparison) ... ok
+test_symbolic_map (test_work.WorkTests.test_symbolic_map) ... ok
 
 ----------------------------------------------------------------------
-Ran 20 tests in 8.614s
+Ran 29 tests in 11.022s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision
@@ -156,4 +187,21 @@ Case                  Sample      Bound    Witness      Quota   Decision
 10-returns               103      9,425      9,425      8,192   over
 10 matching outputs and tight bounds.
 20 byte-for-byte comparisons with the ordinary native CLI passed.
+Transformation               Sample      Stress       Bound
+01-orders                       200   1,231,234   3,285,783
+02-payments                     163       2,431       6,289
+03-alerts                        92          92          92
+04-stock                        305     271,587     271,587
+05-shipments                    424      51,232      51,232
+06-consent                       55      12,048      32,060
+07-sensors                      283      17,113      17,113
+08-tickets                       94          94          94
+09-accounts                     126         126         126
+10-returns                      310       4,747       5,122
+11-line-totals                  360      18,610      18,710
+12-region-routing               129         330         330
+13-service-overlay            1,765       2,305       2,305
+14-tenant-gateway               545         550         550
+14 certified transformations. All exact quotas passed and one-unit reductions refused.
+30 byte-for-byte comparisons with the original CLI passed, including cached stock.
 Documentation matches the live reports.

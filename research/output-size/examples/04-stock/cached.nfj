@@ -1,0 +1,7 @@
+WAREHOUSE = <INPUT> "warehouse";
+EXPORT = {row: {
+  "sku": <row> "product",
+  "available": <row> "count",
+  "site": WAREHOUSE
+}};
+<<Map> EXPORT> <INPUT> "stock"

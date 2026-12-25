@@ -4,6 +4,8 @@ NewfoundJSON extends JSON with higher-order functions. It uses **stratification*
 
 [Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
 
+[Prove a work and output budget before execution](research/output-size/README.md#execution-cost) · [14 measured examples](research/output-size/WORK.md)
+
 ## What happens when your backup fails?
 
 Your proxy normally sends `/orders` to London. If London goes down, Frankfurt
@@ -367,6 +369,30 @@ For a close parallel to [level polymorphism](#level-polymorphism), see
 and Damiano Mazza’s *Linear Logic by Levels and Bounded Time Complexity*.
 They show that the levels in a connected proof net are unique up to a uniform
 shift. In `<ID> ID`, we can shift the levels of each copy of `ID` independently.
+
+## How much work will a transformation take?
+
+Given a program and a bounded input schema, the
+[execution-cost checker](research/output-size/README.md#execution-cost)
+infers an upper bound in deterministic work units. In the stock export,
+moving one warehouse lookup outside the loop changes the work bound from
+`18n² + 103n + 27` to `95n + 39`. With at most 120 rows, the original costs
+up to 271,587 units and the revised version up to 11,439. The same input
+reaches both bounds.
+
+```bash
+cd research/output-size
+./build.sh
+d=examples/04-stock
+python3 size.py "$d/cached.nfj" "$d/schema.json" --work-limit 12000 --limit 16384
+python3 work_demo.py
+```
+
+The [Lean theorem](research/output-size/ExecutionCost.lean) bounds charges
+on success and on evaluation errors. A [second theorem](research/output-size/NativeWork.lean)
+proves agreement on successful original native evaluations. These units
+count language operations with explicit charges for primitives. CPU time,
+memory, parsing and rendering costs are outside the work guarantee.
 
 ## How many bytes can a transformation return?
 

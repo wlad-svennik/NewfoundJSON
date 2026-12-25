@@ -96,11 +96,15 @@ def conform(s, v, path="INPUT"):
     return v
 
 
-def run_core(program, shape, limit=None, values=(), fuel=256):
+def run_core(program, shape, limit=None, values=(), fuel=256, *, work=False, work_limit=None):
     """One plan, zero or more JSON payloads. Each payload is returned as native bytes."""
     if limit is not None:
         natural(limit, "limit")
-    req = dict(program=program, schema=shape, limit=limit, fuel=natural(fuel, "fuel"))
+    if work_limit is not None:
+        natural(work_limit, "work_limit")
+        work = True
+    req = dict(program=program, schema=shape, limit=limit, fuel=natural(fuel, "fuel"),
+               work=work, workLimit=work_limit)
     # Transport program and key names as UTF-8. Lean 4.19's metadata parser
     # treats separately escaped surrogates differently from the NFJ lexer.
     data = json.dumps(req, ensure_ascii=False, allow_nan=False) + "\n" + "".join(wire(x) + "\n" for x in values)
@@ -113,6 +117,12 @@ def run_core(program, shape, limit=None, values=(), fuel=256):
         raise ValueError("inconsistent response")
     if report["admitted"] and len(payloads) != len(values):
         raise ValueError("missing native result")
+    if work:
+        if "workBound" not in report:
+            raise ValueError("missing cost certificate, rebuild nfj-size-core")
+        pairs = [line.split(b"\t", 1) for line in payloads]
+        report["actualWork"] = [int(n) for n, _ in pairs]
+        payloads = [raw for _, raw in pairs]
     return report, payloads
 
 
@@ -176,16 +186,65 @@ def suggestions(b, quota):
             yield dict(parameter=name, current=cap, suggested=lo)
 
 
-def check(program, schema, limit=None, inputs=(), fuel=256):
+def simplify_cost(b):
+    """Fold constants and collect repeated terms for display only."""
+    if isinstance(b, int) or b[0] == "param":
+        return b
+    op, x, y = b
+    x, y = simplify_cost(x), simplify_cost(y)
+    if isinstance(x, int) and isinstance(y, int):
+        return evaluate([op, x, y])
+    if op == "max":
+        return x if x == y else [op, x, y]
+    if op == "*":
+        if isinstance(y, int):
+            x, y = y, x
+        if x == 0 or x == 1:
+            return 0 if x == 0 else y
+        return [op, x, y]
+
+    def terms(t):
+        if isinstance(t, list) and t[0] == "+":
+            yield from terms(t[1])
+            yield from terms(t[2])
+        else:
+            yield t
+
+    fixed, parts = 0, {}
+    for t in terms([op, x, y]):
+        if isinstance(t, int):
+            fixed += t
+            continue
+        coeff = 1
+        if t[0] == "*" and isinstance(t[1], int):
+            _, coeff, t = t
+        key = wire(t)
+        parts[key] = (parts.get(key, (0, None))[0] + coeff, t)
+    result = fixed
+    for count, t in parts.values():
+        term = t if count == 1 else ["*", count, t]
+        result = term if result == 0 else ["+", result, term]
+    return result
+
+
+def check(program, schema, limit=None, inputs=(), fuel=256, *, work=False, work_limit=None):
     shape = lower(schema)
     values = [conform(schema, v) for v in inputs]
-    r, outputs = run_core(program, shape, limit, values, fuel)
+    r, outputs = run_core(program, shape, limit, values, fuel, work=work, work_limit=work_limit)
     b = r["formula"]
     if evaluate(b) != r["bound"]:
         raise ValueError("formula and native bound disagree")
     r.update(expression=display(b), parameters=dict(variables(b)), limit=limit,
-             suggestions=[] if r["admitted"] else list(suggestions(b, limit)),
+             suggestions=[] if limit is None or r["bound"] <= limit else list(suggestions(b, limit)),
              actualBytes=[len(x) for x in outputs])
+    if "workFormula" in r:
+        f = r["workFormula"]
+        shown = simplify_cost(f)
+        if evaluate(f) != r["workBound"] or evaluate(shown) != r["workBound"]:
+            raise ValueError("work formula and native estimate disagree")
+        r.update(workExpression=display(shown), workParameters=dict(variables(f)),
+                 workLimit=work_limit, workSuggestions=[] if r["workAdmitted"] else
+                 list(suggestions(f, work_limit)))
     return r, outputs
 
 
@@ -194,6 +253,8 @@ def main():
     ap.add_argument("program", type=Path)
     ap.add_argument("schema", type=Path)
     ap.add_argument("--limit", type=int, help="payload quota in UTF-8 bytes")
+    ap.add_argument("--work", action="store_true", help="certify and meter evaluator work")
+    ap.add_argument("--work-limit", type=int, help="per-input work quota, implies --work")
     ap.add_argument("--fuel", type=int, default=256, help="maximum analysis depth (default 256)")
     data = ap.add_mutually_exclusive_group()
     data.add_argument("--input", type=Path, help="one external JSON value")
@@ -209,7 +270,8 @@ def main():
         if a.jsonl:
             inputs = [decode(x) for x in a.jsonl.read_text(encoding="utf-8").split("\n") if x.strip()]
         r, outputs = check(a.program.read_text(encoding="utf-8"),
-                           decode(a.schema.read_text(encoding="utf-8")), a.limit, inputs, a.fuel)
+                           decode(a.schema.read_text(encoding="utf-8")), a.limit, inputs, a.fuel,
+                           work=a.work, work_limit=a.work_limit)
         if a.json:
             print(wire(dict(r, outputs=[decode(x) for x in outputs])))
         else:
@@ -220,6 +282,19 @@ def main():
             print(f"Upper bound    {r['bound']:,} bytes", file=log)
             if r["limit"] is not None:
                 print(f"Output limit   {a.limit:,} bytes", file=log)
+            if "workBound" in r:
+                print("Work formula  ", r["workExpression"], file=log)
+                for name, cap in r["workParameters"].items():
+                    if name not in r["parameters"]:
+                        print(f"  {name} = {cap:,}", file=log)
+                print(f"Work bound     {r['workBound']:,} units", file=log)
+                if a.work_limit is not None:
+                    print(f"Work limit     {a.work_limit:,} units", file=log)
+                for i, n in enumerate(r["actualWork"], 1):
+                    print(f"Input {i} used   {n:,} units", file=log)
+                for hint in r["workSuggestions"]:
+                    print(f"For work alone, try {hint['parameter']} = {hint['suggested']}.", file=log)
+            if a.limit is not None or a.work_limit is not None:
                 print("CERTIFIED" if r["admitted"] else "LIMIT NOT CERTIFIED", file=log)
             for hint in r["suggestions"]:
                 print(f"Try {hint['parameter']} = {hint['suggested']} with other caps unchanged.", file=log)

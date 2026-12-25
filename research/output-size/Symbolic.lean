@@ -15,7 +15,7 @@ inductive A where
   | cell (key : Option String) (a b : A)
   | ap (f a : A)
   | map (f a : A)
-  | branch (yes no : A)
+  | branch (cond yes no : A)
 
 inductive Rep : A → E → Prop where
   | data : Fits s e → Rep (.data s) e
@@ -28,8 +28,8 @@ inductive Rep : A → E → Prop where
   | cell : Rep a x → Rep b y → Rep (.cell k a b) (.cell k x y)
   | ap : Rep f g → Rep a x → Rep (.ap f a) (.ap g x)
   | map : Rep f g → Rep a x → Rep (.map f a) (.ap (.ap (.fn "Map") g) x)
-  | branch : Rep a x → Rep b y →
-      Rep (.branch a b) (.ap (.fn "If") (arr [c,x,y]))
+  | branch : Rep test c → Rep a x → Rep b y →
+      Rep (.branch test a b) (.ap (.fn "If") (arr [c,x,y]))
 
 def sub (x : String) (arg : A) : A → A
   | .var y => if y = x then arg else .var y
@@ -39,7 +39,7 @@ def sub (x : String) (arg : A) : A → A
   | .cell k a b => .cell k (sub x arg a) (sub x arg b)
   | .ap a b => .ap (sub x arg a) (sub x arg b)
   | .map a b => .map (sub x arg a) (sub x arg b)
-  | .branch a b => .branch (sub x arg a) (sub x arg b)
+  | .branch c a b => .branch (sub x arg c) (sub x arg a) (sub x arg b)
   | t => t
 
 theorem replace_none (e : E) : replace (fun _ => none) e = e := by
@@ -75,7 +75,7 @@ theorem subst_ok {t e arg v} (h : Rep t e) (ha : Rep arg v) (x : String) :
   | cell _ _ i j => exact .cell i j
   | ap _ _ i j => exact .ap i j
   | map _ _ i j => exact .map i j
-  | branch _ _ i j => exact .branch i j
+  | branch _ _ _ c i j => exact .branch c i j
 
 abbrev Store := String → A
 def Supports (σ : Store) (δ : Defs) := ∀ x, Rep (σ x) (δ x)
@@ -88,8 +88,8 @@ def code (σ : Store) : E → A
   | .lam p b => .lam p (code σ b)
   | .obj e => .obj (code σ e)
   | .cell k a b => .cell k (code σ a) (code σ b)
-  | .ap (.fn "If") (.cell none _ (.cell none x (.cell none y .nil))) =>
-    .branch (code σ x) (code σ y)
+  | .ap (.fn "If") (.cell none c (.cell none x (.cell none y .nil))) =>
+    .branch (code σ c) (code σ x) (code σ y)
   | .ap (.ap (.fn "Map") f) a => .map (code σ f) (code σ a)
   | .ap f a => .ap (code σ f) (code σ a)
   | .fn op => .prim op
@@ -109,7 +109,7 @@ theorem source_ok {σ δ} (h : Supports σ δ) (e : E) : Rep (code σ e) (link �
   case case6 ih => exact .lam ih
   case case7 ih => exact .obj ih
   case case8 i j => exact .cell i j
-  case case9 i j => exact .branch i j
+  case case9 c i j => exact .branch c i j
   case case10 i j => exact .map i j
   case case11 i j => exact .ap i j
   case case12 => exact .prim
