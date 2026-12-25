@@ -21,6 +21,9 @@ def testIndex : IO Unit := do
 
 def testRuns : IO Unit := do
   let cases := [("let x=1 in [x,x]",1), ("let [x,[y,z]]=[1,[2,3]] in z",0),
+     ("<<Fold> {[a,x]:a+x}> [0,[]]",0), ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",1),
+     ("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]",1),
+     ("<<Fold> {[a,x]:[a,x]}> [0,[1,2]]",1),
      ("<<Filter> Not> [true,false]",1), ("<<Filter> {x:x == x}> [1,2]",2),
      ("<<Map> {x:x}> [1,2]",1), ("<({} <Merge> {\"k\":1,x:[x,x]})> \"z\"",1),
      ("TWICE={$f:{$x:<$f> <$f> $x}}; <TWICE> TWICE",2)]

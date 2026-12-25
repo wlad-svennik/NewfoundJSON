@@ -36,6 +36,15 @@ native-transfer/.build/nfj-depth -d 1 ../../examples/paid.nfj
 
 The first prints `1`. The second returns orders 17 and 23. [The filter proof](MapEval.lean) accounts for the predicate calls and uses the native selection proof to bound the survivors at their new positions.
 
+The [subtotals example](../../../examples/subtotals.nfj) reuses a partially applied fold inside a map and again on the resulting array.
+
+```sh
+native-transfer/.build/nfj-depth --infer ../../examples/subtotals.nfj
+native-transfer/.build/nfj-depth -d 4 ../../examples/subtotals.nfj
+```
+
+These print `4` and `{"subtotals": [200, 0, 60], "total": 260}`. [FoldEval](FoldEval.lean) proves that the native loop can pay for all its turns while transferring the accumulator once per turn. See the [step restriction and worked examples](../README.md#fold).
+
 ## Why the certificate applies to this program
 
 Consider `let x=3*3 in (x*x)*x`. The last multiplication receives `81` and `9`. A count of syntax nodes alone cannot distinguish those operands from integers with thousands of digits.

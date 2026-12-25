@@ -372,4 +372,87 @@ theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.l
 #print axioms accepted
 #print axioms terminates
 end Filtered
+namespace Sum
+def src : Expr := (.app 1 (.app 2 (.prim 3 .fold) (.lam 4 (.tuple 2 (.next 0 (.name "a") (.next 1 (.name "x") .endp))) (.arith 5 (.var 6 "a") (.var 7 "x")))) (.array 8 2 (.cell 0 (.atom 9 1) (.cell 1 (.array 10 2 (.cell 0 (.atom 11 1) (.cell 1 (.atom 12 2) .nil))) .nil))))
+def ev : Evidence := ⟨2,1,[0, 1, 6, 7],[
+  ⟨⟨2,[]⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨8,[]⟩,[
+  ⟨.arr,8,[],2⟩]⟩,
+  ⟨⟨3,[]⟩,[
+  ⟨.fold,3,[],0⟩]⟩,
+  ⟨⟨4,[]⟩,[
+  ⟨.lam,4,[],1⟩]⟩,
+  ⟨⟨9,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨10,[]⟩,[
+  ⟨.arr,10,[],2⟩]⟩,
+  ⟨⟨11,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨12,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨5,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨5,[-2]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨1,[]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨6,[-1]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨7,[-1]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨6,[-2]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨7,[-2]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩],[
+  ⟨⟨⟨.reducer,3,[],0⟩,0⟩,[
+  ⟨.lam,4,[],1⟩]⟩,
+  ⟨⟨⟨.arr,8,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,8,[],2⟩,1⟩,[
+  ⟨.arr,10,[],2⟩]⟩,
+  ⟨⟨⟨.arr,10,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,10,[],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-2],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-2],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.reducer,3,[-1],0⟩,0⟩,[
+  ⟨.lam,4,[-1],1⟩]⟩,
+  ⟨⟨⟨.reducer,3,[-2],0⟩,0⟩,[
+  ⟨.lam,4,[-2],1⟩]⟩],[
+  ⟨⟨⟨.fold,3,[],0⟩,⟨.lam,4,[],1⟩⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨⟨.reducer,3,[],0⟩,⟨.arr,8,[],2⟩⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.lam,4,[-1],1⟩,⟨.arr,3,[-1],2⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.lam,4,[-2],1⟩,⟨.arr,3,[-2],2⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩],[
+  ⟨⟨.reducer,3,[],0⟩,-1⟩,
+  ⟨⟨.reducer,3,[],0⟩,-2⟩,
+  ⟨⟨.lam,4,[],1⟩,-1⟩,
+  ⟨⟨.lam,4,[],1⟩,-2⟩],[
+  ],[
+  ⟨4,[]⟩],[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],0⟩]⟩
+theorem accepted : check src 1 ev = true := by decide +kernel
+theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.label []) :=
+  (check_sound accepted).1
+#print axioms accepted
+#print axioms terminates
+end Sum
 end Depth

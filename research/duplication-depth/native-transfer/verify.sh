@@ -21,7 +21,7 @@ if grep -Enw 'sorry|admit|axiom|native_decide|unsafe' -- *.lean; then
 fi
 # Compile all inputs from source. No previously built repository module is on LEAN_PATH.
 cp "$native"/../lean/NewfoundJSON.lean "$native"/*.lean "$tmp/"
-core=(Accounting Model Copy Fill Binding Mapping Filtering Merge Dispatch Steps Theorem Integers Wire Meter Queries PatternAudit Audit)
+core=(Accounting Model Copy Fill Binding Mapping Filtering Folding Merge Dispatch Steps Theorem Integers Wire Meter Queries PatternAudit Audit)
 for name in "${core[@]}"; do cp "$depth/$name.lean" "$tmp/"; done
 # The native and depth projects both have a module named Named.
 cp "$depth/Named.lean" "$tmp/DepthNamed.lean"
@@ -36,7 +36,7 @@ cd "$tmp"
 export LEAN_PATH=$PWD
 for mod in NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main \
     "${core[@]}" DepthNamed DepthSize DepthExamples Clock Decimal FloatRange Growth Tokens Shape Mass Clone Args Match Compile Beta Tables Extent Tree Span \
-    Cost Loops DataEval MapEval LazyPay DispatchPay CallsPay AppPay ArithPay Direct Evaluator Globals Top Transfer \
+    Cost Loops DataEval MapEval FoldEval LazyPay DispatchPay CallsPay AppPay ArithPay Direct Evaluator Globals Top Transfer \
     Erase EraseCalls EraseEngine NativeBound Payload SizeLimit Relate Gate Widths BitMeter Escapes Print Request Complete Instances \
     DictWork MergeWork SortWork CompareWork ScopeWork BindWork Operations LinkWork \
     Ripple Divide DecimalLoop DigitsWork Rounding FloatWork ReadWork SignedWork NumericWork \

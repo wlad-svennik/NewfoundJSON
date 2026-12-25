@@ -6,7 +6,7 @@ import Accounting
 namespace Depth
 abbrev H := List Int
 inductive K where
-  | scalar | lam | obj | arr | map | part | cond | merge | test | filter | select
+  | scalar | lam | obj | arr | map | part | cond | merge | test | filter | select | fold | reducer
   deriving DecidableEq, Repr
 structure T where
   k : K
@@ -24,11 +24,14 @@ def T.up (t : T) (j : Int) := t.atH (j :: t.h)
 @[simp] theorem T.up_len (t : T) (j) : (t.up j).h.length = t.h.length + 1 := by simp [T.up]
 def T.pad (t : T) := if t.k = .lam then t.w else 0
 def T.part (t : T) := {t with k := K.part, w := 0}
+def T.reducer (t : T) := {t with k := K.reducer, w := 0}
 def T.select (t : T) := {t with k := K.select, w := 0}
 -- Predicate results occupy a separate row, never a result element.
 def T.mask (t : T) (w : Nat) := {t with k := K.filter, w := w}
 def T.array (t : T) (w : Nat) := {t with k := K.arr, w := w}
 def T.cb (a g : T) (i : Nat) := if 1 < a.w then g.up (-(i:Int)-1) else g
+-- One fresh pair per step, paid for by the partial Fold node.
+def T.args (t f : T) (i : Nat) := (t.cb f i).array 2
 
 /-- Values are nodes whose entire field forest consists of values. A port
     annotation on an application is a source site and its current history.

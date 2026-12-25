@@ -53,6 +53,8 @@ Checking Binding
 Checking Mapping
 Checking Filtering
 'Depth.filter_sound' depends on axioms: [propext, Quot.sound]
+Checking Folding
+'Depth.fold_sound' depends on axioms: [propext, Quot.sound]
 Checking Merge
 Checking Dispatch
 Checking Steps
@@ -78,6 +80,8 @@ Checking DepthExamples
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Sum.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Sum.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Clock
 Checking Decimal
 Checking FloatRange
@@ -99,6 +103,8 @@ Checking Loops
 Checking DataEval
 Checking MapEval
 'Carry.filterPay' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FoldEval
+'Carry.foldPay' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking LazyPay
 Checking DispatchPay
 Checking CallsPay
@@ -264,7 +270,7 @@ Checking SourceTime
 'Carry.Gen.certificate_sound' depends on axioms: [propext, Quot.sound]
 'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking GenTests
-Checked 15 generated certificates and fixed points, 7 refusals.
+Checked 19 generated certificates and fixed points, 11 refusals.
 Checked linear syntax accounting on long single tokens, comments and operator chains.
 Checking FactIndex
 'Carry.Gen.Indexed.install_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -303,7 +309,7 @@ Checking FastPath
 'Carry.Quick.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastTests
-Checked incremental table order and depth boundaries for 39 runs, plus invalid syntax.
+Checked incremental table order and depth boundaries for 51 runs, plus invalid syntax.
 Compared 12 evidence variants including shadowed rows and missing keys.
 Checking DepthBoundary
 'Carry.Minimum.guarded' depends on axioms: [propext, Quot.sound]
@@ -316,12 +322,13 @@ Checking MinimumDepth
 'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
-119 checked runs matched, 10 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 19 targeted cases.
+136 checked runs matched, 12 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 29 targeted cases.
 208 generated filters matched both producers and expected outputs, 207 lower depth limits rejected.
-One-run minima matched 854 bounded decisions on 122 sources.
-130 streaming results and 5 check-only decisions matched.
-Lean generator matched 119 checked runs and rejected 11 negative cases.
+96 generated folds matched both producers and expected outputs, 75 lower depth limits rejected.
+One-run minima matched 973 bounded decisions on 139 sources.
+156 streaming results and 5 check-only decisions matched.
+Lean generator matched 136 checked runs and rejected 20 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

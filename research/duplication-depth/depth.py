@@ -26,7 +26,7 @@ class DepthError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Tag:
-    kind: str  # S scalar, B builtin, L closure, O object, A array, P partial Map, F partial Filter, M mask
+    kind: str  # S scalar, B builtin, L closure, O object, A array, P partial Map, F partial Filter, D partial Fold, M mask
     site: int
     h: tuple[int, ...]
     width: int = 0
@@ -84,8 +84,6 @@ class Analysis:
         self.number[id(e)] = i
         self.sites.append(e)
         if isinstance(e, nf.Var):
-            if e.is_global and e.name == "Fold":
-                raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 return set()
             self.uses[0 if e.is_global else env[e.name], e.name].append(i)
@@ -200,7 +198,7 @@ class Analysis:
                     key, child = item
                     self.emit((w, key), self.copy(child, stamp))
                 self.fields(v, clone)
-            if v.kind in {"P", "F"}:
+            if v.kind in {"P", "F", "D"}:
                 self.flow((v, "callback"), (w, "callback"), stamp)
         return w
 
@@ -229,8 +227,6 @@ class Analysis:
 
     def install(self, e, i, h, dst):
         if isinstance(e, nf.Var):
-            if e.is_global and e.name == "Fold":
-                raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 self.emit(dst, Tag("B", i, h))
             # Other occurrences receive facts from their binding or a copy.
@@ -280,8 +276,14 @@ class Analysis:
             self.fields(f, lookup)
         elif f.kind == "B":
             op = self.sites[f.site].name
-            if op in {"Map", "Filter"}:
-                p = Tag("P" if op == "Map" else "F", f.site, f.h)
+            if op in {"Map", "Filter", "Fold"}:
+                if op == "Fold":
+                    pat = self.sites[a.site].pat if a.kind == "L" else None
+                    if not isinstance(pat, nf.PTuple) or len(pat.pats) != 2:
+                        raise DepthError("certified Fold requires a [accumulator, item] lambda")
+                    if any(len(self.uses[a.site, x]) > 1 for x in names(pat.pats[0])):
+                        raise DepthError("Fold accumulator components must be used at most once")
+                p = Tag({"Map": "P", "Filter": "F", "Fold": "D"}[op], f.site, f.h)
                 self.emit((p, "callback"), a)
                 self.emit(dst, p)
             elif op == "If":
@@ -302,6 +304,23 @@ class Analysis:
             out = Tag("A", f.site, f.h, a.width)
             self.emit(dst, out)
             self.callbacks(f, a, out)
+        elif f.kind == "D" and a.kind == "A" and a.width == 2:
+            # The return port is also the invariant at the start of every
+            # turn. Register edges once and propagate until saturation.
+            self.flow((a, 0), dst)
+
+            def start(g, t):
+                if t.kind != "A":
+                    return
+                for i in range(t.width):
+                    part, step = f, g
+                    if t.width > 1:
+                        part, step = self.copy(f, -i-1), self.copy(g, -i-1)
+                    arg = Tag("A", part.site, part.h, 2)
+                    self.flow(dst, (arg, 0))
+                    self.flow((t, i), (arg, 1))
+                    self.flow(self.call(step, arg), dst)
+            self.pairs((f, "callback"), (a, 1), start)
         elif f.kind == "F" and a.kind == "A":
             # Abstract all ordered sublists without enumerating Boolean masks.
             outs = [Tag("A", f.site, f.h, w) for w in range(a.width + 1)]

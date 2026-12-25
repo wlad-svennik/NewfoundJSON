@@ -51,7 +51,12 @@ theorem primPay {o} {go : Next (.fn o) x}
     split
     · exact ok ⟨_,audit.1,V.pack (.part rfl audit.2.1 ⟨_,audit.2.2,v⟩)⟩
     · exact fail
-  · simp [Builtin] at builtin
+  · change f.k = K.fold at hk
+    simp only [Depth.audit,hk,decide_eq_true_eq] at audit
+    obtain ⟨_,_,ret,allow,g⟩ := audit
+    split
+    · exact ok ⟨_,ret,V.pack (.reducer rfl allow ⟨_,g,v⟩)⟩
+    · exact fail
   · change f.k = K.filter at hk
     simp only [Depth.audit,hk,decide_eq_true_eq] at audit
     split

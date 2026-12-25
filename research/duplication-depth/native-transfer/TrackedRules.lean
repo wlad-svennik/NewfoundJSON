@@ -75,6 +75,19 @@ def filterRow (m : Nat) (f a : T) :=
     putRow (duplicate a 0) <++> callbacks m f (a.up 0) (f.mask a.w) <++> moves
   else idle
 
+def foldTurn (f a g t : T) (i : Nat) :=
+  let p := t.args f i
+  let step := send (reply f a) (field p 0) <++> send (field t i) (field p 1) <++>
+    invoke (t.cb g i) p (reply f a)
+  if 1 < t.w then
+    putRow (duplicate f (-(i:Int)-1)) <++> putRow (duplicate g (-(i:Int)-1)) <++> step
+  else step
+
+def foldRow (m : Nat) (f a : T) :=
+  send (field a 0) (reply f a) <++> visit (getPort (field f 0)) fun g =>
+    visit (getPort (field a 1)) fun t =>
+      if t.k = K.arr then over (List.range (min t.w m)) (fun i => foldTurn f a g t i) else idle
+
 def applyRow (P : Program) (m : Nat) (f a : T) : Action :=
   let p := reply f a
   match f.k with
@@ -85,6 +98,8 @@ def applyRow (P : Program) (m : Nat) (f a : T) : Action :=
   | .obj => lookupRow f a
   | .map => putRow (p f.part) <++> putRow (field f.part 0 a)
   | .part => if a.k = K.arr then mapRow m f a else idle
+  | .fold => putRow (p f.reducer) <++> putRow (field f.reducer 0 a)
+  | .reducer => if a.k = K.arr ∧ a.w = 2 then foldRow m f a else idle
   | .filter => putRow (p f.select) <++> putRow (field f.select 0 a)
   | .select => if a.k = K.arr then filterRow m f a else idle
   | .cond => if a.k = K.arr ∧ a.w = 3 then send (field a 1) p <++> send (field a 2) p else idle
@@ -152,11 +167,16 @@ variable (s : Store)
   simp only [filterRow,Indexed.filterRow,callbacks,Indexed.callbacks,val_if,rows_if,val_append,
     val_visit,val_over,val_port,val_idle,val_put,invoke_eq,send_eq,join_rows,loop_rows]
 
+@[simp] theorem fold_eq (m f a) :
+    value s (foldRow m f a) = (Indexed.foldRow s m f a).rows := by
+  simp only [foldRow,Indexed.foldRow,foldTurn,Indexed.foldTurn,val_if,rows_if,val_append,
+    val_visit,val_over,val_port,val_idle,val_put,invoke_eq,send_eq,join_rows,loop_rows]
+
 @[simp] theorem apply_eq (P m f a) :
     value s (applyRow P m f a) = (Indexed.applyRow P m s f a).rows := by
   unfold applyRow Indexed.applyRow
   cases f.k <;> simp only [val_if,rows_if,val_append,val_visit,val_port,val_idle,val_put,
-    distribute_eq,walk_eq,send_eq,map_eq,filter_eq,lookup_eq,join_rows,loop_rows]
+    distribute_eq,walk_eq,send_eq,map_eq,filter_eq,fold_eq,lookup_eq,join_rows,loop_rows]
 
 @[simp] theorem fire_eq (P m r) :
     value s (fire P m r) = (Indexed.fire P m s r).rows := by

@@ -483,10 +483,14 @@ This example keeps the last function and applies it to 10, giving 13.
 The [work and byte checker](research/output-size/README.md#bounded-left-fold)
 can certify folds over bounded arrays with JSON accumulators, including
 nested folds. It checks at most 4,096 positions per fold. This planning
-limit does not apply to ordinary evaluation. The separate polynomial
-[duplication-depth checker](research/duplication-depth/) declines `Fold`.
-For example, `{[a,x]: [a,a]}` doubles the number of copies of the seed on
-every iteration.
+limit does not apply to ordinary evaluation.
+
+The [duplication-depth checker](research/duplication-depth/#fold) accepts
+a step lambda `{[acc, item]: ...}` when it uses each accumulator component
+at most once and all copy obligations fit the depth limit. The sum above
+uses `total` once. A step like `{[a,x]: [a,a]}` would double the number of
+copies of the seed on every iteration, so the checker rejects it.
+The whole [subtotals program](examples/subtotals.nfj) certifies at depth 4.
 
 ## Stratification
 
@@ -572,8 +576,10 @@ Lean proves that the checker accepts exactly the bounds at or above the number i
 At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
-also accepts `<TWICE> TWICE`, nested maps and [first-class filters](research/duplication-depth/#filter).
-`Fold` remains outside this fragment.
+also accepts `<TWICE> TWICE`, nested maps, [first-class filters](research/duplication-depth/#filter)
+and [folds with affine accumulators](research/duplication-depth/#fold).
+For instance, `<<Fold> {[a,x]:a+x}> [0,[1,2,3]]` needs depth 1. The step
+runs three times, passing the running sum forward once each time.
 
 ```sh
 python3 research/duplication-depth/depth.py -e '<<Filter> Not> [true,false]'

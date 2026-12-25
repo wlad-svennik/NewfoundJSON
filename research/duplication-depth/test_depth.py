@@ -81,10 +81,40 @@ class CheckerTests(unittest.TestCase):
             self.peak(src, i)
             self.assertEqual(nf.fmt(nf.run(src)), str(2**i))
 
-    def test_reject_fold(self):
-        for src in ["Fold", "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"]:
-            with self.assertRaisesRegex(DepthError, "polynomial fragment"):
+    def test_affine_fold(self):
+        self.peak("Fold", 0)
+        self.peak("Fold={x:x+1}; <Fold> 1", 0)
+        self.peak("<Fold> {[a,x]:x}", 0)
+        self.peak("<<Fold> {[a,x]:a+x}> [0,[1]]", 0)
+        self.peak("<<Fold> {[a,x]:1/0}> [1,[]]", 0)
+        with patch.object(nf, 'eval_expr', side_effect=AssertionError):
+            self.peak("F=Fold; <<F> {[a,x]:a+x}> [0,[1,2,3]]", 1)
+        self.peak("<<Fold> {[a,x]:[a,x]}> [0,[1,2,3]]", 1)
+        self.peak("<<Fold> {[a,x]:x+x}> [0,[2,3]]", 1)
+        self.peak("<<Fold> {[a,x]:let a=x in a+a}> [1,[2,3]]", 1)
+        self.peak("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]", 1)
+        self.peak("<<<Fold> {[$a,$x]:$x}> [{z:z},[{v:v*2},{v:v+3}]]> 10", 1)
+        self.peak("let k=3; k=k*k in <<Fold> {[a,x]:a+k*x}> [0,[1,2]]", 2)
+        self.peak("SUM=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]", 2)
+        self.peak("(n=0;s=0;for x in [1,2] ([n,s]:=[n+1,s+x]);[n,s])", 1)
+        self.peak("(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)", 2)
+
+    def test_fold_linearity(self):
+        for src in ["F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]",
+                    "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]",
+                    "<<Fold> {[[a,b],x]:[a,a]}> [[0,0],[1,2]]",
+                    "<<Fold> {[a,x]:<If> [x,a,a]}> [0,[true]]",
+                    "<Fold> {[a,x]:a+a}"]:
+            with self.assertRaisesRegex(DepthError, "at most once", msg=src):
                 check(src, 6)
+        for src in ["<Fold> {z:z}", "<Fold> Not"]:
+            with self.assertRaisesRegex(DepthError, "lambda", msg=src):
+                check(src, 6)
+        # One syntactic occurrence does not discharge copies made downstream.
+        for src in ["DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]",
+                    "<<Fold> {[a,x]:let y=a in y+y}> [0,[1,2]]"]:
+            with self.assertRaisesRegex(DepthError, "copy", msg=src):
+                check(src, 4)
 
     def test_first_class_map(self):
         self.peak(T + '<TWICE> Map', 1)

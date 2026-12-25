@@ -1,6 +1,8 @@
 import Merge
 import Filtering
+import Folding
 namespace Depth
+set_option synthInstance.maxSize 1024
 
 abbrev TableOK (c : C) (f a : T) :=
   ∀ i ∈ c.keys, ∀ g ∈ c.kid f i,
@@ -21,6 +23,8 @@ def audit (P : Program) (c : C) (f a : T) : Bool :=
   | .obj => decide (TableOK c f a)
   | .map => decide (StartOK c f a)
   | .part => decide (a.k = K.arr → IterOK c f a)
+  | .fold => decide (FoldStart P c f a)
+  | .reducer => decide (a.k = K.arr → a.w = 2 → FoldOK c f a)
   | .filter => decide (FilterStart c f a)
   | .select => decide (a.k = K.arr → FilterOK c f a)
   | .cond => decide (IfOK c f a)
@@ -50,6 +54,12 @@ inductive Call (P : Program) : T → Nat → E → T → Nat → E → E → Pro
   | iter : f.k = K.part → a.k = K.arr → gs.data = true →
       Walk a g (.node g b gs) xs zs →
       Call P f x (.pair 0 (.node g b gs) .nil) a y xs (.node (f.array a.w) 0 zs)
+  | save : f.k = K.fold →
+      Call P f x fs a y xs (.node f.reducer 0 (.pair 0 (.node a y xs) .nil))
+  | fold : f.k = K.reducer → a.k = K.arr → a.w = 2 → t.k = K.arr →
+      gs.data = true → Chain f t g (.node g b gs) xs acc z →
+      Call P f x (.pair 0 (.node g b gs) .nil) a y
+        (.pair 0 acc (.pair 1 (.node t j xs) .nil)) z
   | predicate : f.k = K.filter →
       Call P f x fs a y xs (.node f.select 0 (.pair 0 (.node a y xs) .nil))
   | filter : f.k = K.select → a.k = K.arr → gs.data = true → xs.data = true →
@@ -122,6 +132,28 @@ theorem Call.sound {f x fs a y xs z} (ck : Checks P c)
     have u := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
     have w := Nat.le_mul_of_pos_left (W c a.h.length) (show 0 < 1+a.pad+y by omega)
     exact ⟨g,by simp only [μ] at m ⊢; omega⟩
+  | save hf =>
+    simp only [audit,hf,decide_eq_true_eq] at ok
+    obtain ⟨_,_,ret,allow,k⟩ := ok
+    refine ⟨node_ok.mpr ⟨⟨ret, ⟨ff.1,by simp [T.reducer]⟩⟩,
+      pair_ok.mpr ⟨⟨allow,widen ga (by simpa [C.sub] using k)⟩,rfl⟩⟩,?_⟩
+    have m := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
+    simp only [μ, show f.reducer.pad = 0 by rfl, show f.reducer.h = f.h by rfl,
+      Nat.add_zero,Nat.one_mul];omega
+  | fold hf ha hw ht dv run =>
+    rename_i t gs g b xs acc j
+    simp only [audit,hf,decide_eq_true_eq] at ok
+    obtain ⟨⟨_,seed⟩,tail⟩ := pair_ok.mp sa
+    obtain ⟨⟨_,items⟩,_⟩ := pair_ok.mp tail
+    obtain ⟨⟨mt,fit⟩,sx⟩ := node_ok.mp items
+    have gv := (pair_ok.mp sf).1.2
+    have two := (af.2 ha).1
+    rw [hw] at two
+    obtain ⟨r,m⟩ := fold_sound ck.1 run (ok ha hw) ff.1 two dv (narrow gv)
+      (node_ok.mp gv).1.1 seed mt ht fit sx
+    have u := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
+    have w := Nat.le_mul_of_pos_left (W c t.h.length) (show 0 < 1+t.pad+j by omega)
+    exact ⟨r,by simp only [μ] at m ⊢;omega⟩
   | predicate hf =>
     simp only [audit,hf,decide_eq_true_eq] at ok
     refine ⟨node_ok.mpr ⟨⟨ok.1, ⟨ff.1,by simp [T.select]⟩⟩,

@@ -138,6 +138,8 @@ def call (P : Program) (c : C) (u : Port) (q : Fields) (f a : T) : Test :=
     if i = 0 then link c g a r else one (decide (g ∈ r))
   | .map => one (decide (StartOK c f a))
   | .part => if a.k = .arr then iterate c f a else one true
+  | .fold => saveFold P c f a
+  | .reducer => if a.k = .arr ∧ a.w = 2 then foldCheck c f a else one true
   | .filter => one (decide (FilterStart c f a))
   | .select => if a.k = .arr then screen c f a else one true
   | .cond => if a.k = .arr ∧ a.w = 3 then sub (c.kid a 1) r &&&? sub (c.kid a 2) r else one true

@@ -78,6 +78,19 @@ def filterRow (s : Store) (m : Nat) (f a : T) :=
     emit (duplicate a 0) <+> callbacks s m f (a.up 0) (f.mask a.w) <+> moves
   else skip
 
+def foldTurn (s : Store) (f a g t : T) (i : Nat) :=
+  let p := t.args f i
+  let step := send s (reply f a) (field p 0) <+> send s (field t i) (field p 1) <+>
+    invoke s (t.cb g i) p (reply f a)
+  if 1 < t.w then
+    emit (duplicate f (-(i:Int)-1)) <+> emit (duplicate g (-(i:Int)-1)) <+> step
+  else step
+
+def foldRow (s : Store) (m : Nat) (f a : T) :=
+  send s (field a 0) (reply f a) <+> loop (port s (field f 0)) fun g =>
+    loop (port s (field a 1)) fun t =>
+      if t.k = K.arr then loop (List.range (min t.w m)) (fun i => foldTurn s f a g t i) else skip
+
 def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
   let p := reply f a
   match f.k with
@@ -88,6 +101,8 @@ def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
   | .obj => lookupRow s f a
   | .map => emit (p f.part) <+> emit (field f.part 0 a)
   | .part => if a.k = K.arr then mapRow s m f a else skip
+  | .fold => emit (p f.reducer) <+> emit (field f.reducer 0 a)
+  | .reducer => if a.k = K.arr ∧ a.w = 2 then foldRow s m f a else skip
   | .filter => emit (p f.select) <+> emit (field f.select 0 a)
   | .select => if a.k = K.arr then filterRow s m f a else skip
   | .cond => if a.k = K.arr ∧ a.w = 3 then send s (field a 1) p <+> send s (field a 2) p else skip
@@ -143,9 +158,12 @@ theorem is_res (r : Fact) (h : H) : group r = .results h ↔ r.rel = .res ∧ r.
 @[simp] theorem filter_eq (m f a) : filterRow (build xs) m f a = Gen.filterRow xs m f a := by
   simp only [filterRow,Gen.filterRow,callbacks,Gen.callbacks,field_port,invoke_eq,send,Gen.send]
 
+@[simp] theorem fold_eq (m f a) : foldRow (build xs) m f a = Gen.foldRow xs m f a := by
+  simp only [foldRow,Gen.foldRow,foldTurn,Gen.foldTurn,field_port,reply_port,invoke_eq,send,Gen.send]
+
 @[simp] theorem apply_eq (P m f a) :
     applyRow P m (build xs) f a = Gen.applyRow P m xs f a := by
-  simp only [applyRow,Gen.applyRow,distribute_eq,walk_eq,lookup_eq,map_eq,filter_eq,
+  simp only [applyRow,Gen.applyRow,distribute_eq,walk_eq,lookup_eq,map_eq,filter_eq,fold_eq,
     send,Gen.send,result_port,field_port]
   cases f.k <;> rfl
 

@@ -111,4 +111,26 @@ theorem predicatePay {h : CallsEnd (.ap (.fn "Filter") x)}
   · rintro v _ _ ⟨g,e,r⟩
     unfold Output; rw [e]
     exact ⟨_,k,V.pack (.predicate hk ok r)⟩
+
+theorem reducerPay {h : CallsEnd (.ap (.fn "Fold") x)}
+    (ih : Down L c B (children _ h)) (le : W c t.h.length+m ≤ B)
+    (k : t ∈ p) (hk : t.k = K.reducer) (ok : c.allowed t 0 = true)
+    (u : At (Val L c) (c.kid t 0) x m) :
+    paid L c (rate L B) (W c t.h.length+m) (8*(W c t.h.length+m)-2) (recE _ h) p := by
+  have wh := wpos c t.h.length
+  rw [direct (by decide),eager]
+  apply weaken (tick (jobFits (.done ⟨_,k,V.pack (.reducer hk ok u)⟩) le) (tick (i:=8*m-2+1) (fnFits (by decide)) _)) (Nat.le_refl _) (by omega)
+  refine over (postExtra (j:=1) (q:=fun v j => ∃ g, v.val = .ap (.fn "Fold") g ∧ At (Val L c) (c.kid t 0) g j)
+     ((ih _ .actual).val (by omega) u) ?_) ?_
+  · rintro ⟨v,_⟩ j lj g
+    have sz : Fits (rate L B) (.ap (.fn "Fold") v) :=
+      callPrim (by decide) g.choose_spec.2 (by omega)
+    dsimp only
+    rw [dispatch.eq_2,primitive.eq_6]
+    split
+    · exact ⟨single sz,_,Nat.le_refl _,by simp [Count.add,Count.ok,Nat.add_comm],_,rfl,g⟩
+    · exact ⟨single sz,by simp [Count.add,Count.error]⟩
+  · rintro v _ _ ⟨g,e,r⟩
+    unfold Output; rw [e]
+    exact ⟨_,k,V.pack (.reducer hk ok r)⟩
 end Carry

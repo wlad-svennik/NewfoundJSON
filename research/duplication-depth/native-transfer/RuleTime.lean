@@ -98,8 +98,10 @@ def callbackPrice (n : Nat) := scan n (scan n (2+scan n (invokePrice n)))
 def mapPrice (n : Nat) := 2+callbackPrice n
 def filterPrice (n : Nat) :=
   1+scan (n+1) 1+(2+(1+callbackPrice n+scan n (scan n (scan n (sendPrice n)))))
+def foldPrice (n : Nat) :=
+  1+sendPrice n+scan n (scan n (scan n (6+sendPrice n+sendPrice n+invokePrice n)))
 def callPrice (n : Nat) :=
-  10+rate n*n+2*sendPrice n+scan n (invokePrice n)+mapPrice n+filterPrice n+scan n (scan n 3)
+  10+rate n*n+2*sendPrice n+scan n (invokePrice n)+mapPrice n+filterPrice n+foldPrice n+scan n (scan n 3)
 def firePrice (n : Nat) := callPrice n + scan n 3 + scan n (2+sendPrice n)
 def roundPrice (n : Nat) := 1+rate n*n+scan n (firePrice n)
 
@@ -136,6 +138,25 @@ theorem filter_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
     exact fun r => send_le l _ _
   · rw [ticks_skip];omega
 
+theorem fold_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
+    (foldRow s m f a).ticks ≤ foldPrice n := by
+  simp only [foldRow,foldPrice,ticks_join]
+  apply Nat.add_le_add (Nat.add_le_add_left (send_le l _ _) _)
+  apply scan_le (port_le l _)
+  intro g
+  apply scan_le (port_le l _)
+  intro t
+  split
+  · apply scan_le (by rw [List.length_range];omega)
+    intro i
+    have x := send_le l (reply f a) (field (t.args f i) 0)
+    have y := send_le l (field t i) (field (t.args f i) 1)
+    have z := invoke_le l (t.cb g i) (t.args f i) (reply f a)
+    unfold foldTurn
+    dsimp only
+    split <;> simp only [ticks_join,ticks_emit] <;> omega
+  · rw [ticks_skip];unfold scan;omega
+
 theorem row_le (l : s.length ≤ n) {m} (h : m ≤ n) (pos : 1 ≤ n) (P : Program)
     (code : ∀ i, codeMass (P i) ≤ n) (f a) :
     (applyRow P m s f a).ticks ≤ callPrice n := by
@@ -143,6 +164,7 @@ theorem row_le (l : s.length ≤ n) {m} (h : m ≤ n) (pos : 1 ≤ n) (P : Progr
   have send2 := send_le l (field a 2) (reply f a)
   have map := map_le l h f a
   have filt := filter_le l h f a
+  have fold := fold_le l h f a
   have tab : (lookupRow s f a).ticks ≤ scan n (invokePrice n) := by
     apply scan_le l
     intro r

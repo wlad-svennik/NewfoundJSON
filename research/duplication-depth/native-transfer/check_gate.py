@@ -30,7 +30,11 @@ def check_cli(binary):
         (["-e", "1/0"], 0), (["-d", "0", "-e", "1"], 0),
         (["-e", "let x=1 in [x,x]"], 1),
         (["-e", "<<Filter> Not> []"], 0),
+        (["-e", "<<Fold> {[a,x]:a+x}> [0,[1]]"], 0),
+        (["-e", "<<Fold> {[a,x]:a+x}> [0,[1,2,3]]"], 1),
+        (["-e", "(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)"], 2),
         ([depth.REPO / "examples/paid.nfj"], 1),
+        ([depth.REPO / "examples/subtotals.nfj"], 4),
         (["-e", "let [x]=<<Filter> Not> [true,false] in [x,x]"], 2),
         (["--depth", "7", "-e", seven], 7),
     ]:
@@ -62,6 +66,29 @@ def check_filters(build, stream):
                 for k in (1, 2):
                     cases.append(("<<Filter> Not> " * k + json.dumps(mask),
                                   [False] * mask.count(False)))
+    check_generated("filters", cases, build, stream)
+
+
+def check_folds(build, stream):
+    cases = []
+    for n in range(8):
+        items = list(range(n))
+        for seed in (0, 7, -5):
+            arg = json.dumps([seed, items])
+            nested = seed
+            for item in items:
+                nested = [nested, item]
+            cases.extend([
+                ("<<Fold> {[a,x]:a-x}> " + arg, seed - sum(items)),
+                ("<<Fold> {[a,x]:[a,x]}> " + arg, nested),
+                ("<<Fold> {[a,x]:x+x}> " + arg, 2*items[-1] if items else seed),
+                ("<<Fold> {[[s,k],x]:[s+x,k+1]}> " + json.dumps([[seed,0],items]),
+                 [seed+sum(items),n]),
+            ])
+    check_generated("folds", cases, build, stream)
+
+
+def check_generated(label, cases, build, stream):
     inputs = [[depth.check(s, 6), s] for s, _ in cases]
     predicted = stream("--infer-stream", [[6, s] for _, s in inputs])
     generated = stream("--stream", inputs)
@@ -72,8 +99,8 @@ def check_filters(build, stream):
             raise AssertionError((s, d, value, pred, got, other))
     lower = [[d-1, s] for d, s in inputs if d]
     if stream("--check-stream", lower) != [{"certified": False}] * len(lower):
-        raise AssertionError("Filter accepted below its inferred minimum")
-    print(f"{len(cases)} generated filters matched both producers and expected outputs, "
+        raise AssertionError(f"{label} accepted below the inferred minimum")
+    print(f"{len(cases)} generated {label} matched both producers and expected outputs, "
           f"{len(lower)} lower depth limits rejected.")
 
 
@@ -85,7 +112,20 @@ def check(build):
     four = (HERE.parent / "examples/four.nfj").read_text()
     sources = json.loads((repo / "native/programs.json").read_text())
     moved = "let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,"
+    folded = "<<Fold> {[a,x]:a+x}> [0,[1,2]]"
     sources += [
+                (repo / "examples/subtotals.nfj").read_text(),
+                "Fold", "<Fold> {[a,x]:a+x}", folded, "Fold={x:x+1}; <Fold> 1",
+                "F=Fold; <<F> {[a,x]:a+x}> [0,[1,2,3]]",
+                "<<Fold> {[a,x]:a+x}> [0,<<Filter> {x:true}> [1,2]]",
+                "SUM=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]",
+                "<<Fold> {[a,x]:1/0}> [0,[]]", "<<Fold> {[a,x]:1/0}> [0,[1]]",
+                "<<Fold> {[[a,b],x]:a}> [0,[1,2]]", "<<Fold> {[a,x]:a+x}> [0,1]",
+                "<<Fold> {[a,x]:let a=x in a+a}> [1,[2,3]]",
+                "let k=3; k=k*k in <<Fold> {[a,x]:a+k*x}> [0,[1,2]]",
+                "<<<Fold> {[$a,$x]:$x}> [{z:z},[{v:v*2},{v:v+3}]]> 10",
+                "(n=0;s=0;for x in [1,2] ([n,s]:=[n+1,s+x]);[n,s])",
+                "(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)",
                 "Filter", "<Filter> Not", "Filter={x:x+1}; <Filter> 1",
                 "F=Filter; <<F> Not> [false]", (repo / "examples/paid.nfj").read_text(),
                 "<<Filter> {x:1/0}> []", "<<Filter> {x:1/0}> [1]", "<<Filter> {x:x}> [0]",
@@ -129,6 +169,17 @@ def check(build):
     items, = [v for (t, _), v in bad["evidence"]["kids"] if t["k"] == "arr" and t["w"] == 1]
     items.remove(max(items, key=lambda t: t["site"]))
     invalid.append(bad)
+    # A partial application has no step calls yet. The same closure size
+    # and capture table would suffice if the verifier skipped linearity.
+    bad = propose("<Fold> {[a,x]:a+x}", 0)
+    bad["text"] = "<Fold> {[a,x]:a+a}"
+    bad["source"]["app"]["a"]["lam"]["body"]["arith"]["b"]["var"]["x"] = "a"
+    invalid.append(bad)
+    bad = propose(folded, 1)
+    for (t, i), values in bad["evidence"]["kids"]:
+        if t["k"] == "arr" and t["h"] == [-2] and i == 0:
+            values[:] = [v for v in values if not v["h"]]
+    invalid.append(bad)
     # A literal of the same class can change. Evaluation must use the native payload.
     changed = dict(propose('1',0), text='7')
     replies = run_batch(valid + invalid + [changed], build)
@@ -153,7 +204,14 @@ def check(build):
 
     rejected = [[0, "<<Filter> Not> [true]"], [1, "<<Filter> {x:x == x}> [1]"],
                 [1, moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}"],
-                [6, "Fold"], [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
+                [6, (repo / "examples/fibonacci.nfj").read_text()],
+                [6, (repo / "examples/baskets.nfj").read_text()],
+                [0, folded], [6, "<Fold> {z:z}"], [6, "<Fold> Not"],
+                [6, "<Fold> {[a,x]:a+a}"], [6, "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]"],
+                [6, "<<Fold> {[[a,b],x]:[a,a]}> [[0,0],[1,2]]"],
+                [3, "DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]"],
+                [3, "<<Fold> {[a,x]:let y=a in y+y}> [0,[1,2]]"],
+                [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
     pairs = [[v["depth"],s] for v,s in zip(valid,sources,strict=True)]
@@ -168,7 +226,7 @@ def check(build):
     if run_batch(sub, build, interpreted=True) != run_batch(sub, build):
         raise AssertionError("fallback certificate replay")
     replay_count = len(sub)
-    sub = [[3, four], [1, "<<Map> {x:x}> [0,1]"], [1, "<<Filter> Not> [true,false]"], *rejected]
+    sub = [[3, four], [1, "<<Map> {x:x}> [0,1]"], [1, "<<Filter> Not> [true,false]"], [1, folded], *rejected]
     if run_batch(sub, build, lean_generator=True, interpreted=True) != run_batch(
             sub, build, lean_generator=True):
         raise AssertionError("fallback generation")
@@ -179,6 +237,7 @@ def check(build):
         return [json.loads(line) for line in out.splitlines()]
 
     check_filters(build, stream)
+    check_folds(build, stream)
     if stream("--stream", pairs + rejected) != result:
         raise AssertionError("streaming execution")
     # A certified expression can fail when evaluated. Never evaluate in check-only mode.

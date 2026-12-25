@@ -364,11 +364,14 @@ class _Block:
         names = tuple(body.writes.values())
         if budget:
             budget.alloc(10 + 3 * len(names))
-        values = tuple(Var(x.name, is_strat=x.is_strat, pos=x.pos) for x in names)
+        # The initial state and the body result refer to different bindings.
+        # Give each occurrence its own node for lexical site numbering.
+        def read_state() -> Expr:
+            values = tuple(Var(x.name, is_strat=x.is_strat, pos=x.pos) for x in names)
+            return values[0] if len(names) == 1 else Array(values)
         state: Pat = names[0] if len(names) == 1 else PTuple(names)
-        seed: Expr = values[0] if len(names) == 1 else Array(values)
-        step = Lam(PTuple((state, item)), body.finish(seed))
-        folded = App(App(Var("Fold", is_global=True), step), Array((seed, items)))
+        step = Lam(PTuple((state, item)), body.finish(read_state()))
+        folded = App(App(Var("Fold", is_global=True), step), Array((read_state(), items)))
         self.bind(state, folded, True)
 
 

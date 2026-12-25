@@ -1,4 +1,5 @@
 import DispatchPay
+import FoldEval
 namespace Carry
 open Clock
 open Bridge
@@ -38,6 +39,16 @@ theorem dispatchPay {go : Next y x}
       obtain ⟨u,b,r⟩ := beta ck dem vf va eq
       refine weaken (post ((ih _ (.beta eq)).job (by omega) r) ?_) b (by omega)
       rintro ⟨_,_⟩ _ _ k;exact ret k
+  | reducer hk _ h =>
+    obtain ⟨_,k,v⟩ := h
+    cases e : Native.foldArgs x with
+    | none => rw [dispatch.eq_4,e];exact fail
+    | some z =>
+      obtain ⟨⟨seed,xs⟩,he⟩ := z
+      subst x
+      have ok := Depth.checked ck dem
+      simp only [Depth.audit,hk,decide_eq_true_eq] at ok
+      exact foldPay ck ih ok k v va le
   | predicate hk _ h =>
     obtain ⟨_,k,v⟩ := h
     cases e : Native.asArray x with

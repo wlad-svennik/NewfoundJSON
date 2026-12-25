@@ -78,6 +78,8 @@ inductive Raw (L : Layout) (c : C) (R : Score) : Score where
       Rows R c t 0 xs m → Raw L c R t (arr xs) (W c t.h.length+m)
   | obj : t.k = K.obj → Dicts R L c t 0 xs m →
       FB R c t fb n → Raw L c R t (table xs fb) (W c t.h.length+m+n)
+  | reducer : t.k = K.reducer → c.allowed t 0 = true → At R (c.kid t 0) x n →
+      Raw L c R t (.ap (.fn "Fold") x) (W c t.h.length+n)
   | predicate : t.k = K.select → c.allowed t 0 = true → At R (c.kid t 0) x n →
       Raw L c R t (.ap (.fn "Filter") x) (W c t.h.length+n)
   | part : t.k = K.part → c.allowed t 0 = true → At R (c.kid t 0) x n →
@@ -135,6 +137,7 @@ theorem Val.view (h : Val L c t x m) : V L c t x m := by
   cases a with
   | lit k a b d => exact .lit k a b d
   | prim b k => exact .prim b k
+  | reducer k h v => exact .reducer k h (step v)
   | predicate k h v => exact .predicate k h (step v)
   | part k h v => exact .part k h (step v)
   | array k eq le r => exact .array k eq le (r.mono fun _ _ _ h => ⟨h.1,step h.2⟩)

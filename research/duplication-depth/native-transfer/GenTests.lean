@@ -7,6 +7,9 @@ def examples : IO Unit := do
     ("A=1; B={x:A}; [B,B]",1), ("<{\"x\":true,z:z}> \"absent\"",0),
     ("<<Map> {x:x+1}> [1,2,3]",1), ("<<Map> {x:x}> []",0),
     ("<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]",2),
+    ("<<Fold> {[a,x]:a+x}> [0,[]]",0), ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",1),
+    ("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]",1),
+    ("<<Fold> {[a,x]:[a,x]}> [0,[1,2]]",1),
     ("<<Filter> Not> []",0), ("F=Filter; <<F> Not> [false,true]",1),
     ("<<Map> <Filter> Not> [[true,false],[false]]",2),
     ("let [x]=<<Filter> Not> [true,false] in [x,x]",2),
@@ -21,7 +24,10 @@ def examples : IO Unit := do
     let f := rules r.source.lower m
     let db := dataBase d y
     unless step m d f db == db do throw (IO.userError "unstable result")
-  let bad := [("let x=3 in [x,x]",0), ("<<Map> {x:x}> [1,2]",0),
+  let bad := [("<<Fold> {[a,x]:a+a}> [0,[1,2]]",3),
+              ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",0), ("<Fold> {z:z}",1),
+              ("DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]",2),
+              ("let x=3 in [x,x]",0), ("<<Map> {x:x}> [1,2]",0),
               ("<<Filter> Not> [true]",0), ("<<Filter> {x:x == x}> [0]",1),
               ("let x=2; x=x*x; x=x*x in x",1), ("x",1),("1+",3)]
   for (s,d) in bad do

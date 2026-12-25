@@ -24,7 +24,7 @@ def legal (m d : Nat) (r : Fact) : Bool :=
   small m d r.x && small m d r.y && small m d r.z && r.index.natAbs ≤ m
 
 def letters (m : Nat) := 2*(m+1)
-def tagCount (m d : Nat) := 11*(m+1)*((1+letters m)^d)*(m+1)
+def tagCount (m d : Nat) := 13*(m+1)*((1+letters m)^d)*(m+1)
 def capacity (m d : Nat) := 7*tagCount m d*tagCount m d*tagCount m d*letters m
 
 /-- The cover is only used in proofs. The algorithm never enumerates it. -/
@@ -74,12 +74,12 @@ theorem hist_hit {m d} {h : H} (l : h.length ≤ d)
       exact .tail _ (hit List.cons (alpha_hit (v j (.head _)))
         (ih (by simpa using l) (fun k e => v k (.tail _ e))))
 
-def kinds := [K.scalar,.lam,.obj,.arr,.map,.part,.cond,.merge,.test,.filter,.select]
+def kinds := [K.scalar,.lam,.obj,.arr,.map,.part,.cond,.merge,.test,.filter,.select,.fold,.reducer]
 def tags (m d : Nat) :=
   cross (cross (cross kinds (List.range (m+1)) T.mk) (histories m d) (fun f h => f h))
     (List.range (m+1)) (fun f w => f w)
 theorem tags_len (m d) : (tags m d).length ≤ tagCount m d := by
-  simp only [tags,cross_len,List.length_range,tagCount,show kinds.length = 11 by rfl]
+  simp only [tags,cross_len,List.length_range,tagCount,show kinds.length = 13 by rfl]
   exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (hist_len m d))
 theorem tag_hit {m d t} (h : small m d t) : t ∈ tags m d := by
   rcases t with ⟨k,i,p,w⟩

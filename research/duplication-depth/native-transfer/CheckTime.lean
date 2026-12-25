@@ -44,6 +44,32 @@ theorem screen_time (h : Bound ev n) (f a) : (screen ev.table f a).ticks ≤ scr
       exact pair_le (Nat.le_refl _) (sub_time (h.kid _ _))
   · exact Nat.le_add_right _ _
 
+def turnRate (n : Nat) :=
+  1+loop n (pairBill 1 (pairBill (unit n) (pairBill (unit n) (chain n))))
+def foldRate (n : Nat) :=
+  pairBill (unit n) (loop n (pairBill 1 (loop n (turnRate n))))
+
+theorem turn_time (h : Bound ev n) (f a g t) :
+    (turns ev.table f a g t).ticks ≤ turnRate n := by
+  unfold turns turnRate
+  split
+  · split
+    · rename_i l
+      apply Nat.le_trans _ (Nat.le_add_left _ _)
+      apply each_le (by rw [List.length_range]; exact Nat.le_trans l h.keys)
+      intro i _
+      exact pair_le (Nat.le_refl _) (pair_le (sub_time (h.ret _ _))
+        (pair_le (sub_time (h.kid _ _)) (link_time h _ _ _)))
+    · exact Nat.le_add_right _ _
+  · exact Nat.le_add_right _ _
+
+theorem fold_time (h : Bound ev n) (f a) :
+    (foldCheck ev.table f a).ticks ≤ foldRate n := by
+  apply pair_le (sub_time (h.kid _ _))
+  apply each_le (h.kid _ _);intro g _
+  apply pair_le (Nat.le_refl _)
+  exact each_le (h.kid _ _) fun _ _ => turn_time h _ _ _ _
+
 def copyRate (n : Nat) := loop n (pairBill 1 (loop n (unit n)))
 theorem copy_time (h : Bound ev n) : (copies ev.table).ticks ≤ copyRate n := by
   apply each_le h.copies;intro z _
@@ -78,7 +104,7 @@ theorem lambda_time {m} (h : Bound ev n) {b : Code} (small : codeMass b ≤ m) (
   exact sub_time (h.res _ _)
 
 def callRate (n m : Nat) :=
-  1+lambdaRate n m+loop n (loop n (chain n))+iterRate n+screenRate n+pairBill (unit n) (unit n)+loop n (loop n 1)
+  1+lambdaRate n m+loop n (loop n (chain n))+iterRate n+screenRate n+foldRate n+m+pairBill (unit n) (unit n)+loop n (loop n 1)
 
 theorem call_time {m} (h : Bound ev n) (P : Program) (s : ∀ i, codeMass (P i) ≤ m)
     (f a) : (call P ev f a).ticks ≤ callRate n m := by
@@ -105,6 +131,13 @@ theorem call_time {m} (h : Bound ev n) (P : Program) (s : ∀ i, codeMass (P i) 
     · change 1 ≤ _;omega
   · split
     · exact Nat.le_trans (screen_time h f a) (by omega)
+    · change 1 ≤ _;omega
+  · have v := s a.site
+    unfold codeMass at v
+    change 1 + (P a.site).pat.raw ≤ _
+    omega
+  · split
+    · exact Nat.le_trans (fold_time h f a) (by omega)
     · change 1 ≤ _;omega
 
 def charge (n m : Nat) := pairBill 1

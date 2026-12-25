@@ -46,13 +46,13 @@ theorem inspection_le {e d ev n} (h : certificateSize e d ev ≤ n) :
 
 theorem check_poly : Polynomial (fun n => checkPrice n) := by
   unfold checkPrice prepareRate headerRate shapeRate useRate Depth.Fast.charge callRate
-    lambdaRate copyRate mergeRate iterRate screenRate pairBill walkRate groupRate forks chain unit loop lookupRate room
+    lambdaRate copyRate mergeRate iterRate screenRate foldRate turnRate pairBill walkRate groupRate forks chain unit loop lookupRate room
     Depth.envelope
   prove_poly
 
 theorem check_order : Order (fun n => checkPrice n) 10 := by
   unfold checkPrice prepareRate headerRate shapeRate useRate Depth.Fast.charge callRate
-    lambdaRate copyRate mergeRate iterRate screenRate pairBill walkRate groupRate forks chain unit loop lookupRate room
+    lambdaRate copyRate mergeRate iterRate screenRate foldRate turnRate pairBill walkRate groupRate forks chain unit loop lookupRate room
     Depth.envelope
   prove_order
   decide

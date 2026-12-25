@@ -14,7 +14,7 @@ abbrev Local := String → E
 def shadow (xs : List String) (ρ : Local) : Local := fun x =>
   if x ∈ xs then .v x else ρ x
 def cat (s : String) : K :=
-  if s = "Map" then .map else if s = "Filter" then .filter else if s = "If" then .cond else if s = "Merge" then .merge else .test
+  if s = "Map" then .map else if s = "Fold" then .fold else if s = "Filter" then .filter else if s = "If" then .cond else if s = "Merge" then .merge else .test
 
 -- Patterns number siblings consecutively, resetting on entry to a tuple.
 mutual
@@ -38,7 +38,7 @@ inductive Mode where
 
 def binary (op : String) (x y : E) := E.ap (.fn op) (arr [x,y])
 abbrev Bin (op : String) := op ∈ ["+","-","*","/","==","!="]
-abbrev Builtin (op : String) := op ∈ ["If","And","Or","Map","Filter","Merge","Not","LT","GT","LE","GE"]
+abbrev Builtin (op : String) := op ∈ ["If","And","Or","Map","Fold","Filter","Merge","Not","LT","GT","LE","GE"]
 def code (p : Pattern) (b : Expr) : Code := ⟨p.bind b.uses,b.skeleton,b.site⟩
 /-- Syntactic alignment. The code equation identifies the lambda at its site.
     The substitution is explicit at each occurrence, including under binders. -/

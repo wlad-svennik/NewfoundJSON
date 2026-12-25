@@ -15,7 +15,7 @@ theorem Val.tree (h : Val L c t x m) : nodes x+2 ≤ unitCost L*m := by
       have := Nat.mul_le_mul_left (unitCost L) (Nat.le_mul_of_pos_right (W c t.h.length) j)
       simp only [nodes];omega
     | prim => simp only [nodes];omega
-    | part _ _ r | predicate _ _ r =>
+    | part _ _ r | predicate _ _ r | reducer _ _ r =>
       obtain ⟨_,_,v⟩ := r
       have := ih _ (by omega) v
       simp only [nodes,Nat.mul_add];omega

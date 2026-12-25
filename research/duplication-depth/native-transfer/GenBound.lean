@@ -131,7 +131,7 @@ theorem increasing {f} (p : Work.Polynomial f) {a b} (h : a ≤ b) : f a ≤ f b
 theorem tree_poly (n d p) : Work.Polynomial (fun m => treePrice n d p m) := by
   unfold treePrice buildCost propagationCost packingCost Front.lookupRate prepareRate
     Depth.Fast.headerRate Depth.Fast.shapeRate Depth.Fast.useRate inferencePrice
-    roundPrice firePrice callPrice mapPrice filterPrice callbackPrice rate joins invokePrice sendPrice scan
+    roundPrice firePrice callPrice mapPrice filterPrice foldPrice callbackPrice rate joins invokePrice sendPrice scan
     outPrice packedSize shapeSize entrySize tagSize histSize annotation price tableLimit room
     Depth.envelope capacity tagCount letters
   dsimp only

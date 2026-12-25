@@ -99,7 +99,7 @@ def Expr.positions : Expr → List Nat
 
 def Expr.wf : Expr → Bool
   | .lam _ p b => decide p.names.Nodup && b.wf
-  | .prim _ k => decide (k ∈ [K.cond,K.map,K.filter,K.merge,K.test])
+  | .prim _ k => decide (k ∈ [K.cond,K.map,K.fold,K.filter,K.merge,K.test])
   | .app _ a b | .arith _ a b | .cell _ a b => a.wf && b.wf
   | .array _ _ xs | .obj _ xs => xs.wf
   | _ => true

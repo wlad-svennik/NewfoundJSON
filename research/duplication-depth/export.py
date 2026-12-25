@@ -126,7 +126,7 @@ class Compiler:
         return dict(lam=dict(i=i,p=pat,body=body))
 
     def builtin(self,i,h=()):
-        return tag({'Map':'map','Filter':'filter','If':'cond','Merge':'merge'}.get(self.a.sites[i].name,'test'),i,h)
+        return tag({'Map':'map','Filter':'filter','Fold':'fold','If':'cond','Merge':'merge'}.get(self.a.sites[i].name,'test'),i,h)
 
     def expr(self,e):
         i=self.id(e)
@@ -162,7 +162,7 @@ class Compiler:
             return self.builtin(i,h)
         if t.kind == 'L':
             return tag('lam',i,h,self.reserve[i])
-        return tag({'S':'scalar','P':'part','F':'select','M':'filter','O':'obj','A':'arr'}[t.kind],i,h,t.width)
+        return tag({'S':'scalar','P':'part','F':'select','D':'reducer','M':'filter','O':'obj','A':'arr'}[t.kind],i,h,t.width)
 
     def many(self,ts):
         return [self.encode(t) for t in sorted(ts,key=repr)]
@@ -176,7 +176,7 @@ class Compiler:
                 res.append([[key[1],history(key[2])],self.many(vals)])
             elif isinstance(key[0],depth.Tag):
                 t,k = key
-                if t.kind in {'P','F'} or k is None:
+                if t.kind in {'P','F','D'} or k is None:
                     k = 0
                 elif t.kind == 'O':
                     k = self.key[k]

@@ -16,6 +16,7 @@ inductive Step (P : Program) : E → E → Prop where
       Step P (.app i j h (.node f x fs) (.node a y ys)) z
   | mapped : Call P f x fs a y ys z →
       Step P (.invoke f a (.node f x fs) (.node a y ys)) z
+  | input : Step P a b → Step P (.invoke f t r a) (.invoke f t r b)
   | testing : Step P a b → Step P (.screen t a r) (.screen t b r)
   | release : a.data = true → Step P (.screen t a r) r
   | scalar : z ≤ 1+x+y →
@@ -79,7 +80,7 @@ theorem Step.preserve (ck : Checks P c) (s : Step P u v) {z}
       simp only [Good,valid,Bool.and_eq_true] at g ⊢
       obtain ⟨gb,l⟩ := ih g.1.2
       exact ⟨⟨⟨g.1.1,gb⟩,g.2⟩,by simp only [μ]; omega⟩
-  | arg _ ih | right _ ih =>
+  | arg _ ih | right _ ih | input _ ih =>
     cases z with
     | row => simp [Good,valid] at g
     | one =>

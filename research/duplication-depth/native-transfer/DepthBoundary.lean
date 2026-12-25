@@ -188,8 +188,34 @@ theorem filtering {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small 
       send_ok v _ (field_ok (f:=f.array (j+1+r)) l j))
   · exact good_skip
 
-theorem applying {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small m b a)
+theorem folding {f a : T} (v : Valid m b s) (sf : small m b f) (l : a.h.length ≤ b) :
+    Guard m b (foldRow s m f a) := by
+  have hp := reply_ok (lens sf) l
+  refine both (send_ok v _ hp) (each fun g hg => each fun t _ => ?_)
+  split
+  · refine each fun i hi => ?_
+    have act : (t.args f i).h.length ≤ b → (t.cb g i).h.length ≤ b →
+        Guard m b (send s (reply f a) (field (t.args f i) 0) <+>
+          send s (field t i) (field (t.args f i) 1) <+>
+          invoke s (t.cb g i) (t.args f i) (reply f a)) :=
+      fun e d => both (send_ok v _ (field_ok e _))
+        (both (send_ok v _ (field_ok e _)) (invoke_ok v d e hp))
+    unfold foldTurn
+    dsimp only
+    split
+    · rename_i w
+      have u : (-(i:Int)-1).natAbs ≤ m := by have := List.mem_range.mp hi;omega
+      exact with_copy sf u fun p => with_copy (read v hg) u fun q =>
+        act (by rw [T.args,T.cb,if_pos w]; exact raised p _)
+            (by rw [T.cb,if_pos w]; exact raised q _)
+    · rename_i w
+      exact act (by rw [T.args,T.cb,if_neg w]; exact lens (t:=f) sf)
+                (by rw [T.cb,if_neg w]; exact lens (read v hg))
+  · exact good_skip
+
+theorem applying {f a : T} (v : Valid m b s) (sf : small m b f) (k : small m b a)
     (P : Program) : Guard m b (applyRow P m s f a) := by
+  have l := lens sf
   have u := lens k
   have hp := reply_ok l u
   unfold applyRow
@@ -209,6 +235,10 @@ theorem applying {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small m
   case map =>
     have z : f.part.h.length ≤ b := l
     exact both (give (hp _ z)) (give (field_ok z _ _ u))
+  case fold =>
+    have z : f.reducer.h.length ≤ b := l
+    exact both (give (hp _ z)) (give (field_ok z _ _ u))
+  case reducer => split;exact folding v sf u;exact good_skip
   case filter =>
     have z : f.select.h.length ≤ b := l
     exact both (give (hp _ z)) (give (field_ok z _ _ u))
@@ -234,7 +264,7 @@ theorem guarded (e : Source) (v : Valid m b s) (c : Clear m b s) :
   cases h : r.rel
   case copy => exact copying v (c r hr h (v.all _ hr)) j
   case merge => exact merging v (lens x) _
-  case call => exact applying v (lens x) y _
+  case call => exact applying v x y _
   all_goals exact good_skip
 
 #print axioms guarded

@@ -144,4 +144,39 @@ def screen (c : C) (f a : T) :=
     rfl
   · simp [*]
 
+/-- Charge the entire resolved pattern, including occurrence lists. -/
+def saveFold (P : Program) (c : C) (f a : T) : Test :=
+  ⟨decide (FoldStart P c f a),1 + (P a.site).pat.raw⟩
+
+def turns (c : C) (f a g t : T) :=
+  if t.k = .arr then
+    if t.w ≤ c.keys.length then
+      each (List.range t.w) fun i =>
+        let p := t.args f i
+        one (decide ((1 < t.w → cp c f (-(i:Int)-1) ∧ cp c g (-(i:Int)-1)) ∧
+          c.allowed p 0 = true ∧ c.allowed p 1 = true)) &&&?
+        sub (c.ret f a) (c.kid p 0) &&&? sub (c.kid t i) (c.kid p 1) &&&?
+        link c (t.cb g i) p (c.ret f a)
+    else one false
+  else one true
+
+def foldCheck (c : C) (f a : T) :=
+  sub (c.kid a 0) (c.ret f a) &&&?
+    each (c.kid f 0) fun g => one (decide (g.k = K.lam)) &&&?
+      each (c.kid a 1) fun t => turns c f a g t
+
+@[simp] theorem turns_ok (c f a g t) :
+    (turns c f a g t).ok = true ↔
+    (t.k = K.arr → t.w ≤ c.keys.length ∧ ∀ i ∈ List.range t.w, TurnOK c f a g t i) := by
+  unfold turns
+  split
+  · split
+    · simp only [*,TurnOK,and_assoc,each_ok,both_ok,one_ok,sub_ok,link_ok,decide_eq_true_eq,true_implies,true_and]
+    · simp [*]
+  · simp [*]
+
+@[simp] theorem foldCheck_ok (c f a) :
+    (foldCheck c f a).ok = true ↔ FoldOK c f a := by
+  simp only [foldCheck,FoldOK,both_ok,sub_ok,each_ok,one_ok,decide_eq_true_eq,turns_ok]
+
 end Depth.Fast

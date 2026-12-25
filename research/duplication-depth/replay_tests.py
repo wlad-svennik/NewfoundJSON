@@ -15,7 +15,13 @@ def tests():
                                            local/'grid.nfj', shared/'overlay.nfj')}
     repo = json.loads((depth.REPO/'native'/'programs.json').read_text())
     filtered = '<<Filter> {x:<x> "ok"}> [{"ok":false},{"ok":true}]'
+    folded = '<<Fold> {[a,x]:a+x}> [0,[1,2]]'
     extra=[
+        folded, 'Fold', '<Fold> {[a,x]:x}', '<<Fold> {[a,x]:a+x}> [0,[]]',
+        '<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]',
+        '<<Fold> {[a,x]:[a,x]}> [0,[1,2]]',
+        'SUM=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]',
+        '(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)',
         filtered, (shared/'paid.nfj').read_text(),
         '<<Filter> Not> []', '<<Filter> {x:1/0}> [1,2]',
         '<<Filter> Not> <<Filter> Not> [true,false]',
@@ -61,6 +67,20 @@ def tests():
     # The only scalar duplication here is inside a closure copied by Map.
     e=damage('hidden capture','let x=3 in <<Map> {y:{z:x}}> [1,2]')
     e['copies']=[(t,i) for t,i in e['copies'] if t['k']!='scalar']
+    for kind in ['reducer', 'lam']:
+        e = damage('missing fold copy ' + kind, folded)
+        e['copies'] = [(t, j) for t, j in e['copies'] if t['k'] != kind]
+    e = damage('missing fold call', folded)
+    e['answers'] = [row for row in e['answers'] if row[0][0]['k'] != 'lam']
+    for name,history in [('seed', []), ('result', [0])]:
+        e = damage('missing fold ' + name, folded)
+        for (t, _), values in e['answers']:
+            if t['k'] == 'reducer':
+                values[:] = [v for v in values if v['h'] != history]
+    e = damage('missing fold feedback', folded)
+    for (t, i), values in e['kids']:
+        if t['k'] == 'arr' and t['h'] == [-2] and i == 0:
+            values[:] = [v for v in values if not v['h']]
     e = damage('missing filter split', filtered)
     e['copies'] = [(t, j) for t, j in e['copies'] if t['k'] != 'arr']
     e = damage('missing predicate call', filtered)

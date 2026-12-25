@@ -14,7 +14,7 @@ theorem binWidth {o} (h : Bin o) : String.utf8ByteSize o ≤ 6 := by
   rcases h with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 theorem primWidth {o} (h : Builtin o) : String.utf8ByteSize o ≤ 6 := by
   simp [Builtin] at h
-  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 theorem named {z p} (h : z ∈ names p) : String.utf8ByteSize z ≤ patternWidth p := by
   induction p with
   | hi x | lo x => simp [names] at h;rw [h];exact Nat.le_refl _
@@ -88,6 +88,11 @@ theorem Val.span {K} (h : Val L c t x m) (a : L.cap ≤ K) (b : m ≤ K) :
       have := byteLe s
       rw [width];unfold chunk at ksz;omega
     | prim op _ => exact Nat.le_trans (primWidth op) (by omega)
+    | reducer _ _ r =>
+      obtain ⟨_,_,v⟩ := r
+      have := ih _ (by omega) v (by omega)
+      have four : "Fold".utf8ByteSize = 4 := rfl
+      simp only [width,four];omega
     | predicate _ _ r =>
       obtain ⟨_,_,v⟩ := r
       have := ih _ (by omega) v (by omega)
