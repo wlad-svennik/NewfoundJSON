@@ -1,0 +1,56 @@
+import unittest
+
+from demo import check, tower, witness
+from span import Interval, ROOT, measure, nf, span
+
+
+class SpanTests(unittest.TestCase):
+    def test_global_shifts(self):
+        s = "A={$f: {$x: <$f> <$f> $x}}; B=<A> A; C=<B> A; C"
+        self.assertEqual(measure(s), {
+            "A": Interval(-2, 0), "B": Interval(-2, 1),
+            "C": Interval(-2, 2), "<result>": Interval(-2, 2),
+        })
+
+    def test_unreachable_but_evaluated(self):
+        s = "A={$x:{$y:$y}}; B=<<A> 1> 2; 0"
+        self.assertEqual(measure(s)["<result>"], Interval())
+        self.assertEqual(span(s), 2)
+
+    def test_core_conventions(self):
+        for source, expected in [
+            ("INPUT", 0), ("[[INPUT]]", 0), ("INPUT+1", 1), ("-INPUT", 1),
+            ("{}", 1), ('{"empty":{}}', 2), ('{"a":0,k:{"x":k}}', 2),
+            ("let x=INPUT in x", 1), ("<<Map> {x:x}> INPUT", 2),
+            ("INPUT=5; <{x:x}> INPUT", 1), ("Fold={x:x}; <Fold> INPUT", 1),
+            ('let k=1 in {"a":{"b": k}}', 3),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(span(source), expected)
+
+    def test_static_only(self):
+        self.assertEqual(span("1 / 0"), 1)
+        for bad in ("{$x: <$x> $x}", "A=B; B=0; A", "x"):
+            with self.subTest(source=bad), self.assertRaises(nf.StratErr):
+                span(bad)
+
+    def test_no_expansion(self):
+        s = "A0={$x:$x};" + "".join(
+            f"A{i+1}=<A{i}> A{i};" for i in range(70))
+        self.assertEqual(span(s + "A70"), 71)
+
+    def test_subtotals(self):
+        source = (ROOT / "examples/subtotals.nfj").read_text(encoding="utf-8")
+        self.assertEqual(span(source), 2)
+
+    def test_towers(self):
+        for h in range(2, 31):
+            self.assertEqual(span(witness(h)), h)
+        for h, n in [(2, 3), (3, 3), (4, 1), (5, 0)]:
+            self.assertEqual(check(h, n), tower(h-1, n))
+        with self.assertRaises(ValueError):
+            check(5, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
