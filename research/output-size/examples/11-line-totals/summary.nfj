@@ -1,0 +1,4 @@
+TOTAL = <Fold> {[total, line]:
+  total + ((<line> "units") * (<line> "unitCents") - (<line> "discountCents"))
+};
+{"currency": "GBP", "totalCents": <TOTAL> [0, INPUT]}

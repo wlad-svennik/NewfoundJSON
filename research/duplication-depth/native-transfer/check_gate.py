@@ -93,7 +93,8 @@ def check(build):
     print(f"{len(valid)} checked runs matched, {len(invalid)} invalid requests rejected, "
           "native payload substitution passed.")
 
-    rejected = [[2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
+    rejected = [[6, "Fold"], [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
+                [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
     pairs = [[v["depth"],s] for v,s in zip(valid,sources,strict=True)]
     result = run_batch(pairs+rejected, build, lean_generator=True)

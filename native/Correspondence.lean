@@ -11,6 +11,11 @@ open NewfoundJSON NewfoundJSON.Language
 
 def arr (xs : List E) := xs.foldr (E.cell none) E.nil
 
+/-- Build the finite left-associated expression in a single spine traversal. -/
+def foldExpr (f a : E) : List E → E
+  | [] => a
+  | x::xs => foldExpr f (.ap f (arr [a,x])) xs
+
 def keyLookup (xs : Fields) : E → Option E
   | .lit "str" key => findLast key xs
   | _ => none
@@ -28,7 +33,7 @@ inductive Phase where | eval | call
 open Phase
 
 def callable : E → Bool
-  | .fn _ | .lam .. | .obj _ | .cell none (.obj _) (.lam ..) | .ap (.fn "Map") _ => true
+  | .fn _ | .lam .. | .obj _ | .cell none (.obj _) (.lam ..) | .ap (.fn "Map") _ | .ap (.fn "Fold") _ => true
   | _ => false
 
 inductive Run : Phase → E → E → Prop where
@@ -60,6 +65,9 @@ inductive Run : Phase → E → E → Prop where
       Run call (.ap (.fn op) (arr [a,b])) (boolLit flag)
   | both : op ∈ ["And","Or"] → flag = (op == "And") → Run eval a (boolLit flag) → Run eval b (boolLit result) →
       Run call (.ap (.fn op) (arr [a,b])) (boolLit result)
+  | partialFold : callable f = true → Run call (.ap (.fn "Fold") f) (.ap (.fn "Fold") f)
+  | fold : Run eval (foldExpr f a xs) v →
+      Run call (.ap (.ap (.fn "Fold") f) (arr [a,arr xs])) v
   | partialMap : callable f = true → Run call (.ap (.fn "Map") f) (.ap (.fn "Map") f)
   | map : Run eval (arr (xs.map (E.ap f))) (arr ys) →
       Run call (.ap (.ap (.fn "Map") f) (arr xs)) (arr ys)
@@ -116,6 +124,17 @@ theorem hit_step {xs key v} (h : findLast key xs = some v) (fb ρ) :
     simp only [table,erase,erase_fields]
     exact .hit (find_payload h _)
 
+theorem erase_fold (ρ f a xs) :
+    erase ρ (foldExpr f a xs) = foldTerm (erase ρ f) (erase ρ a) (xs.map (erase ρ)) := by
+  induction xs generalizing a <;> simp [foldExpr,foldTerm, *,erase,array_eq,app]
+
+theorem fold_step (ρ f a xs) :
+    Reduce (erase ρ (.ap (.ap (.fn "Fold") f) (arr [a,arr xs])))
+      (erase ρ (foldExpr f a xs)) := by
+  rw [erase_fold]
+  simp only [erase,array_eq,List.map_cons,List.map_nil]
+  exact .fold
+
 theorem map_step (ρ f xs) :
     Reduce (erase ρ (.ap (.ap (.fn "Map") f) (arr xs)))
       (erase ρ (arr (xs.map (E.ap f)))) := by
@@ -132,7 +151,7 @@ finite path, for any assignment of the remaining local variables. -/
 theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
     Steps (erase ρ e) (erase ρ v) := by
   induction run with
-  | literal | builtin | lambda | nil | partialMap _ => exact .refl
+  | literal | builtin | lambda | nil | partialMap _ | partialFold _ => exact .refl
   | global _ ih => exact ih
   | cell _ _ ix iy => exact .binary ix iy
   | object _ ih => exact ih.lift obj (fun e => .arg e)
@@ -148,6 +167,7 @@ theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
     exact .one .scalar
   | short h _ _ _ => exact .one (bool_step h _ _ _ _)
   | both h _ _ _ _ _ => exact .one (bool_step h _ _ _ _)
+  | fold _ ih => exact .trans (.one (fold_step _ _ _ _)) ih
   | map _ ih => exact .trans (.one (map_step _ _ _)) ih
   | merge => exact .one (.merge (deep_merge_sound _ _ _ _ _ _))
 

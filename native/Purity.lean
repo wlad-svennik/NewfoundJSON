@@ -11,6 +11,7 @@ inductive Info where
   | prim (op : String)
   | lam (p : P) (body : Bool)
   | mapped (f : Info)
+  | folded (f : Info)
   | obj (fields : Info) (fallback : Option (P × Bool))
   | nil
   | cell (clean : Bool) (k : Option String) (head tail : Info)
@@ -75,6 +76,7 @@ def call (f a : Info) (mapped : Bool) : Except String Bool := do
 
 def applyInfo (f a : Info) : Except String Info := do
   match resolve f with
+  | .prim "Fold" => return .folded (resolve a)
   | .prim "Map" => return .mapped (resolve a)
   | .prim "If" =>
     if let .cell _ none _ (.cell _ none x (.cell _ none y .nil)) := a then
@@ -82,6 +84,10 @@ def applyInfo (f a : Info) : Except String Info := do
     return .simple (clean a)
   | .prim "Merge" => return .simple (clean a)
   | .prim _ => return .simple true
+  | .folded g =>
+    -- Empty input returns the seed. Every nonempty prefix must also be data.
+    let ok := (← call g a false)
+    return .simple (clean a && ok)
   | .mapped g => return .simple (← call g a true)
   | g => return .simple (← call g a false)
 

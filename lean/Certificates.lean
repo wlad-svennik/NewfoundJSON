@@ -78,6 +78,31 @@ theorem expression : Language.Terminates result := Language.checked_normalisatio
 
 end Overlay
 
+namespace Subtotals
+
+-- Source SHA-256 b5ae68ac4d3f585548c8584f19704a93a92fdd0a4da6069e2d8dbbaf27d9d17c
+-- SUM
+def defn0 : Tm :=
+  (app (con .fold) (lam (tupleP [.low, .low]) (app (con .prim) (pair (var 0) (var 1)))))
+-- BASKETS
+def defn1 : Tm :=
+  (arrayT [(arrayT [(con .atom), (con .atom)]), (arrayT []), (arrayT [(con .atom), (con .atom),
+  (con .atom)])])
+-- SUBTOTALS
+def defn2 : Tm :=
+  (app (app (con .map) (lam .low (app defn0 (arrayT [(con .atom), (var 0)])))) defn1)
+def result : Tm :=
+  (obj (arrayT [defn2, (app defn0 (arrayT [(con .atom), defn2]))]))
+def whole : Tm :=
+  (arrayT [defn0, defn1, defn2, result])
+
+theorem all_terms : SN whole := checked_SN (by decide)
+theorem expression : Language.Terminates result := Language.checked_normalisation (by decide)
+#print axioms all_terms
+#print axioms expression
+
+end Subtotals
+
 namespace Compass
 
 -- Source SHA-256 69b3a487b0bcc9623b4bb682ae27d403c0fb9e95644f5ffbd48e25664c515e44

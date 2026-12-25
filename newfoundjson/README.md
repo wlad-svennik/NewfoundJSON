@@ -63,17 +63,20 @@ import newfoundjson as nfj
 
 rows = {"type": "array", "maxItems": 8,
         "items": {"type": "integer", "x-maxEncodedBytes": 3}}
-total = "<Fold> [{acc: {x: acc + x}}, 0, INPUT]"
-with nfj.compile(total, rows, max_output_bytes=19, max_work=407) as plan:
+total = "<<Fold> {[acc, x]: acc + x}> [0, INPUT]"
+with nfj.compile(total, rows, max_output_bytes=19, max_work=356) as plan:
     assert plan.run([]) == 0
     assert plan.run([12, -3, 8]) == 17
 ```
 
-[Fold](../research/output-size/README.md#bounded-left-fold) is available
-as a complete checked transformation over an external array of at most 4,096
-items. The seed is literal JSON. The closed callback takes two plain arguments.
-The standalone native interpreter and the Python prototype retain their
-original language.
+[Fold](../README.md#fold) applies the callback to each pair of accumulator
+and item, from left to right. You can bind `SUM = <Fold> {[a,x]: a+x};`
+and reuse `<SUM> [0, xs]` inside a map, record or another fold.
+The [checker](../research/output-size/README.md#bounded-left-fold) needs
+bounded arrays of at most 4,096 items per fold and JSON accumulators.
+It reports numeric bounds for the given schema. `nfj.evaluate` also
+supports higher-order accumulators. The original whole-program syntax
+`<Fold> [{acc: {x: acc + x}}, 0, INPUT]` still works in checked plans.
 
 ## Handling errors
 

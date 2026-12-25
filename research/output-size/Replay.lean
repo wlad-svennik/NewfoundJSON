@@ -28,31 +28,43 @@ theorem read_table (xs : Fields) (fb : Fallback) :
   | none => simp only [table,asTable,read_fields]; rfl
   | some p => cases p; simp only [table,asTable,read_fields]; rfl
 
-theorem read_array (xs : List E) : asArray (arr xs) = some ⟨xs,rfl⟩ := by
-  suffices ∀ (ys acc : List E) (p : ∀ z, arr ys = arr z → arr xs = arr (acc.reverse ++ z)),
-      arrayLoop (arr xs) (arr ys) acc p = some ⟨xs,rfl⟩ from this xs [] (fun _ h => h)
-  intro ys
-  induction ys with
-  | nil =>
-    intro acc p
-    have eq := arr_inj (p [] rfl)
-    simp only [List.append_nil] at eq
-    simp [arr,arrayLoop,eq.symm]
-  | cons x ys ih => intro acc p; exact ih (x::acc) _
-
 theorem replay_body {model go p b a e x z bs v} (r : Replay model go)
     (hb : Rep b e) (ha : Rep a x) (ok : bodyPrice model p b a = some z)
     (binds : bindArgs p x = some bs) (h : Run .eval (replace (dict bs) e) v) :
     Hit (bindBody go p e x) v := by
   rw [bindBody,binds]; apply paid
-  cases p <;> try cases ok
-  all_goals
-    simp only [bodyPrice,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at ok
-    obtain ⟨_,rfl,_,_,_,_,_,hv,rfl⟩ := ok
-    rw [bindArgs] at binds
-    split at binds <;> try contradiction
-    cases binds
-    exact (r (subst_ok hb ha _) hv h).1
+  simp only [bodyPrice,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at ok
+  obtain ⟨_,i,_,_,_,_,_,hv,rfl⟩ := ok
+  exact (r (instantiate_ok hb ha i binds) hv h).1
+
+theorem replay_scan {m go p b item n s z e a xs v} (ih : Replay m go) (hb : Rep b e)
+    (ok : Fold.scan m p b item n s = some z) (ha : Fits s a)
+    (len : xs.length ≤ n) (els : ∀ x ∈ xs, Fits item x)
+    (c : Fold.Chain p e a xs v) : Hit (reduceItems go p e a xs) v := by
+  induction n generalizing s z a xs with
+  | zero =>
+    cases xs <;> try solve | simp at len
+    cases c; rfl
+  | succ n it =>
+    obtain ⟨t,w,rest,price,tail,rfl⟩ := Fold.scan_step ok
+    cases c with
+    | nil => rfl
+    | cons m r c =>
+      have arg := Rep.data (Fold.args_ok ha (els _ (.head _)))
+      have here := replay_body ih hb arg price m r
+      have sound : Fold.Reflects _ := fun h ok ev => (ih h ok ev).2
+      have hy := Fold.body_result sound hb arg price m r
+      rw [reduceItems]; apply paid
+      exact continue_hit here (it tail (Fold.summary_ok hy.info)
+        (Nat.le_of_succ_le_succ len) (fun _ h => els _ (.tail _ h)) c)
+
+theorem replay_fold {m go p b input z x e v} (ih : Replay m go)
+    (hb : Rep b e) (h : Fits input x) (ok : Fold.budget m p b input = some z)
+    (r : Run .call (.ap (.ap (.fn "Fold") (.lam p e)) x) v) :
+    Hit (folded go p e x) v := by
+  obtain ⟨s,item,n,t,w,a,xs,rfl,ha,len,els,chk,rfl⟩ := Fold.budget_spec h ok
+  simp only [folded,h.pure,if_true,read_fold]
+  exact replay_scan ih hb chk ha len els (Fold.result ha.pure (fun _ m => (els _ m).pure) r)
 
 theorem replay_lookup {go xs fb key v} (h : findLast key xs = some v) :
     Hit (lookup go (fields xs) fb (.lit "str" key)) v := by
@@ -62,28 +74,29 @@ theorem replay_merge {xs ys f g} :
     Hit (prim "Merge" (arr [table xs f,table ys g]))
       (deepMerge (depth (fields ys)) xs ys f g) := by
   unfold prim; apply paid
-  simp only [show "Merge" ∉ ["If","And","Or","Map"] by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
+  simp only [show "Merge" ∉ ["If","And","Or","Map","Fold"] by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
 
-theorem replay_scalar {op x k v} (ne : op ∉ ["If","And","Or","Map"])
+theorem replay_scalar {op x k v} (ne : op ∉ ["If","And","Or","Map","Fold"])
     (tag : tags op = .prim) (p : scalarEval op x = .ok (k,v)) :
     Hit (prim op x) (.lit k v) := by
   have neq : op ≠ "Merge" := by intro e; subst op; cases tag
   simp at ne
-  obtain ⟨a,b,c,d⟩ := ne
+  obtain ⟨a,b,c,d,f⟩ := ne
   unfold prim; split
-  · simp [a,b,c,d] at *
+  · simp [a,b,c,d,f] at *
   apply paid
-  simp [Native.primitive,a,b,c,d,neq,tag,p,Hit,give]
+  simp [Native.primitive,a,b,c,d,f,neq,tag,p,Hit,give]
   split <;> rename_i eq <;> split at eq <;> try contradiction
   all_goals rename_i ev; rw [p] at ev; cases ev <;> cases eq <;> rfl
 
 theorem replay_prim {go s z op x v} (ok : primitive op s = some z)
     (r : Run .call (.ap (.fn op) x) v) : Hit (dispatch go (.fn op) x) v := by
-  have ne : op ∉ ["If","And","Or","Map"] := by
+  have ne : op ∉ ["If","And","Or","Map","Fold"] := by
     intro bad; simp [primitive,bad] at ok
   rw [show dispatch go (.fn op) x = prim op x by
     have : op ≠ "Map" := by intro e; subst op; cases ok
-    simp [dispatch,this]]
+    have nf : op ≠ "Fold" := by intro e; subst op; cases ok
+    simp [dispatch,this,nf]]
   generalize e : E.fn op = g at r
   cases r <;> try contradiction
   case lookup => unfold table at e; split at e <;> contradiction
@@ -132,4 +145,10 @@ theorem replay_call {model go f a z g x v} (ih : Replay model go)
       cases eq
       simp only [table,dispatch,lookup,read_fields,miss]
       exact paid (replay_body ih hb ha hbody arg run)
+  · cases hf; cases ha
+    rw [Fold.partial_result r]; rfl
+  · cases hf with | ap left right =>
+    cases left
+    cases right with | lam h =>
+    exact replay_fold ih h ha.info ok r
 end Wire.Cost

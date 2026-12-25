@@ -95,6 +95,7 @@ theorem map_hit {go f g x v n s}
     generalize ea : arr xs = inputs at rc
     cases rc <;> try contradiction
     case lookup => unfold table at eq; split at eq <;> contradiction
+    case fold => simp at eq
     case map rm =>
       cases eq
       cases arr_inj ea

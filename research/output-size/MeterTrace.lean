@@ -52,6 +52,38 @@ theorem prim_hit {op x v} (h : Hit (prim op x) v) :
   cases h
   exact u.property
 
+theorem reduceItems_hit {go p e a xs v} (ih : Runs go)
+    (h : Hit (reduceItems go p e a xs) v) : Fold.Chain p e a xs v := by
+  induction xs generalizing a with
+  | nil => change some (Except.ok a : Except String E) = some (.ok v) at h
+           cases h; exact .nil
+  | cons x xs it =>
+    rw [reduceItems] at h
+    obtain ⟨_,b,r⟩ := next_hit (r:=bindBody go p e (arr [a,x]))
+      (f:=fun y => reduceItems go p e y xs) h
+    obtain ⟨_,m,run⟩ := bind_hit ih b
+    exact .cons m run (it r)
+
+theorem pureItems {xs} (hy : pureJSON (arr xs) = true) : ∀ y ∈ xs, pureJSON y = true := by
+  induction xs with
+  | nil => simp
+  | cons y ys it =>
+    change (pureJSON y && pureJSON (arr ys)) = true at hy
+    simp only [Bool.and_eq_true] at hy
+    exact List.forall_mem_cons.mpr ⟨hy.1,it hy.2⟩
+
+theorem folded_hit {go p e x v} (ih : Runs go) (h : Hit (folded go p e x) v) :
+    Run .call (.ap (.ap (.fn "Fold") (.lam p e)) x) v := by
+  unfold folded at h; split at h <;> try cases h
+  rename_i pure
+  split at h <;> try cases h
+  rename_i z _
+  obtain ⟨⟨a,xs⟩,rfl⟩ := z
+  have hp : pureJSON a = true ∧ pureJSON (arr xs) = true := by
+    simpa [arr,pureJSON] using pure
+  have els := pureItems hp.2
+  exact .fold ((Fold.chain_iff els).mpr ⟨_,Fold.pure_run hp.1,reduceItems_hit ih h⟩)
+
 theorem dispatch_hit {go g x v} (ih : Runs go) (h : Hit (dispatch go g x) v) :
     Run .call (.ap g x) v := by
   unfold dispatch at h; split at h <;> try solve | cases h
@@ -65,6 +97,9 @@ theorem dispatch_hit {go g x v} (ih : Runs go) (h : Hit (dispatch go g x) v) :
     rw [u.property]; exact .map r
   · split at h <;> try solve | cases h
     cases h; exact .partialMap (by assumption)
+  · exact folded_hit ih h
+  · split at h <;> try solve | cases h
+    cases h; exact .partialFold (by assumption)
   · exact prim_hit h
 
 theorem invoke_hit {go f a g v arg} (ih : Runs go) (rf : Run .eval f g)

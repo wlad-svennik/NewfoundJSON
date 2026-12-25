@@ -52,6 +52,11 @@ class CheckerTests(unittest.TestCase):
             self.peak(src, i)
             self.assertEqual(nf.fmt(nf.run(src)), str(2**i))
 
+    def test_reject_fold(self):
+        for src in ["Fold", "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"]:
+            with self.assertRaisesRegex(DepthError, "polynomial fragment"):
+                check(src, 6)
+
     def test_first_class_map(self):
         self.peak(T + '<TWICE> Map', 1)
         self.peak(T + '<<<TWICE> Map> INC> [[1,2],[3,4]]', 2)

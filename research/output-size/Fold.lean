@@ -5,21 +5,6 @@ import NativeWork
 namespace Wire.Fold
 open Bridge Native Cost
 
-/-- Forget the internal structure of composite accumulators between steps.
-    Otherwise even the symbolic tree for [a,a] can grow exponentially. -/
-def summary (s : S) : S :=
-  let b := B.num (width s).val
-  match s with
-  | .atom i _ => .atom i b
-  | _ => .cap b
-
-theorem summary_ok {s v} (h : Fits s v) : Fits (summary s) v := by
-  have a := bounds h false false
-  have b := h.pure
-  cases s <;> simp only [summary, Fits, B.val]
-  case atom => rw [Fits] at h; exact h
-  all_goals exact ⟨b,a⟩
-
 def initial (v : E) : S :=
   match v with
   | .lit .. => .atom (Num.isInt v) (.num (measure v))

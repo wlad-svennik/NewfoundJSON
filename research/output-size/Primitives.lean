@@ -19,7 +19,7 @@ theorem pair_ok {s x p} (ok : pairArgs s = some p) (h : Fits s x) :
   exact ⟨a,b,rfl,ha,hb⟩
 
 def primitive (op : String) (s : S) : Option S :=
-  if op ∈ ["If","And","Or","Map"] then none
+  if op ∈ ["If","And","Or","Map","Fold"] then none
   else if op = "neg" then some (Arith.resultShape (Arith.integer s) (Arith.places s))
   else if op = "Not" then some (.atom false (.num 5))
   else (fun p =>

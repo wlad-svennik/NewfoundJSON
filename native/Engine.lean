@@ -23,6 +23,13 @@ def arrayLoop (source : E) (e : E) (acc : List E)
 def asArray (e : E) : Option {xs : List E // e = arr xs} :=
   arrayLoop e e [] (fun _ h => h)
 
+def foldArgs (e : E) : Option {p : E × List E // e = arr [p.1,arr p.2]} :=
+  match e with
+  | .cell none a (.cell none ys .nil) => do
+    let ⟨xs,h⟩ ← asArray ys
+    return ⟨(a,xs),by simp [arr,h]⟩
+  | _ => none
+
 def asFields (e : E) : Option {xs : Fields // e = fields xs} :=
   match e with
   | .nil => some ⟨[], rfl⟩
@@ -133,12 +140,41 @@ def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
   | "Merge", .cell none x (.cell none y .nil) => combine x y
   | "Map", v =>
     if h : callable v then .ok ⟨_, .partialMap h⟩ else .error "Map expects a function or object"
+  | "Fold", v =>
+    if h : callable v then .ok ⟨_, .partialFold h⟩ else .error "Fold expects a function or object"
   | name,arg =>
     if h : tags name = .prim then
       match eq : scalarEval name arg with
       | .ok (k,v) => .ok ⟨_,.scalar h eq⟩
       | .error msg => .error msg
     else .error ("invalid argument to " ++ name)
+
+/-- A lambda consumes one tuple at a time. Tail recursion avoids building
+    an application tree as deep as the input. -/
+def foldLoop {p b seed xs}
+    (go : Next (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs]))
+    (a : E) (rest : List E) (h : Bridge.Prefix (.lam p b) seed xs a rest) :
+    Reply (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs]) :=
+  match rest with
+  | [] => .ok ⟨a,.fold h.done⟩
+  | x::ys => do
+    let ⟨y,rx⟩ ← go x (.foldItem h)
+    match m : bindArgs p (arr [a,y]) with
+    | none => .error "pattern mismatch or impure argument to low binder"
+    | some bs =>
+      let ⟨v,rv⟩ ← go (replace (dict bs) b) (.foldBody h rx m)
+      foldLoop go v ys (h.more rx m rv)
+
+def runFold (g seed : E) (xs : List E)
+    (go : Next (.ap (.fn "Fold") g) (arr [seed,arr xs])) :
+    Reply (.ap (.fn "Fold") g) (arr [seed,arr xs]) :=
+  match g with
+  | .lam _ _ => do
+    let ⟨a,h⟩ ← go seed .foldSeed
+    foldLoop go a xs ⟨seed,rfl,h⟩
+  | g => do
+    let ⟨v,h⟩ ← go (foldExpr g seed xs) .fold
+    return ⟨v,.fold h⟩
 
 def dispatch (f a : E) (go : Next f a) : Reply f a :=
   match f with
@@ -157,6 +193,12 @@ def dispatch (f a : E) (go : Next f a) : Reply f a :=
       exact do
         let ⟨ys,h⟩ ← mapItems (E.ap g) xs (fun x hx => go (.ap g x) (.item hx))
         return ⟨arr ys,.map h⟩
+  | .ap (.fn "Fold") g =>
+    match Native.foldArgs a with
+    | none => .error "Fold expects [seed, array]"
+    | some ⟨(seed,xs),eq⟩ => by
+      subst a
+      exact runFold g seed xs go
   | objVal =>
     match asTable objVal with
     | none => .error "expected a function or object"

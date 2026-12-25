@@ -1,7 +1,7 @@
 import Lexer
 namespace Native.Text
 open Bridge
-def builtins := ["Map","Merge","If","And","Or","Not","LT","GT","LE","GE"]
+def builtins := ["Map","Fold","Merge","If","And","Or","Not","LT","GT","LE","GE"]
 def isVar (s : String) := localStart s.front && !["true","false","null"].contains s
 
 def precedence : List String → Nat
@@ -51,7 +51,10 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   | .name,vs => .ok (.name t::vs,s.2)
   | .key,vs => .ok (.name (t.drop 1)::vs,s.2)
   | .builtin,vs => .ok (.tm (.fn t)::vs,s.2)
-  | .value,vs => (literal t).map (fun x => (.tm x::vs,s.2))
+  | .value,vs =>
+    -- Fold was previously a legal user global. Honour an earlier binding.
+    if t == "Fold" && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::vs,s.2)
+    else (literal t).map (fun x => (.tm x::vs,s.2))
   | .binder,vs =>
     if isVar t then .ok (.pat (.lo t)::vs,s.2)
     else if t.startsWith "$" then .ok (.pat (.hi t)::vs,s.2)
@@ -105,7 +108,7 @@ def plan (ts : List String) (task : Task) : Move task :=
   match task with
   | .top =>
     if rest.headD "" == "=" then
-      if !t.front.isUpper || builtins.contains t then .fail s!"invalid definition '{t}'"
+      if !t.front.isUpper || (builtins.contains t && t != "Fold") then .fail s!"invalid definition '{t}'"
       else .shift .name [.eat "=", .expr 1, .eat ";", .act .defn, .top] (by decide)
     else .expand .nop [.expr 1] (by decide)
   | .expr k => .expand .nop [.atom,.more k false] (by simp [weight,rank])

@@ -1,5 +1,5 @@
 Clean Lean 4.19.0 build and executable tests on Linux x86-64
-bash verify.sh --keep
+bash verify.sh
 --trust=0 -DwarningAsError=true, leanc -O3
 
 Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
@@ -300,11 +300,22 @@ Checking FastPath
 Checking FastTests
 Checked incremental table order and depth boundaries for 27 runs, plus invalid syntax.
 Compared 12 evidence variants including shadowed rows and missing keys.
+Checking DepthBoundary
+'Carry.Minimum.guarded' depends on axioms: [propext, Quot.sound]
+Checking DepthAgreement
+'Carry.Minimum.agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DepthValidation
+'Carry.Minimum.validate_same' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking MinimumDepth
+'Carry.Quick.minimum_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
+Native file, expression, depth limits and malformed arguments passed.
 98 checked runs matched, 9 invalid requests rejected, native payload substitution passed.
 Compiled and interpreted drivers agree on 13 targeted cases.
+One-run minima matched 707 bounded decisions on 101 sources.
 104 streaming results and five check-only decisions matched.
-Lean generator matched 98 checked runs and rejected 6 negative cases.
+Lean generator matched 98 checked runs and rejected 8 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

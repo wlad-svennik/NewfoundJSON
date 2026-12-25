@@ -21,8 +21,7 @@ theorem replay_app {model go f a g x u w z v}
     cases h <;> try cases ok
     case data h => cases h.pure
     case prim =>
-      cases arg <;> try cases ok
-      simp at mem; rcases mem with rfl|rfl|rfl <;> cases ok
+      simp at mem; rcases mem with rfl|rfl|rfl <;> cases arg <;> cases ok
   | strict rf ra rc =>
     obtain ⟨hit,rep⟩ := cur hf p rf
     obtain ⟨hitA,repA⟩ := cur ha q ra

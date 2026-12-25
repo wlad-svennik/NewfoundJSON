@@ -37,6 +37,7 @@ inductive K where
   | atom   -- arbitrary scalar
   | nil    -- empty array
   | map    -- curried Map
+  | fold   -- curried left fold
   | prim   -- scalar-valued primitive
   | pick   -- choose from the argument, e.g. If
   | merge
@@ -44,6 +45,7 @@ inductive K where
 inductive U where
   | obj    -- lookup table with a collection of potential field values
   | mapper -- partially applied Map
+  | folder -- partially applied Fold
 
 inductive B where
   | app | pair
@@ -60,6 +62,7 @@ abbrev app := two .app
 abbrev pair := two .pair
 abbrev obj := one .obj
 abbrev mapper := one .mapper
+abbrev folder := one .folder
 
 /- Parallel, capture-avoiding substitution. -/
 def push {α : Type} (a : α) (f : Nat → α) : Nat → α
@@ -284,6 +287,22 @@ theorem Mix.subst {a b z} (h : Mix a b z) (σ) :
   | inside _ ih => exact .inside ih
   | combine _ _ _ i j k => exact .combine i j k
 
+def Language.array (xs : List Tm) : Tm := xs.foldr pair (con .nil)
+
+/-- Unroll a left fold in source order. Both entries of the tuple and the
+    new accumulator have the same level. No data-only cast is involved. -/
+def foldTerm (f a : Tm) : List Tm → Tm
+  | [] => a
+  | x :: xs => foldTerm f (app f (Language.array [a,x])) xs
+
+theorem sub_array (σ xs) :
+    sub σ (Language.array xs) = Language.array (xs.map (sub σ)) := by
+  induction xs <;> simp_all [Language.array, sub, pair]
+
+theorem sub_foldTerm (σ f a xs) :
+    sub σ (foldTerm f a xs) = foldTerm (sub σ f) (sub σ a) (xs.map (sub σ)) := by
+  induction xs generalizing a <;> simp [foldTerm, *, sub, app, sub_array]
+
 /--
 The compatible closure, including reduction under abstractions. The two
 projections are deliberate extra steps. They allow arbitrary component
@@ -302,6 +321,8 @@ inductive Step : Tm → Tm → Prop where
   | lookup : Step (app (obj x) k) x
   | scalar : Step (app (con .prim) a) (con .atom)
   | pick : Step (app (con .pick) a) a
+  | curryFold : Step (app (con .fold) f) (folder f)
+  | fold : Step (app (folder f) (Language.array [a,Language.array xs])) (foldTerm f a xs)
   | curryMap : Step (app (con .map) f) (mapper f)
   | mapNil : Step (app (mapper f) (con .nil)) (con .nil)
   | mapCons : Step (app (mapper f) (pair x xs))
@@ -322,6 +343,10 @@ theorem Step.subst {t u} (h : Step t u) (σ) : Step (sub σ t) (sub σ u) := by
   | lookup => exact .lookup
   | scalar => exact .scalar
   | pick => exact .pick
+  | curryFold => exact .curryFold
+  | fold =>
+    simp only [app,folder,sub,sub_array,List.map_cons,List.map_nil,sub_foldTerm]
+    exact .fold
   | curryMap => exact .curryMap
   | mapNil => exact .mapNil
   | mapCons => exact .mapCons
@@ -518,6 +543,34 @@ theorem red_mapper {n f} (hf : Red n f) : Red n (mapper f) := by
         | mapCons =>
           exact red_pair (hf.apply (ha.next .fst)) (ia _ .snd (ha.next .snd))
 
+theorem red_foldTerm {n f a xs} (hf : Red (n+1) f) (ha : Red n a)
+    (hx : Red n (Language.array xs)) : Red n (foldTerm f a xs) := by
+  induction xs generalizing a with
+  | nil => exact ha
+  | cons x xs ih =>
+    exact ih (hf.apply (red_pair ha (red_pair (hx.next .fst) (red_nil n)))) (hx.next .snd)
+
+/-- Reducts of the callback or the operand are handled by accessibility.
+    The actual contraction is safe by induction on the finite array. -/
+theorem red_folder {n f} (hf : Red n f) : Red n (folder f) := by
+  cases n with
+  | zero => exact sn_one _ hf.sn
+  | succ n =>
+    refine ⟨sn_one _ hf.sn, ?_⟩
+    induction hf.sn using SN.ind with
+    | go f _ ihf =>
+      intro a ha
+      induction ha.sn using SN.ind with
+      | go a _ ia =>
+        refine neutral trivial ?_
+        intro z s
+        cases s with
+        | left r =>
+          cases r with
+          | arg e => exact ihf _ e (hf.next e) _ ha
+        | right r => exact ia _ r (ha.next r)
+        | fold => exact red_foldTerm hf (ha.next .fst) ((ha.next .snd).next .fst)
+
 theorem sn_field {x} (h : SN (obj x)) : SN x := by
   generalize he : obj x = a at h
   induction h using SN.ind generalizing x with
@@ -567,6 +620,7 @@ theorem red_con (c n) : Red n (con c) := by
       | scalar => exact red_atom _
       | pick => exact ha
       | curryMap => exact red_mapper ha
+      | curryFold => exact red_folder ha
       | merge m => exact m.red (ha.next .fst) (ha.next .snd)
 
 /- The source judgement uses signed integer levels, not machine naturals. -/
@@ -591,6 +645,7 @@ inductive Level : Ctx → Int → Tm → Prop where
   | app : Level Γ (k+1) f → Level Γ k a → Level Γ k (NewfoundJSON.app f a)
   | pair : Level Γ k x → Level Γ k y → Level Γ k (NewfoundJSON.pair x y)
   | obj : Level Γ k x → Level Γ (k+1) (NewfoundJSON.obj x)
+  | folder : Level Γ k f → Level Γ k (NewfoundJSON.folder f)
   | mapper : Level Γ k f → Level Γ k (NewfoundJSON.mapper f)
   | global : Level empty k t → Level Γ j t
 
@@ -665,6 +720,9 @@ theorem fundamental {Γ k t} (h : Level Γ k t) : Sound Γ k t := by
     intro d hd σ valid
     rw [height (by omega)]
     exact red_obj (ih d (by omega) σ valid)
+  | folder _ ih =>
+    obtain ⟨lo, ih⟩ := ih
+    exact ⟨lo, fun d hd σ v => red_folder (ih d hd σ v)⟩
   | mapper _ ih =>
     obtain ⟨lo, ih⟩ := ih
     exact ⟨lo, fun d hd σ v => red_mapper (ih d hd σ v)⟩
@@ -728,6 +786,7 @@ def check (Γ : Env) (k : Int) : Tm → Bool
   | .con _ => true
   | .lam p b => check (extendB (k-1) p Γ) (k-1) b
   | .one .obj t => check Γ (k-1) t
+  | .one .folder t => check Γ k t
   | .one .mapper t => check Γ k t
   | .two .app f a => check Γ (k+1) f && check Γ k a
   | .two .pair x y => check Γ k x && check Γ k y
@@ -746,6 +805,9 @@ theorem check_sound {Γ k t} (h : check Γ k t = true) : Level (asCtx Γ) k t :=
     | obj =>
       simp only [check] at h
       simpa using Level.obj (ih h)
+    | folder =>
+      simp only [check] at h
+      exact .folder (ih h)
     | mapper =>
       simp only [check] at h
       exact .mapper (ih h)
@@ -784,7 +846,6 @@ theorem lift_path {x y} (p : Path x y) (F : Tm → Tm)
   | single e => exact .single (l e)
   | tail _ e ih => exact .tail ih (l e)
 
-def array (xs : List Tm) : Tm := xs.foldr pair (con .nil)
 
 theorem field_path {x xs} (h : x ∈ xs) : Path (array xs) x := by
   induction h with
@@ -819,6 +880,7 @@ inductive Reduce : Tm → Tm → Prop where
   | scalar : Reduce (app (con .prim) a) (con .atom)
   | yes : Reduce (app (con .pick) (array [c, t, e])) t
   | no : Reduce (app (con .pick) (array [c, t, e])) e
+  | fold : Reduce (app (app (con .fold) f) (array [a,array xs])) (foldTerm f a xs)
   | map : Reduce (app (app (con .map) f) (array xs)) (array (xs.map (app f)))
   | merge : Mix a b z → Reduce (app (con .merge) (array [a,b])) z
 
@@ -836,6 +898,7 @@ theorem simulate {x y} (r : Reduce x y) : Path x y := by
   | scalar => exact .single .scalar
   | yes => exact .tail (.tail (.single .pick) .snd) .fst
   | no => exact .tail (.tail (.tail (.single .pick) .snd) .snd) .fst
+  | fold => exact .tail (.single (.left .curryFold)) .fold
   | map => exact Relation.TransGen.trans (.single (.left .curryMap)) (map_path _ _)
   | merge h => exact .single (.merge (.rhead h))
 

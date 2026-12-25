@@ -9,10 +9,11 @@ theorem otherPay {go : Next y x}
     (ck : Checks L.prog c) (ih : NextOK L c B go)
     (dem : (f,a) ∈ c.calls) (vf : Val L c f y n)
     (va : Val L c a x m) (le : n+m ≤ B)
-    (h1 : ∀ p b, y ≠ .lam p b) (h2 : ∀ o, y ≠ .fn o) (h3 : ∀ g, y ≠ .ap (.fn "Map") g) :
+    (h1 : ∀ p b, y ≠ .lam p b) (h2 : ∀ o, y ≠ .fn o) (h3 : ∀ g, y ≠ .ap (.fn "Map") g)
+    (h4 : ∀ g, y ≠ .ap (.fn "Fold") g) :
     paid L c (rate L B) (n+m) (8*(n+m)) (dispatch y x go) (c.ret f a) := by
-  rw [dispatch.eq_4 _ _ _ (fun p b _ h _ => h1 p b h) (fun o _ h _ => h2 o h)
-    (fun g _ h _ => h3 g h)]
+  rw [dispatch.eq_5 _ _ _ (fun p b _ h _ => h1 p b h) (fun o _ h _ => h2 o h)
+    (fun g _ h _ => h3 g h) (fun g _ h _ => h4 g h)]
   cases Native.asTable y with
   | none => exact fail
   | some z =>

@@ -2,9 +2,6 @@ import MeterTrace
 namespace Wire.Cost
 open Bridge Native
 
-abbrev Estimate := A × B
-abbrev Model := A → Option Estimate
-
 def Predict (model : Model) (go : Runner) : Prop := ∀ {a e z},
     Rep a e → model a = some z → Within (Rep z.1) z.2.val (go e)
 
@@ -18,30 +15,65 @@ theorem Within.relabel {P Q : E → Prop} {n r} (w : Within P n r)
   · trivial
   · rename_i e; exact f e
 
-def bodyPrice (model : Model) (p : P) (b a : A) : Option Estimate := do
-  let name ← match p with
-    | .hi x | .lo x => some x
-    | _ => none
-  let ub ← footprint b
-  let ua ← footprint a
-  let z ← model (sub name a b)
-  return (z.1, .plus (.plus ub ua) z.2)
-
 theorem body_ok {model go p b a e x z} (pred : Predict model go)
     (hb : Rep b e) (ha : Rep a x) (ok : bodyPrice model p b a = some z) :
     Within (Rep z.1) z.2.val (bindBody go p e x) := by
-  cases p <;> try cases ok
-  all_goals simp only [bodyPrice, bind, Option.bind_eq_some,Option.pure_def,
-    Option.some.injEq,reduceCtorEq] at ok
-  all_goals
-    obtain ⟨_,rfl,_,ib,_,ia,v,hv,rfl⟩ := ok
-    unfold bindBody
-    refine charge (Nat.add_le_add (footprint_ok hb ib) (footprint_ok ha ia)) ?_
-    split
-    · rename_i h
-      rw [bindArgs] at h; split at h <;> try contradiction
-      cases h; exact pred (subst_ok hb ha _) hv
-    · exact err
+  simp only [bodyPrice, bind, Option.bind_eq_some,Option.pure_def,Option.some.injEq] at ok
+  obtain ⟨_,i,_,ib,_,ia,v,hv,rfl⟩ := ok
+  unfold bindBody
+  refine charge (Nat.add_le_add (footprint_ok hb ib) (footprint_ok ha ia)) ?_
+  split
+  · rename_i h
+    have r := pred (instantiate_ok hb ha i h) hv
+    exact r
+  · exact err
+
+theorem scan_cost {m go p b item n s z e a xs} (pred : Predict m go)
+    (hb : Rep b e) (ok : Fold.scan m p b item n s = some z) (ha : Fits s a)
+    (len : xs.length ≤ n) (els : ∀ x ∈ xs, Fits item x) :
+    Within (Rep (.data z.1)) z.2 (reduceItems go p e a xs) := by
+  induction n generalizing s z a xs with
+  | zero =>
+    cases xs <;> try solve | simp at len
+    cases ok
+    exact charge (Nat.le_refl 1) (ret (n:=0) (.data ha))
+  | succ n ih =>
+    obtain ⟨t,w,rest,price,tail,rfl⟩ := Fold.scan_step ok
+    cases xs with
+    | nil =>
+      exact (charge (Nat.le_refl 1) (ret (n:=0)
+        (Rep.data (Fold.summary_ok (either_ok (t:=rest.1) (.inl ha)))))).weaken (by dsimp; omega)
+    | cons x xs =>
+      have step := body_ok pred hb (.data (Fold.args_ok ha (els _ (.head _)))) price
+      rw [reduceItems]
+      refine charge (Nat.le_refl 2) (bind_ok step ?_)
+      intro y hy
+      have r := ih tail (Fold.summary_ok hy.info)
+        (Nat.le_of_succ_le_succ len) (fun _ h => els _ (.tail _ h))
+      exact r.mono (Nat.le_refl _) fun _ hv => .data (Fold.summary_ok (either_ok (.inr hv.info)))
+
+theorem read_array (xs : List E) : asArray (arr xs) = some ⟨xs,rfl⟩ := by
+  suffices ∀ (ys acc : List E) (p : ∀ z, arr ys = arr z → arr xs = arr (acc.reverse ++ z)),
+      arrayLoop (arr xs) (arr ys) acc p = some ⟨xs,rfl⟩ from this xs [] (fun _ h => h)
+  intro ys
+  induction ys with
+  | nil =>
+    intro acc p
+    have eq := arr_inj (p [] rfl)
+    simp only [List.append_nil] at eq
+    simp [arr,arrayLoop,eq.symm]
+  | cons x ys ih => intro acc p; exact ih (x::acc) _
+
+theorem read_fold (a xs) : foldArgs (arr [a,arr xs]) = some ⟨(a,xs),rfl⟩ := by
+  change foldArgs (.cell none a (.cell none (arr xs) .nil)) = _
+  rw [foldArgs,read_array]; rfl
+
+theorem fold_cost {m go p b input z x e} (pred : Predict m go)
+    (hb : Rep b e) (h : Fits input x) (ok : Fold.budget m p b input = some z) :
+    Within (Rep z.1) z.2.val (folded go p e x) := by
+  obtain ⟨s,item,n,t,w,a,xs,rfl,ha,len,els,chk,rfl⟩ := Fold.budget_spec h ok
+  simp only [folded,h.pure,if_true,read_fold]
+  exact scan_cost pred hb chk ha len els
 
 def scanBound : S → B
   | .obj fs => slotBound fs
@@ -82,7 +114,8 @@ theorem prim_ok {go s x op out} (runs : Runs go) (h : Fits s x)
     Within (Rep (.data out)) (fee op s).val (dispatch go (.fn op) x) := by
   have enough : Within (fun _ => True) (fee op s).val (dispatch go (.fn op) x) := by
     have ne : op ≠ "Map" := by intro e; subst op; cases ok
-    rw [show dispatch go (.fn op) x = prim op x by simp [dispatch,ne]]
+    have nf : op ≠ "Fold" := by intro e; subst op; cases ok
+    rw [show dispatch go (.fn op) x = prim op x by simp [dispatch,ne,nf]]
     unfold prim
     refine charge (n:=0) (fee_ok h) ?_
     split
@@ -101,6 +134,8 @@ def price (model : Model) (f a : A) : Option Estimate :=
     match bodyPrice model p b (.data t) with
     | some (.data u,w) => some (.data (joinShape (hitShape fs) u),.plus (slotBound fs) w)
     | _ => none
+  | .prim "Fold",.lam p b => some (.ap (.prim "Fold") (.lam p b),.num 0)
+  | .ap (.prim "Fold") (.lam p b),.data x => Fold.budget model p b x
   | _,_ => none
 
 theorem eager {model f a z} (ok : price model f a = some z)
@@ -145,4 +180,11 @@ theorem price_ok {model go f a z g x} (pred : Predict model go) (runs : Runs go)
         exact ret (.data (either_ok (.inl (hit_ok hs (find_mem key)))))
       · exact bd.mono (Nat.le_refl _) (fun _ q => .data (either_ok (.inr q.info)))
 
+  · cases hf; cases ha with | lam h =>
+      cases ok
+      exact ret (.ap .prim (.lam h))
+  · cases hf with | ap left right =>
+    cases left
+    cases right with | lam h =>
+    exact fold_cost pred h ha.info ok
 end Wire.Cost

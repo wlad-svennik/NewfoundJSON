@@ -49,7 +49,7 @@ def encode(t, defs, scope=()):
             return defs[t.name]
         if t.name not in nj.BUILTINS:
             raise ValueError("unbound global " + t.name)
-        tag = {"If": "pick", "Merge": "merge", "Map": "map"}.get(t.name, "prim")
+        tag = {"If": "pick", "Merge": "merge", "Map": "map", "Fold": "fold"}.get(t.name, "prim")
         return f"(con .{tag})"
     if isinstance(t, nj.Lit):
         return "(con .atom)"
@@ -106,6 +106,7 @@ def examples(root):
         raise ValueError("README has changed: check the failover block first")
     yield "Failover", failover
     yield "Overlay", (root / "examples/overlay.nfj").read_text(encoding="utf-8")
+    yield "Subtotals", (root / "examples/subtotals.nfj").read_text(encoding="utf-8")
     yield "Compass", blocks[1]
     yield "FourTurns", blocks[2]
     yield "MixedPattern", '<{[$f, [x, $g]]: [x, {y: <$g> <$f> y}]}> [{a:a}, [7, {b:b}]]'

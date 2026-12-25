@@ -1,4 +1,5 @@
 import Footprint
+import GateSize
 namespace Wire.Cost
 open Bridge Native
 
@@ -88,6 +89,20 @@ def mapped (go : Runner) (g x : E) : R :=
   | none => fail "Map expects an array"
   | some z => loop go g z.val
 
+/-- The checked fragment admits a function body with a data accumulator.
+    Charge the loop and the invocation separately from substitution. -/
+def reduceItems (go : Runner) (p : P) (e a : E) : List E → R
+  | [] => pay 1 (give a)
+  | x::xs => pay 2 (next (bindBody go p e (arr [a,x])) fun b =>
+      reduceItems go p e b xs)
+
+def folded (go : Runner) (p : P) (e x : E) : R :=
+  if pureJSON x then
+    match foldArgs x with
+    | some z => reduceItems go p e z.val.1 z.val.2
+    | none => fail "Fold expects [seed, array]"
+  else fail "checked Fold requires JSON data"
+
 def primFee (op : String) (x : E) : Nat :=
   if op = "Merge" then nodes x * nodes x else measure x
 
@@ -95,7 +110,7 @@ def primFee (op : String) (x : E) : Nat :=
     only admits strict scalar primitives and Merge on this path. -/
 def prim (op : String) (x : E) : R :=
   pay (primFee op x) <|
-    if op ∈ ["If","And","Or","Map"] then fail "unsupported primitive"
+    if op ∈ ["If","And","Or","Map","Fold"] then fail "unsupported primitive"
     else match Native.primitive op x (fun _ _ => .error "unexpected callback") with
     | .ok v => give v.val
     | .error s => fail s
@@ -107,6 +122,8 @@ def dispatch (go : Runner) (g x : E) : R :=
   | .cell none (.obj fs) (.lam p b) => lookup go fs (some (p,b)) x
   | .ap (.fn "Map") f => mapped go f x
   | .fn "Map" => if callable x then give (.ap (.fn "Map") x) else fail "Map expects a function or object"
+  | .ap (.fn "Fold") (.lam p b) => folded go p b x
+  | .fn "Fold" => if callable x then give (.ap (.fn "Fold") x) else fail "Fold expects a callback"
   | .fn op => prim op x
   | _ => fail "expected a function or object"
 

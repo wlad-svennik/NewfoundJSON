@@ -40,12 +40,38 @@ theorem erasePrim {o} {go : Next (.fn o) x} {ng : Native.Next (.fn o) x} (ih : p
   · exact eraseLogic ih
   · exact eraseCombine
   · rw [Native.primitive.eq_5];split <;> rfl
-  · rw [Native.primitive.eq_6]
+  · rw [Native.primitive.eq_6];split <;> rfl
+  · rw [Native.primitive.eq_7]
     · split
       · split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf <;> rfl
       · rfl
     all_goals
       intros;subst_vars;first | contradiction | (exfalso; solve_by_elim [rfl,HEq.rfl])
+
+theorem eraseFoldLoop {p b seed xs}
+    {go : Next (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs])}
+    {ng : Native.Next (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs])}
+    (ih : pairN go ng) a rest h :
+    erase (foldLoop go a rest h) = Native.foldLoop ng a rest h := by
+  induction rest generalizing a with
+  | nil => rfl
+  | cons x ys it =>
+    rw [foldLoop,Native.foldLoop,erase_bind,ih]
+    congr 1; funext z; cases z
+    dsimp only
+    split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf
+    · rfl
+    · rw [erase_bind,ih]
+      congr 1; funext v; cases v
+      exact it _ _
+
+theorem eraseRunFold {g seed xs}
+    {go : Next (.ap (.fn "Fold") g) (arr [seed,arr xs])}
+    {ng : Native.Next (.ap (.fn "Fold") g) (arr [seed,arr xs])}
+    (ih : pairN go ng) : erase (runFold g seed xs go) = Native.runFold g seed xs ng := by
+  cases g <;> simp only [runFold,Native.runFold,erase_bind,ih] <;> try rfl
+  congr 1; funext z; cases z
+  exact eraseFoldLoop ih _ _ _
 
 theorem eraseDispatch {go : Next x y} {ng : Native.Next x y} (ih : pairN go ng) :
     erase (dispatch x y go) = Native.dispatch x y ng := by
@@ -68,6 +94,13 @@ theorem eraseDispatch {go : Next x y} {ng : Native.Next x y} (ih : pairN go ng) 
            (fun _ h => ih _ (.item h))]
       rfl
   · rw [Native.dispatch.eq_4]
+    cases Native.foldArgs y with
+    | none => rfl
+    | some a =>
+      obtain ⟨⟨seed,xs⟩,e⟩ := a
+      subst y
+      exact eraseRunFold ih
+  · rw [Native.dispatch.eq_5]
     · cases Native.asTable x with
       | none => rfl
       | some a =>

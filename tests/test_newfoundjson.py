@@ -347,6 +347,43 @@ class EvaluationTests(unittest.TestCase):
                     nj.run(src)
 
 
+class FoldTests(unittest.TestCase):
+    def test_first_class_and_left_order(self):
+        self.assertEqual(render("F=Fold; SUB=<F> {[a,x]:a-x}; 100 <SUB> [5,10]"), 85)
+        self.assertEqual(render("WITH={$step:<Fold> $step}; <<WITH> {[a,x]:a+x}> [5,[]]"), 5)
+        self.assertEqual(render("Fold={x:x}; <Fold> 9"), 9)
+        self.assertEqual(render("<<Fold> Merge> [{},[{\"a\":1},{\"b\":2}]]"), {"a": 1, "b": 2})
+
+    def test_map_nesting_and_capture(self):
+        source = (ROOT / "examples/subtotals.nfj").read_text()
+        self.assertEqual(render(source), {"subtotals": [200, 0, 60], "total": 260})
+        self.assertEqual(render("<<Fold> {[a,xs]: <<Fold> {[b,x]: b+x}> [a,xs]}> "
+                                "[1, [[2,3],[],[4]]]"), 10)
+        self.assertEqual(render("let k=2 in <<Fold> {[a,x]:a+k*x}> [1,[2,3]]"), 11)
+        self.assertEqual(render("<<Fold> {[a,x]:a+x}> [0,<<Map> {x:x*x}> [2,3]]"), 13)
+        self.assertEqual(render("<If> [true, 9, <<Fold> {[a,x]:a/x}> [1,[0]]]"), 9)
+
+    def test_higher_order_and_level_clash(self):
+        self.assertEqual(render("<<<Fold> {[$a,$x]:$x}> [{z:z},[{v:v*2},{v:v+3}]]> 10"), 13)
+        with self.assertRaises(nj.StratErr):
+            nj.run("<<Fold> {[$a,x]:<$a> x}> [0,[1]]", check_only=True)
+
+    def test_bad_operands(self):
+        for src in ["<Fold> 42", "<<Fold> {[a,x]:a+x}> [0,3]",
+                    "<<Fold> {[a,x]:a+x}> [0,[],3]", "<<Fold> {[a,x]:a/x}> [1,[0]]"]:
+            with self.subTest(src=src), self.assertRaises(nj.EvalErr):
+                nj.run(src)
+
+    def test_sandbox(self):
+        self.assertEqual(render("<<Fold> {[a,x]:a+x}> [0,[2,3]]", sandbox=True), 5)
+        with self.assertRaises(nj.BudgetErr):
+            nj.run("<<Fold> {[a,x]:[a,a]}> [0,[1,2,3,4,5]]", sandbox=True,
+                   budget=nj.Budget(max_output_nodes=30))
+        with self.assertRaises(nj.BudgetErr):
+            nj.run("<<Fold> {[a,x]:a+x}> [0,[1,2,3,4]]", sandbox=True,
+                   budget=nj.Budget(max_steps=18))
+
+
 class SandboxTests(unittest.TestCase):
     def test_higher_order_variables_only_forbidden_as_tokens(self):
         with self.assertRaises(nj.SandboxErr):

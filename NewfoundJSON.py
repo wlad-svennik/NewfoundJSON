@@ -314,11 +314,14 @@ def precheck_tokens(
 
 CMP_GLOBALS = {"LT", "GT", "LE", "GE"}
 LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
-BUILTINS = {"If", "And", "Or", "Not", "Map", "Merge"} | CMP_GLOBALS
+BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Merge"} | CMP_GLOBALS
 
 
 class Parser:
     def __init__(self, tokens: list[Token], budget: Budget | None = None):
+        # A pre-existing user global named Fold shadows the new primitive
+        # only after its definition. Give that global a fresh internal name.
+        self.fold_defined = False
         self.tokens = tokens
         self.budget = budget
         self.i = 0
@@ -363,14 +366,18 @@ class Parser:
         defs: list[tuple[str, Expr, tuple[Token, ...]]] = []
         while self.peek(0).kind == "UPPER" and self.peek(1).kind == "=":
             name_tok = self.eat("UPPER")
-            if name_tok.text in BUILTINS:
+            if name_tok.text in BUILTINS and name_tok.text != "Fold":
                 raise SyntaxErr(f"pos {name_tok.pos}: cannot redefine built-in '{name_tok.text}'")
             self.eat("=")
             start = self.i
             rhs = self.parse_expr()
             end = self.i
             self.eat(";")
-            defs.append((name_tok.text, rhs, tuple(self.tokens[start:end])))
+            name = name_tok.text
+            if name == "Fold":
+                self.fold_defined = True
+                name = "Fold#global"
+            defs.append((name, rhs, tuple(self.tokens[start:end])))
         start = self.i
         expr = self.parse_expr()
         end = self.i
@@ -462,7 +469,8 @@ class Parser:
             return Var(tok.text, is_strat=True, pos=tok.pos)
         if tok.kind == "UPPER":
             self.i += 1
-            return Var(tok.text, is_global=True, pos=tok.pos)
+            name = "Fold#global" if tok.text == "Fold" and self.fold_defined else tok.text
+            return Var(name, is_global=True, pos=tok.pos)
         if tok.kind in ("STRING", "NUM"):
             self.i += 1
             return Lit(self.json_literal(tok))
@@ -741,10 +749,16 @@ class _PurityChecker:
                     return self.infer(e.arg.items[1]) and self.infer(e.arg.items[2])
                 if fn.name in {"And", "Or", "Not"} | CMP_GLOBALS:
                     return True
+                if fn.name == "Fold":
+                    return False
                 if fn.name in {"Merge", "If"}:
                     return arg_pure
             if isinstance(fn, App):
                 op = self.resolve(fn.fn)
+                if isinstance(op, Var) and op.is_global and op.name == "Fold":
+                    step = self.resolve(fn.arg)
+                    clean = self.call(step, e.arg, self.infer(fn.arg), mapped=False)
+                    return arg_pure and clean
                 if isinstance(op, Var) and op.is_global and op.name == "Map":
                     return self.call(self.resolve(fn.arg), e.arg, self.infer(fn.arg), mapped=True)
             return self.call(fn, e.arg, fn_pure, mapped=False)
@@ -830,11 +844,15 @@ def _is_partial_map(e: Expr) -> TypeGuard[App]:
     return isinstance(e, App) and isinstance(e.fn, Var) and e.fn.is_global and e.fn.name == "Map"
 
 
+def _is_partial_fold(e: Expr) -> TypeGuard[App]:
+    return isinstance(e, App) and isinstance(e.fn, Var) and e.fn.is_global and e.fn.name == "Fold"
+
+
 def _is_callable(e: Expr) -> bool:
     return (
         isinstance(e, (Obj, Lam))
         or (isinstance(e, Var) and e.is_global and e.name in BUILTINS)
-        or _is_partial_map(e)
+        or _is_partial_map(e) or _is_partial_fold(e)
     )
 
 
@@ -1149,6 +1167,22 @@ def eval_expr(
             if bindings is not None:
                 return eval_expr(subst(fn.body, bindings, budget), genv, budget, _depth + 1)
             return _stuck_call(fn, arg, "argument does not match parameter pattern")
+
+        if isinstance(fn, Var) and fn.is_global and fn.name == "Fold":
+            if _is_callable(arg):
+                return App(fn, arg)
+            return _stuck_call(fn, arg, "Fold requires a function or object")
+
+        if _is_partial_fold(fn):
+            if not (isinstance(arg, Array) and len(arg.items) == 2
+                    and isinstance(arg.items[1], Array)):
+                return _stuck_call(fn, arg, "Fold expects [seed, array]")
+            acc, items = arg.items
+            for item in items.items:
+                if budget is not None:
+                    budget.alloc(2)
+                acc = eval_expr(App(fn.arg, Array((acc, item))), genv, budget, _depth + 1)
+            return acc
 
         if isinstance(fn, Var) and fn.is_global and fn.name == "Map":
             if _is_callable(arg):

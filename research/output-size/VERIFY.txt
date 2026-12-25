@@ -53,6 +53,9 @@ Checking Lookup
 Checking MergeCost
 Checking MergeShape
 Checking Primitives
+Checking Footprint
+Checking FoldShape
+Checking FoldLogic
 Checking Routing
 Checking Analyse
 'Wire.FP.rendered' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -66,7 +69,6 @@ Checking GateSize
 'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
-Checking Footprint
 Checking Meter
 Checking MeterTrace
 Checking CallBudget
@@ -176,6 +178,12 @@ test_randomized_traces (test_work.WorkTests.test_randomized_traces) ... ok
 test_repeated_higher_order_application (test_work.WorkTests.test_repeated_higher_order_application) ... ok
 test_stock_comparison (test_work.WorkTests.test_stock_comparison) ... ok
 test_symbolic_map (test_work.WorkTests.test_symbolic_map) ... ok
+test_curried_fold_and_budgets (test_api.BuiltinFoldTests.test_curried_fold_and_budgets) ... ok
+test_growing_results_and_refusal (test_api.BuiltinFoldTests.test_growing_results_and_refusal) ... ok
+test_inside_map_and_fold (test_api.BuiltinFoldTests.test_inside_map_and_fold) ... ok
+test_invoice_summary (test_api.BuiltinFoldTests.test_invoice_summary) ... ok
+test_native_agreement_and_errors (test_api.BuiltinFoldTests.test_native_agreement_and_errors) ... ok
+test_substitution_and_dynamic_inputs (test_api.BuiltinFoldTests.test_substitution_and_dynamic_inputs) ... ok
 test_add_empty_and_prefixes (test_api.FoldTests.test_add_empty_and_prefixes) ... ok
 test_amplification (test_api.FoldTests.test_amplification) ... ok
 test_error_then_recovery (test_api.FoldTests.test_error_then_recovery) ... ok
@@ -190,7 +198,7 @@ test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals
 test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 41 tests in 11.249s
+Ran 47 tests in 13.383s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

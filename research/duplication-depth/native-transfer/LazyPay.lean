@@ -121,6 +121,7 @@ theorem lazyPay {o} {go : Next (.fn o) x} {q}
     exact weaken (logicPay (by simp) ih ((link a k).2 _ ok) (by omega) r) (by omega) (by omega)
   · contradiction
   · contradiction
+  · contradiction
   · split
     · rename_i tag
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hop

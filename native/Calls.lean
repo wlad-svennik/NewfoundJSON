@@ -9,6 +9,23 @@ import Correspondence
 namespace Bridge
 open NewfoundJSON NewfoundJSON.Language
 
+/-- The evaluated prefix of a left-associated expression. Its syntax and
+    proof are erased, so the evaluator only carries a value and a list tail. -/
+def Prefix (f seed : E) (xs : List E) (a : E) (ys : List E) : Prop :=
+  ∃ t, foldExpr f seed xs = foldExpr f t ys ∧ Run .eval t a
+
+theorem Prefix.done {f seed xs a} (h : Prefix f seed xs a []) :
+    Run .eval (foldExpr f seed xs) a := by
+  obtain ⟨t,eq,r⟩ := h
+  rw [eq]; exact r
+
+theorem Prefix.more {p b seed xs a x rest y bs v}
+    (h : Prefix (.lam p b) seed xs a (x::rest)) (rx : Run .eval x y)
+    (m : bindArgs p (arr [a,y]) = some bs) (rv : Run .eval (replace (dict bs) b) v) :
+    Prefix (.lam p b) seed xs v rest := by
+  obtain ⟨t,eq,r⟩ := h
+  exact ⟨_,eq,.strict .lambda (.cell r (.cell rx .nil)) (.beta m rv)⟩
+
 /-- The immediate subcomputations inside dispatch. branch covers the
 condition, either branch and both short-circuit operands. -/
 inductive Dispatch : E → E → E → Prop where
@@ -16,6 +33,13 @@ inductive Dispatch : E → E → E → Prop where
       Dispatch (.lam p b) a (replace (dict bs) b)
   | miss : keyLookup xs a = none → bindArgs p a = some bs →
       Dispatch (table xs (some (p,b))) a (replace (dict bs) b)
+  | foldSeed : Dispatch (.ap (.fn "Fold") f) (arr [a,arr xs]) a
+  | foldItem : Prefix f seed xs a (x::rest) →
+      Dispatch (.ap (.fn "Fold") f) (arr [seed,arr xs]) x
+  | foldBody : Prefix (.lam p b) seed xs a (x::rest) → Run .eval x y →
+      bindArgs p (arr [a,y]) = some bs →
+      Dispatch (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs]) (replace (dict bs) b)
+  | fold : Dispatch (.ap (.fn "Fold") f) (arr [a,arr xs]) (foldExpr f a xs)
   | item : a ∈ xs → Dispatch (.ap (.fn "Map") f) (arr xs) (.ap f a)
   | branch : op ∈ ["If","And","Or"] → e ∈ xs → Dispatch (.fn op) (arr xs) e
 
@@ -114,12 +138,33 @@ theorem field_lt {k x xs} (h : (k,x) ∈ xs) (fb ρ) :
   | none => exact path
   | some f => exact .trans (.single .left) path
 
+theorem fold_focus {ρ f a z} (xs : List E) (h : Strict (erase ρ a) z) :
+    Strict (erase ρ (foldExpr f a xs)) z := by
+  induction xs generalizing a with
+  | nil => exact h
+  | cons _ _ ih =>
+    exact ih (.trans (.single .right) (.trans (.single .left) h))
+
 theorem dispatch_lt {f a e} (h : Dispatch f a e) (ρ) :
     Strict (erase ρ (.ap f a)) (erase ρ e) := by
   cases h with
   | beta m => exact .single (.reduce (beta_step m _ _))
   | miss _ m => exact .single (.reduce (miss_step m _ _ _))
   | branch _ mem => exact .trans (.single .right) (element_lt mem ρ)
+  | foldSeed => exact .trans (.single .right) (.single .left)
+  | foldItem h =>
+    obtain ⟨_,eq,_⟩ := h
+    refine .trans (.single (.reduce (fold_step ρ _ _ _))) ?_
+    rw [eq,foldExpr]
+    exact fold_focus _ (.trans (.single .right) (.trans (.single .right) (.single .left)))
+  | foldBody h rx m =>
+    obtain ⟨_,eq,r⟩ := h
+    refine .trans (.single (.reduce (fold_step ρ _ _ _))) ?_
+    rw [eq,foldExpr]
+    apply fold_focus
+    exact strict_after (.binary .refl (.binary (forward r ρ) (.binary (forward rx ρ) .refl)))
+      (.single (.reduce (beta_step m _ _)))
+  | fold => exact .single (.reduce (fold_step _ _ _ _))
   | @item xs a g mem =>
     have hmem : E.ap g a ∈ xs.map (E.ap g) := List.mem_map.mpr ⟨_,mem,rfl⟩
     exact .trans (.single (.reduce (map_step ρ g xs))) (element_lt hmem ρ)

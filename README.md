@@ -44,7 +44,7 @@ The same input attains both work bounds. The [Lean proof](research/output-size/E
 covers success and evaluation errors. Work units count evaluator operations.
 CPU time, memory, parsing and rendering are outside the guarantee.
 
-[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Bounded Fold](research/output-size/README.md#bounded-left-fold) · [Native correspondence](research/output-size/NativeWork.lean)
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -283,6 +283,7 @@ as far right as possible, so use parentheses to limit its scope, as in
 | `<{"prod": 443, env: 8080}> "dev"` | `8080` | Object lookup with fallback |
 | `<{[x,y]: x - y}> [5,2]` | `3` | Pair destructuring |
 | `<<Map> {x: x * x}> [2,3]` | `[4,9]` | Map over array |
+| `<<Fold> {[a,x]: a - x}> [10,[2,3]]` | `5` | Left fold, (10 − 2) − 3 |
 | `{"a":1} <Merge> {"a":2}` | `{"a":2}` | Recursive right-biased merge |
 | `<If> [true, 7, 1/0]` | `7` | Lazy conditional |
 
@@ -297,6 +298,46 @@ as far right as possible, so use parentheses to limit its scope, as in
   [true] == [1]                    -- false
 ]
 ```
+
+## Fold
+
+`<<Fold> step> [seed, items]` starts with `seed`. For each item, it calls
+`<step> [accumulator, item]` and keeps the result for the next call.
+An empty array returns the seed. Like `Map`, `Fold` is a function. You can
+pass it to another function, name a partial application or nest it in
+another expression.
+
+In [subtotals.nfj](examples/subtotals.nfj), the same partial application
+sums each basket and then the subtotals.
+
+```text
+SUM = <Fold> {[total, x]: total + x};
+BASKETS = [[120, 80], [], [30, 20, 10]];
+SUBTOTALS = <<Map> {xs: <SUM> [0, xs]}> BASKETS;
+{"subtotals": SUBTOTALS, "total": <SUM> [0, SUBTOTALS]}
+```
+
+The result is `{"subtotals": [200, 0, 60], "total": 260}`.
+You can also write `0 <SUM> xs` for `<SUM> [0, xs]`.
+
+**Why the pair matters.** Suppose the result is at level *k*. Square
+brackets keep the seed, accumulator and item at *k*. The callback sits at
+*k* + 1 and `Fold` at *k* + 2. Every iteration therefore returns a value
+at exactly the level needed for the next iteration. No exception to the
+stratification rule is needed. Even a function can be the accumulator.
+This example keeps the last function and applies it to 10, giving 13.
+
+```text
+<<<Fold> {[$a,$x]: $x}> [{z:z}, [{v:v*2}, {v:v+3}]]> 10
+```
+
+The [work and byte checker](research/output-size/README.md#bounded-left-fold)
+can certify folds over bounded arrays with JSON accumulators, including
+nested folds. It checks at most 4,096 positions per fold. This planning
+limit does not apply to ordinary evaluation. The separate polynomial
+[duplication-depth checker](research/duplication-depth/) declines `Fold`.
+For example, `{[a,x]: [a,a]}` doubles the number of copies of the seed on
+every iteration.
 
 ## Stratification
 
@@ -424,7 +465,7 @@ sequence in the formal model. See [what Lean proves](native/README.md#what-lean-
 for the precise scope. Compatibility with the Python prototype is tested
 empirically.
 
-Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all seven
+Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all eight
 [example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
 interpreter and compare it with the Python prototype.
 

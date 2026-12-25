@@ -97,7 +97,7 @@ Use `--work` to infer a formula without imposing a work quota. Combine
 per input. With `--jsonl`, one analysis covers all the records. The
 `--json` report includes the unsimplified formula, bound, separate admission
 decisions and a list of measured charges. Ordinary byte-only plans use the original
-interpreter. Fold always uses the checked loop.
+interpreter. The legacy three-element Fold form always uses its checked loop.
 
 ```python
 from size import check
@@ -132,6 +132,7 @@ instructions, elapsed time or peak memory.
 | Scalar primitive, including comparison | Compact byte count of its argument, including array framing for a binary primitive |
 | Recursive Merge | Square of the node count of its two-element argument array |
 | Map | One unit per visited entry and one for the final terminator on completion, plus each callback application |
+| Fold | Two units per item plus binding and evaluating the step body, and one for the terminator on completion |
 | If | Evaluate the guard and just the selected arm, after call setup |
 
 A scalar, list terminator or variable is one node. Each array or field
@@ -185,66 +186,80 @@ after building the ordinary interpreter.
 
 ## Bounded left fold
 
-The [invoice example](examples/11-line-totals/invoice.nfj) reduces the same
-line items as the line-totals transformation to one number, in cents.
+The [invoice summary](examples/11-line-totals/summary.nfj) defines a
+reusable reducer and calls it inside an object. Each callback gets the
+running total and the next line together as a pair.
 
 ```text
-<Fold> [{total: {line:
+TOTAL = <Fold> {[total, line]:
   total + ((<line> "units") * (<line> "unitCents") - (<line> "discountCents"))
-}}, 0, INPUT]
+};
+{"currency": "GBP", "totalCents": <TOTAL> [0, INPUT]}
 ```
 
 ```bash
 d=examples/11-line-totals
-python3 size.py "$d/invoice.nfj" "$d/schema.json" --limit 256 --work-limit 31000 --input "$d/input.json"
+python3 size.py "$d/summary.nfj" "$d/schema.json" --limit 256 --work-limit 30000 --input "$d/input.json"
 ```
 
-The two lines contribute 1,688 and 5,000 cents. The result is `6688` in
-four bytes and 360 work units. The 100-line contract allows at most 212
-bytes and 30,790 units. These estimates are conservative. Repeated addition
-can gain fewer digits than the bound permits.
+The two lines contribute 1,688 and 5,000 cents. The result is
+`{"currency": "GBP", "totalCents": 6688}` in 349 work units. The
+100-line contract allows at most 247 bytes and 29,113 units.
 
 ### What is supported
 
-The form `<Fold> [{acc: {item: body}}, seed, INPUT]` is a whole program
-in the checked frontend and the [Python API](../../newfoundjson/README.md).
-The callback is closed, with two curried low binders. The seed is literal
-JSON. Each successful call must return JSON data. An empty array returns
-the seed, and an error stops the loop. Ordinary programs defining their
-own global called `Fold` retain their old meaning. Nested folds and folds
-over computed arrays are outside this fragment. No new reduction rule
-is assumed in the core normalisation proof.
+The built-in `<<Fold> step> [seed, items]` can occur inside other
+expressions. It returns the seed on empty input and stops at the first
+error. The checker can handle computed seeds and arrays, captured
+variables, partial applications, and folds inside maps and other folds.
+For example, this sums a matrix with bounded row count and row length.
+
+```text
+<<Fold> {[total, row]: <<Fold> {[a, x]: a + x}> [total, row]}> [0, INPUT]
+```
+
+Use a lambda with two plain names in a pair pattern. The checker must
+establish JSON data shapes for the seed, items and accumulator at every
+step. The [ordinary interpreter](../../README.md#fold) also supports
+higher-order accumulators and other callable values.
 
 ### How the bounds are calculated
 
-A finite accumulator can still grow exponentially. Starting at `0`,
+A finite accumulator can grow exponentially. Starting at `0`,
 the update `[acc, acc]` takes a payload of b bytes to 2b + 4 bytes. After
 eight iterations the result occupies 1,276 bytes. A 1,275-byte quota
 refuses that program before the first request.
 
-1. Start with the actual size of the literal seed.
-2. For each possible position up to `maxItems`, apply the existing work
-   analysis to the callback with the current accumulator shape and one
-   abstract item. Record the new size and the cost of that call. Keep
-   scalar and integer information and replace composite accumulator trees
-   with byte caps to avoid duplicating their symbolic structure.
-3. Take the largest size across **all** prefixes including the empty one.
-   A step can shrink its input. Add the callback charges plus one unit per
-   list cell and one for the end of the list. A shorter run or early error
-   pays only for the operations it reaches.
+1. Infer the seed shape, item shape and maximum length of the array.
+2. At each possible position, analyse the callback on the current
+   accumulator and one abstract item. Record the result size and cost.
+   Summarise composite accumulators by byte caps to avoid duplicating
+   their symbolic structure.
+3. Bound the result over **all** prefixes including the empty one.
+   A step can shrink its input. Charge two units per iteration for the
+   list cell and call, plus binding and evaluating the body. Completion
+   costs one unit for the terminator. Evaluating the original expressions,
+   including the seed and array, incurs the usual charges.
 
-This produces numerical bounds at the given schema limits. Planning runs
-one abstract callback per position. The frontend accepts up to 4,096
-positions and refuses any step whose output bound or charge reaches
-2²⁵⁶. These are implementation limits. Recheck after changing the schema.
-Set both quotas to suit your application, especially for duplicating steps.
+Plans using Fold report numeric bounds at the specified schema limits.
+The planner checks up to 4,096 positions per fold and refuses a step
+whose byte bound or body charge reaches 2²⁵⁶. Nested folds can multiply
+the amount of planning work. The quotas apply to execution, so hosts
+should limit analysis resources separately.
 
-[Fold.lean](Fold.lean) proves that the executable loop obeys both limits.
-`Wire.Fold.Plan.sound` accounts for errors and rules out exhaustion.
-`Plan.success` proves the payload bound and relates the result to a
-left-to-right sequence of ordinary native evaluations. `Plan.admitted`
-transfers the guarantees to any larger pair of quotas. Input parsing,
-validation, seed preparation and serialization are outside the work meter.
+[FoldShape.lean](FoldShape.lean) defines the scan and proves in
+`Fold.chain_iff` that the left-to-right loop agrees with the expansion
+in the native semantics. [FoldLogic.lean](FoldLogic.lean) proves the
+result bound. [CallBudget.lean](CallBudget.lean) proves the work bound
+including errors, and [Replay.lean](Replay.lean) recovers successful
+native executions in the meter. These results feed the ordinary
+[plan theorems](NativeWork.lean).
+
+The original [invoice](examples/11-line-totals/invoice.nfj) uses
+`<Fold> [{acc: {item: body}}, seed, INPUT]`. This whole-program
+shorthand for a closed step and literal seed retains its original
+[checked loop and accounting](Fold.lean). Existing user globals named
+`Fold` still take precedence after their definition.
 
 ## Arithmetic, dynamic keys and recursive Merge
 
@@ -366,7 +381,7 @@ A field named `💡` uses two Unicode escapes in the native output.
 The symbolic evaluator handles literal data, arrays, records, globals,
 literal and dynamic lookups, single-name `let`, lambdas and applications with
 low or high binders. It supports direct `<<Map> f> xs` over bounded arrays,
-nested maps, and `<If> [condition, yes, no]`. The condition need not be
+nested maps, [bounded folds](#bounded-left-fold), and `<If> [condition, yes, no]`. The condition need not be
 analysable. Only its two possible output branches affect this bound.
 An array of length at most n is analysed using one symbolic item.
 
@@ -374,7 +389,7 @@ The [sensor example](examples/07-sensors/transform.nfj) passes a formatter
 as a higher-order argument and reuses the resulting closure. The tests
 also cover Church iteration, shadowing and duplicate-key lookups.
 The analysis can decline programs accepted by ordinary NewfoundJSON.
-Examples include tuple binders, functions returned as output,
+Examples include tuple binders beyond pairs of plain names, functions returned as output,
 short-circuit `And` or `Or` as result expressions, and mapping a fixed
 array literal. Unsupported result paths fail closed.
 `--fuel` bounds the depth of symbolic evaluation, with a default of 256.

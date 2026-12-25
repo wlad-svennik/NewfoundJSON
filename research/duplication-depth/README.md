@@ -114,6 +114,11 @@ The replay tests cover 73 repository inputs, 18 additional cases, four examples 
 
 ## Exact boundary
 
+Both the Python and Lean depth checkers decline the `Fold` primitive.
+A step such as `{[a,x]: [a,a]}` can copy its accumulator exponentially
+many times as the input grows. The [bounded work and size checker](../output-size/README.md#bounded-left-fold)
+instead computes a bound for the specific program and schema.
+
 - The verified input is the named, site-labelled tree `Depth.Expr`. The external Python front end parses text, checks the original stratification and finitary conditions, expands local bindings and infix operators, turns top-level definitions into nested applications, numbers sites, interns keys and replaces literals by sizes. Checking an already supplied JSON request certifies the tree it contains. For source text, [the checked runner](native-transfer/) also requires Lean to verify the structural correspondence with the native parse.
 - The verified execution relation works with sizes and possible control flows. It covers either conditional branch, short-circuiting, object lookup and fallbacks, both evaluation orders, curried maps, captured callbacks and recursive merge. It abstracts concrete scalar answers. Function bodies open on invocation. Errors can stop a run. Certification does not imply successful output or bound a future unchecked call.
 - The bound concerns this explicit reduction and cost model. The [native result](native-transfer/Complete.lean) supplies a separate cost model and bounds rendered output. The [primitive theorem](native-transfer/PolynomialWork.lean) covers explicit Lean algorithms. Python evaluation, the external runtime and wall-clock time remain outside these proofs. No theorem claims that Python's original stand-alone `depth.check` is correct on its own, that inference is complete, or that its running time has been mechanised. Use `certified.py` to require Lean's approval.

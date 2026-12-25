@@ -1,5 +1,4 @@
-import Lookup
-import Primitives
+import FoldLogic
 namespace Wire
 open Bridge Native
 
@@ -7,35 +6,21 @@ open Bridge Native
 def Sound (go : A → Option A) : Prop := ∀ {a b e v},
     Rep a e → go a = some b → Run .eval e v → Rep b v
 
-def joinShape (s t : S) : S :=
-  let b := B.peak (width s) (width t)
-  if Arith.integer s && Arith.integer t then .atom true b else .cap b
-
-theorem either_ok {s t v} (h : Fits s v ∨ Fits t v) : Fits (joinShape s t) v := by
-  have le : measure v ≤ (B.peak (width s) (width t)).val := by
-    cases h with
-    | inl p => exact Nat.le_trans (bounds p false false) (Nat.le_max_left ..)
-    | inr p => exact Nat.le_trans (bounds p false false) (Nat.le_max_right ..)
-  unfold joinShape; dsimp only; split
-  · rename_i i
-    obtain ⟨a,b⟩ := Bool.and_eq_true_iff.mp i
-    exact int_fit (h.elim (fun p => Arith.known p a) (fun p => Arith.known p b)) le
-  · rw [Fits]; exact ⟨h.elim Fits.pure Fits.pure,le⟩
-
 def beta (go : A → Option A) (p : P) (b arg : A) : Option A :=
-  match p with
-  | .lo x | .hi x => go (sub x arg b)
-  | _ => none
+  (instantiate p b arg).bind go
 
 theorem beta_ok {go p b arg x e v z bs} (ih : Sound go) (hb : Rep b e) (ha : Rep arg x)
     (ok : beta go p b arg = some z) (bind : bindArgs p x = some bs)
     (r : Run .eval (replace (dict bs) e) v) : Rep z v := by
-  cases p <;> try cases ok
-  all_goals
-    rw [bindArgs] at bind
-    split at bind <;> try contradiction
-    cases bind
-    exact ih (subst_ok hb ha _) ok r
+  obtain ⟨_,hi,hz⟩ := Option.bind_eq_some.mp ok
+  exact ih (instantiate_ok hb ha hi bind) hz r
+
+def zeroCost (go : A → Option A) : Cost.Model := fun a => (fun v => (v,.num 0)) <$> go a
+
+theorem zeroCost_ok {go} (ih : Sound go) : Fold.Reflects (zeroCost go) := by
+  intro a e z v h ok r
+  obtain ⟨_,hv,rfl⟩ := Option.map_eq_some.mp ok
+  exact ih h hv r
 
 def fallback (go : A → Option A) (fs : S) (p : P) (b : A) (a : S) : Option A :=
   match beta go p b (.data a) with
@@ -72,6 +57,8 @@ def invoke (go : A → Option A) (f a : A) : Option A :=
   | .data s, .data x => A.data <$> project s x
   | .prim op, .data x => A.data <$> primitive op x
   | .cell none (.data (.obj fs)) (.lam p b), .data x => fallback go fs p b x
+  | .prim "Fold",.lam p b => some (.ap (.prim "Fold") (.lam p b))
+  | .ap (.prim "Fold") (.lam p b),.data x => Prod.fst <$> Fold.budget (zeroCost go) p b x
   | _,_ => none
 
 theorem no_builtin {go f a b op} (h : invoke go f a = some b)
@@ -79,8 +66,7 @@ theorem no_builtin {go f a b op} (h : invoke go f a = some b)
   cases r <;> try cases h
   case data h => cases h.pure
   case prim =>
-    cases a <;> try cases h
-    simp at mem; rcases mem with rfl|rfl|rfl <;> cases h
+    simp at mem; rcases mem with rfl|rfl|rfl <;> cases a <;> cases h
 
 theorem invoke_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
     (ok : invoke go f a = some b) (r : Run .call (.ap g x) v) : Rep b v := by
@@ -104,6 +90,14 @@ theorem invoke_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
     cases hf
     exact .data (prim_call ha.info e r)
   · exact fallback_ok ih hf ha ok r
+  · cases hf; cases ok
+    rw [Fold.partial_result r]
+    exact .ap .prim ha
+  · obtain ⟨_,h,rfl⟩ := Option.map_eq_some.mp ok
+    cases hf with | ap left right =>
+    cases left
+    cases right with | lam body =>
+    exact Fold.budget_result (zeroCost_ok ih) ha.info body h r
 
 theorem app_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
     (ok : (go f).bind (fun fn => (go a).bind (invoke go fn)) = some b)
@@ -130,17 +124,6 @@ theorem array_map {f : E} {s t : S} (xs ys : List E)
         obtain ⟨he,hs⟩ := ih ys (fun _ m => els _ (.tail _ m)) ht
         simp only [List.length_cons,he,true_and,List.forall_mem_cons]
         exact ⟨one (els x (.head _)) hx,hs⟩
-
-theorem arr_inj {xs ys : List E} (h : arr xs = arr ys) : xs = ys := by
-  induction xs generalizing ys with
-  | nil => cases ys <;> cases h; rfl
-  | cons x xs ih =>
-    cases ys with
-    | nil => cases h
-    | cons y ys =>
-      change E.cell none x (arr xs) = E.cell none y (arr ys) at h
-      injection h with _ hx ht
-      rw [hx,ih ht]
 
 theorem applied_map {f g : E} (r : Run .eval (.ap (.fn "Map") f) g) :
     ∃ u, g = .ap (.fn "Map") u ∧ Run .eval f u := by
@@ -175,6 +158,7 @@ theorem map_ok {go f a g x v fn n s t} (ih : Sound go)
     generalize eqf : E.ap (.fn "Map") u = callee at rc
     cases rc <;> try contradiction
     case lookup => unfold table at eqf; split at eqf <;> contradiction
+    case fold => simp at eqf
     case map rm =>
       cases eqf
       cases arr_inj eq

@@ -1,0 +1,4 @@
+SUM = <Fold> {[total, x]: total + x};
+BASKETS = [[120, 80], [], [30, 20, 10]];
+SUBTOTALS = <<Map> {xs: <SUM> [0, xs]}> BASKETS;
+{"subtotals": SUBTOTALS, "total": <SUM> [0, SUBTOTALS]}

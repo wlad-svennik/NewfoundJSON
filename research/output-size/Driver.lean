@@ -50,8 +50,8 @@ def readData (s : String) : Except String E := do
   let ([],e) ← Text.parse s | throw "expected JSON data"
   dataValue e
 
-/-- Fold is a checked outer form. User-defined globals named Fold still
-    resolve normally. The step cannot capture INPUT or the loop itself. -/
+/-- Compatibility with the original three-element checked form and its
+    accounting. Ordinary curried Fold uses the same path as Map below. -/
 def prepareFold (schema : S) (args : E) (fuel : Nat) : Except String Fold.Plan := do
   let .many n item := schema | throw "Fold needs an array schema with maxItems"
   if n.val > 4096 then throw "Fold planning limit is 4096 items"
@@ -73,9 +73,24 @@ inductive Checked where
   | metered (p : Cost.Plan)
   | fold (p : Fold.Plan)
 
+/-- Fold scans a particular schema's finite prefix lengths. Do not expose
+    a mixed formula whose other terms still contain adjustable parameters. -/
+def usesFold : E → Bool
+  | .fn "Fold" => true
+  | .ref _ t | .lam _ t | .obj t => usesFold t
+  | .ap a b | .cell _ a b => usesFold a || usesFold b
+  | _ => false
+
+def reportBound (p : Plan) (b : B) : B :=
+  if usesFold p.term || p.defs.any (fun d => usesFold d.2) then .num b.val else b
+
+theorem reportBound_value (p : Plan) (b : B) : (reportBound p b).val = b.val := by
+  unfold reportBound
+  split <;> rfl
+
 def Checked.bounds : Checked → B × Option B
-  | .plain p => (p.bound,none)
-  | .metered p => (p.size.bound,some p.bound)
+  | .plain p => (reportBound p p.bound,none)
+  | .metered p => (reportBound p.size p.size.bound,some (reportBound p.size p.bound))
   | .fold p => (.num p.budget.bytes,some (.num p.budget.work))
 
 structure Request where
@@ -97,7 +112,8 @@ def request (line : String) : Except String Request := do
   let metered := work || cap.isSome
   let (ds,t) ← Text.parse src
   let plan ← match ds,t with
-    | [], .ap (.g "Fold") args => Checked.fold <$> prepareFold s args fuel
+    | [], .ap (.fn "Fold") args@(.cell none _ (.cell none _ (.cell none _ .nil))) =>
+      Checked.fold <$> prepareFold s args fuel
     | _, _ => do
       let p ← prepareParsed s ds t fuel
       if metered then Checked.metered <$> Cost.certify p fuel else pure (.plain p)

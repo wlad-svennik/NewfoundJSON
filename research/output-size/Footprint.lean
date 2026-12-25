@@ -1,4 +1,4 @@
-import GateSize
+import Symbolic
 
 namespace Wire.Cost
 open Bridge Native

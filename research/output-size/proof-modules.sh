@@ -4,8 +4,8 @@
 transfer=../duplication-depth/native-transfer
 sed '/^import DepthSize$/d' "$transfer/Decimal.lean" > .build/Decimal.lean
 proofs=(Decimal FloatRange Growth Wire Bounds Scale FormatSize FloatSize Arithmetic
-        Symbolic Lookup MergeCost MergeShape Primitives Routing Analyse GateSize
-        Footprint Meter MeterTrace CallBudget Combinators ExecutionCost WorkPlan
+        Symbolic Lookup MergeCost MergeShape Primitives Footprint FoldShape FoldLogic Routing Analyse GateSize
+        Meter MeterTrace CallBudget Combinators ExecutionCost WorkPlan
         Replay ReplayControl NativeWork Fold)
 
 proof_root() {

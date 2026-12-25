@@ -23,3 +23,6 @@ print('Matched',len(floats),'float literals')
 n=200000
 verify('<<Map> {x:x*x+3}> ['+','.join(map(str,range(n)))+']')
 print('Matched Map over',n,'integers')
+n=100000
+verify('<<Fold> {[a,x]:a+x}> [0,['+','.join(['1']*n)+']]')
+print('Matched Fold over',n,'integers')

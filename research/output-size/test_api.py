@@ -88,6 +88,83 @@ class PythonApiTests(unittest.TestCase):
             self.assertEqual((b.work, b.admitted), (bound, name == "cached.nfj"))
 
 
+class BuiltinFoldTests(unittest.TestCase):
+    def test_curried_fold_and_budgets(self):
+        src = "F=Fold; ADD={[a,x]:a+x}; SUM=<F> ADD; 0 <SUM> INPUT"
+        b = nfj.analyze(src, ROWS)
+        self.assertEqual(b.output_bytes, 19)
+        self.assertEqual(b.work_formula, str(b.work))
+        with nfj.compile(src, ROWS, max_output_bytes=b.output_bytes, max_work=b.work) as plan:
+            self.assertEqual(plan.run([]), 0)
+            self.assertEqual(plan.run([1, -3, 4]), 2)
+            self.assertLessEqual(plan.measure([999]*8).work, b.work)
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile(src, ROWS, max_work=b.work-1)
+
+    def test_inside_map_and_fold(self):
+        matrix = dict(ROWS, items=ROWS)
+        cases = [
+            ("SUM=<Fold> {[a,x]:a+x}; <<Map> {row:<SUM> [0,row]}> INPUT", [3,0,7]),
+            ("<<Fold> {[total,row]: <<Fold> {[a,x]: a+x}> [total,row]}> [0,INPUT]", 10),
+        ]
+        for src, expected in cases:
+            with nfj.compile(src, matrix) as plan:
+                r = plan.measure([[1,2],[],[3,4]])
+                self.assertEqual(r.value, expected)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+                self.assertLessEqual(r.work, plan.bounds.work)
+
+    def test_substitution_and_dynamic_inputs(self):
+        src = ("let k=2 in let total=<<Fold> {[a,x]:a+k*x}> "
+               "[1,<<Map> {x:x+1}> INPUT] in {\"score\":total}")
+        with nfj.compile(src, ROWS) as p:
+            self.assertEqual(p.run([1,2,3]), {"score":19})
+        for src, expected in [
+            ("<<Fold> {[a,x]:a-x}> [INPUT,[1,2,3]]", 4),
+            ("<<Fold> {[a,x]:let a=3 in a+x}> [0,[INPUT]]", 13),
+            ("<<Fold> {[a,x]:a+x}> [INPUT,[]]", 10),
+        ]:
+            with nfj.compile(src, INT) as p:
+                self.assertEqual(p.run(10), expected)
+
+    def test_growing_results_and_refusal(self):
+        src = "<<Fold> {[a,x]:[a,a]}> [0,INPUT]"
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile(src, ROWS, max_output_bytes=1275)
+        self.assertEqual(nfj.check_size(src, ROWS), 1276)
+        with nfj.compile(src, ROWS) as p:
+            self.assertEqual(p.measure([1]*8).output_bytes, 1276)
+        for n in [300,4097]:
+            with self.assertRaises(nfj.Uncertified):
+                nfj.compile(src, dict(ROWS, maxItems=n))
+        with self.assertRaises(nfj.Uncertified):
+            nfj.compile("<<Fold> {[a,x]:{y:y}}> [0,INPUT]", ROWS)
+
+    def test_native_agreement_and_errors(self):
+        src = "REDUCE=<Fold> {[a,x]:a*2-x}; <REDUCE> [-1,INPUT]"
+        rng = random.Random(7)
+        with nfj.compile(src, ROWS) as plan:
+            for _ in range(20):
+                data = [rng.randint(-90, 90) for _ in range(rng.randrange(9))]
+                value = nfj.evaluate("INPUT="+json.dumps(data)+";"+src)
+                r = plan.measure(data)
+                self.assertEqual(value, r.value)
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+        with nfj.compile("<<Fold> {[a,x]:a/x}> [1,INPUT]", ROWS) as p:
+            with self.assertRaisesRegex(nfj.EvaluationError, "division by zero"):
+                p.run([1,0,3])
+            self.assertEqual(p.run([2]), 0.5)
+
+    def test_invoice_summary(self):
+        src, schema, data = example("11-line-totals", "summary.nfj")
+        with nfj.compile(src, schema, max_output_bytes=247, max_work=29113) as plan:
+            result = plan.measure(data)
+            self.assertEqual(result.value, {"currency": "GBP", "totalCents": 6688})
+            self.assertEqual(result.work, 349)
+            self.assertEqual(plan.run(data*50)["totalCents"], 334400)
+
+
 class FoldTests(unittest.TestCase):
     def test_add_empty_and_prefixes(self):
         with nfj.compile(SUM, ROWS, max_output_bytes=19, max_work=407) as p:

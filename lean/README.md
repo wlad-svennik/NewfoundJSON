@@ -2,7 +2,7 @@
 
 Every expression accepted by the formal level checker has **no infinite reduction sequence** under `NewfoundJSON.Language.Reduce`. The theorem allows reduction under a lambda, in its argument and in either branch of a conditional. It assumes no evaluation strategy, fuel bound or sandbox.
 
-[NewfoundJSON.lean](NewfoundJSON.lean) is the entire proof. It uses Lean 4.19.0 and the bundled standard library. The seven [example certificates](Certificates.lean) are separate from the proof.
+[NewfoundJSON.lean](NewfoundJSON.lean) is the entire proof. It uses Lean 4.19.0 and the bundled standard library. The eight [example certificates](Certificates.lean) are separate from the proof.
 
 ## Check it
 
@@ -50,11 +50,12 @@ The application case follows immediately. The substantive work is to prove that 
 2. **Binding.** The substitution lemmas handle arbitrarily nested tuple patterns. A high binder needs reducibility at its assigned height. A low variable can occur at many heights because `Matches.low` requires [finitary values](../README.md#the-stratification-rule) at runtime. The lemma `Data.red` proves that their formal representations belong to every $R_n$.
 3. **Arbitrary reduction order.** A beta redex might first reduce inside the function body or the argument. The proof of `red_beta` uses accessibility of both. `sn_reflect` and a matching data witness supply accessibility of the open body.
 4. **Arrays and objects.** The auxiliary relation `Step` permits extra projections from a pair. This makes reducibility pass to components. The tail case of `red_mapper` then follows by accessibility. Object lookup recovers reducibility one height lower. `Mix.red` proves that reassembling and recursively merging fields preserves reducibility.
-5. **Direct operations.** `Language.simulate` converts each `Reduce` step into a **nonempty** path of auxiliary steps. In particular, `map_path` handles a whole array in one source contraction, including the empty array. `Language.transfer` proves accessibility for direct reductions.
+5. **Left folds.** `foldTerm` expands a fold into successive calls on pairs. Given a callback in $R_{n+1}$ and a seed and array in $R_n$, `red_foldTerm` projects out the head and tail and applies the callback to the pair of the accumulator and head. The new accumulator is back in $R_n$, so induction continues on the tail. `red_folder` handles a partially applied fold, including reductions inside the callback and the argument.
+6. **Direct operations.** `Language.simulate` converts each `Reduce` step into a **nonempty** path of auxiliary steps. In particular, `map_path` handles a whole array in one source contraction, including the empty array. `Language.transfer` proves accessibility for direct reductions.
 
 ## Formal scope
 
-The formal language keeps binding structure, signed levels, pattern shapes, high and low substitution, arrays, objects and fallback functions, application, conditionals, curried Map and nested merges. Acyclic globals are expanded at their uses. Their independent shifts are justified by the global case of `fundamental`.
+The formal language keeps binding structure, signed levels, pattern shapes, high and low substitution, arrays, objects and fallback functions, application, conditionals, curried Map and Fold, and nested merges. Acyclic globals are expanded at their uses. Their independent shifts are justified by the global case of `fundamental`.
 
 The model erases key names and scalar payloads. A lookup may select any existing field. An object with a fallback may also take that fallback. A scalar primitive may return an atom, and a conditional may select either branch. `Mix` permits arbitrary finite selections, combinations and reassemblies of the inputs. These choices let the proof ignore what specific number, key or collision policy is used.
 
@@ -62,7 +63,7 @@ The [native Lean evaluator](../native/README.md#what-lean-proves) uses this theo
 
 ## Reproduce the examples
 
-The certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, shadowing and the [local binding swap](../README.md#local-bindings). The first four use the [NewfoundJSON source snapshot](https://github.com/wlad-svennik/NewfoundJSON/tree/a682c7b84fb09e4469de0f40e79fcade7fdfd18c). Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones. The swap checks the nested lambda applications produced by expanding both forms of `let`.
+The certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, shadowing and the [local binding swap](../README.md#local-bindings). The [subtotals certificate](../examples/subtotals.nfj) uses a partially applied Fold inside Map and again on the result. Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones. The swap checks the nested lambda applications produced by expanding both forms of `let`.
 
 The optional [exporter](export_examples.py) uses Python 3.10+ and imports the parser from a trusted local checkout. It expands closed globals by Lean definitions and converts variables to de Bruijn indices. It does not embed Python evaluation results. The generated proofs use Lean's `decide` on the formal checker. The exporter itself is outside Lean's trusted proof.
 
