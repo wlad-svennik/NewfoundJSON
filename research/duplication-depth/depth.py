@@ -84,8 +84,8 @@ class Analysis:
         self.number[id(e)] = i
         self.sites.append(e)
         if isinstance(e, nf.Var):
-            if e.is_global and e.name == "Fold":
-                raise DepthError("Fold is outside the polynomial fragment")
+            if e.is_global and e.name in {"Filter", "Fold"}:
+                raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 return set()
             self.uses[0 if e.is_global else env[e.name], e.name].append(i)
@@ -226,8 +226,8 @@ class Analysis:
 
     def install(self, e, i, h, dst):
         if isinstance(e, nf.Var):
-            if e.is_global and e.name == "Fold":
-                raise DepthError("Fold is outside the polynomial fragment")
+            if e.is_global and e.name in {"Filter", "Fold"}:
+                raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 self.emit(dst, Tag("B", i, h))
             # Other occurrences receive facts from their binding or a copy.

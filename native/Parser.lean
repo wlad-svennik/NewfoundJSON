@@ -1,7 +1,7 @@
 import Lexer
 namespace Native.Text
 open Bridge
-def builtins := ["Map","Fold","Merge","If","And","Or","Not","LT","GT","LE","GE"]
+def builtins := ["Map","Fold","Filter","Merge","If","And","Or","Not","LT","GT","LE","GE"]
 def isVar (s : String) := localStart s.front && !["true","false","null"].contains s
 
 def precedence : List String → Nat
@@ -100,6 +100,13 @@ def bindingStart : List String → Bool
   | _ => false
 
 
+/-- {e} introduces an object field one level down and projects it
+    through an ordinary low binder. No token can name the empty local.
+    Only the argument of this generated binder defers its purity check. -/
+def promote (e : E) : E :=
+  .ap (.lam (.lo "") (.ap (.v "") (.lit "str" "")))
+      (.obj (.cell (some "") e .nil))
+
 inductive Val where
   | block (b : Block)
   | tm (x : E)
@@ -110,7 +117,7 @@ abbrev Stack := List Val × Bindings
 inductive Op where
   | beginBlock | endBlock | store (update : Bool) | loop
   | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | letOp | defn
-  | empty | emptyObj | firstField | field | last | cons | pLast | pCons
+  | promote | empty | emptyObj | firstField | field | last | cons | pLast | pCons
 
 def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   let bad := Except.error "invalid syntax stack"
@@ -131,13 +138,14 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   | .key,vs => .ok (.name (t.drop 1)::vs,s.2)
   | .builtin,vs => .ok (.tm (.fn t)::vs,s.2)
   | .value,vs =>
-    -- Fold was previously a legal user global. Honour an earlier binding.
-    if t == "Fold" && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::vs,s.2)
+    -- Honour earlier definitions of formerly available global names.
+    if (t == "Fold" || t == "Filter") && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::vs,s.2)
     else (literal t).map (fun x => (.tm x::vs,s.2))
   | .binder,vs =>
     if isVar t then .ok (.pat (.lo t)::vs,s.2)
     else if t.startsWith "$" then .ok (.pat (.hi t)::vs,s.2)
     else .error s!"expected binder, found '{t}'"
+  | .promote,.tm x::vs => .ok (.tm (promote x)::vs,s.2)
   | .neg,.tm x::vs => .ok (.tm (.ap (.fn "neg") x)::vs,s.2)
   | .app,.tm x::.tm f::vs => .ok (.tm (.ap f x)::vs,s.2)
   | .infixOp,.tm y::.tm f::.tm x::vs =>
@@ -188,7 +196,7 @@ def plan (ts : List String) (task : Task) : Move task :=
   match task with
   | .top =>
     if rest.headD "" == "=" then
-      if !t.front.isUpper || (builtins.contains t && t != "Fold") then .fail s!"invalid definition '{t}'"
+      if !t.front.isUpper || (builtins.contains t && t != "Fold" && t != "Filter") then .fail s!"invalid definition '{t}'"
       else .shift .name [.eat "=", .expr 1, .eat ";", .act .defn, .top] (by decide)
     else .expand .nop [.expr 1] (by decide)
   | .expr k => .expand .nop [.atom,.more k false] (by simp [weight,rank])
@@ -258,6 +266,8 @@ def plan (ts : List String) (task : Task) : Move task :=
     else .fail s!"expected ']', found '{t}'"
   | .object first =>
     if first && t == "}" then .shift .emptyObj [] (by decide)
+    else if first && rest.headD "" != ":" && !bindingStart ts then
+      .expand .nop [.expr 1,.eat "}",.act .promote] (by simp [rank,weight])
     else if t.startsWith "\"" then .shift .key [.eat ":",.expr 1,.oTail] (by decide)
     else .expand .nop [.pat,.eat ":",.expr 1,.eat "}",.act .lam] (by simp [rank,weight])
   | .oTail =>

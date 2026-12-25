@@ -142,6 +142,8 @@ def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
     if h : callable v then .ok ⟨_, .partialMap h⟩ else .error "Map expects a function or object"
   | "Fold", v =>
     if h : callable v then .ok ⟨_, .partialFold h⟩ else .error "Fold expects a function or object"
+  | "Filter", v =>
+    if h : callable v then .ok ⟨_, .partialFilter h⟩ else .error "Filter expects a function or object"
   | name,arg =>
     if h : tags name = .prim then
       match eq : scalarEval name arg with
@@ -199,6 +201,15 @@ def dispatch (f a : E) (go : Next f a) : Reply f a :=
     | some ⟨(seed,xs),eq⟩ => by
       subst a
       exact runFold g seed xs go
+  | .ap (.fn "Filter") g =>
+    match asArray a with
+    | none => .error "Filter expects an array"
+    | some ⟨xs,eq⟩ => by
+      subst a
+      exact do
+        let ⟨bs,h⟩ ← mapItems (E.ap g) xs (fun x hx => go (.ap g x) (.test hx))
+        let some ⟨ys,s⟩ := select xs bs | throw "Filter predicate must return a boolean"
+        return ⟨arr ys,.filter h s⟩
   | objVal =>
     match asTable objVal with
     | none => .error "expected a function or object"

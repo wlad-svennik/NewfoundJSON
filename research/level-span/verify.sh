@@ -20,7 +20,7 @@ sed -e 's/^import Main$/import Engine/' -e '/^import DepthSize$/d' \
 modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker
          MergeDepth Link Engine Laws Lexer Parser Decimal FloatRange Growth
          Span Blocks Ranks Polynomial Trace Potential Compose Overlay Builtin
-         Stable Scope Fundamental Upper State Square Witness Strict Work Hierarchy)
+         Stable Scope Promotion Fundamental Upper State Square Witness Strict Work Hierarchy)
 for module in "${modules[@]}"; do
     case "$module" in
         NewfoundJSON) root=../../lean ;;

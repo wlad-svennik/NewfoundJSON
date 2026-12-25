@@ -26,7 +26,7 @@ differences in the formalisation.
   avoiding a monotonicity assumption on arbitrary functions. The formal
   resource conclusions concern result size and rule count. The discussion
   of maximum intermediate value size below is on paper.
-* [Compose.lean](Compose.lean) uses a common bound `iterB` for `Map` and
+* [Compose.lean](Compose.lean) uses a common bound `iterB` for `Map`, `Filter` and
   `Fold`. The proof of `paid_iter` binds the preceding state once. An
   iterator at level $j+2$ repeats applications at level $j+1$, strictly
   below the ceiling. [Fundamental.lean](Fundamental.lean) assembles the
@@ -70,7 +70,7 @@ individual array encountered has length at most $M$.
 * Pattern matching and lookup select existing values. A merge may
   combine object fields but never concatenates arrays. Object field
   lists are internal and cannot be used as arrays.
-* `Map` preserves the length. `Fold` starts with an existing seed and
+* `Map` preserves the length. `Filter` can only delete entries. `Fold` starts with an existing seed and
   passes a pair to its step. The step itself obeys the same invariant.
 
 This is an induction over the evaluation tree, including intermediate
@@ -198,6 +198,14 @@ displayed lambda, with the previous term appearing **once as an
 argument**. The occurrence of $T$ that keeps the previous bound and the
 one passed into $F$ are occurrences of a variable.
 
+For a filter, apply the map argument to the array of predicate calls.
+The result itself is a sublist of the original argument. Induction on
+the sublist proof gives the same bound for the retained array, including
+its arity, expanded size and the behaviour of any functions it contains.
+The initial value of `iterB` dominates the argument bound. Monotonicity
+in the iteration count therefore suffices for both the results and the
+work of testing every item. See `partial_filter` in [Builtin.lean](Builtin.lean).
+
 For a fold, $A$ bounds the seed and each item. If $T$ covers the
 accumulator and work so far, $T+A+K_j(c)$ bounds the new pair. The call
 clause gives the next accumulator and its invocation cost. The summand
@@ -210,7 +218,7 @@ for it. In either case $L(T)\ge T$, so using the maximum possible length
 also bounds shorter and empty arrays. Evaluating the bound at zero input
 pays for storing the partial application, including its callback.
 
-At level one `Fold` and `Map` can only build a partial application
+At level one `Fold`, `Filter` and `Map` can only build a partial application
 at zero. There a linear size bound on the partial value suffices. At
 zero the bare primitive is just a constant. These cases avoid silently
 assuming a level below the chosen floor.

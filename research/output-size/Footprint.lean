@@ -76,7 +76,7 @@ def footprint : A → Option B
   | .prim _ | .var _ => some (.num 1)
   | .ref a | .lam _ a | .obj a => do return .plus (.num 1) (← footprint a)
   | .cell _ a b | .ap a b => do return .plus (.plus (.num 1) (← footprint a)) (← footprint b)
-  | .map a b => do return .plus (.plus (.num 3) (← footprint a)) (← footprint b)
+  | .map a b | .filter a b => do return .plus (.plus (.num 3) (← footprint a)) (← footprint b)
   | .branch c a b => do
     return .plus (.plus (.plus (.num 6) (← footprint c)) (← footprint a)) (← footprint b)
 
@@ -89,7 +89,7 @@ theorem footprint_ok {a e b} (h : Rep a e) (ok : footprint a = some b) :
   case ref i | lam i | obj i =>
     obtain ⟨_,ok,rfl⟩ := ok
     exact Nat.add_le_add_left (i ok) 1
-  case cell i j | ap i j | map i j =>
+  case cell i j | ap i j | map i j | filter i j =>
     obtain ⟨_,p,_,q,rfl⟩ := ok
     have a := i p
     have b := j q

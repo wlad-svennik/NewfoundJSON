@@ -84,6 +84,22 @@ theorem folded_hit {go p e x v} (ih : Runs go) (h : Hit (folded go p e x) v) :
   have els := pureItems hp.2
   exact .fold ((Fold.chain_iff els).mpr ⟨_,Fold.pure_run hp.1,reduceItems_hit ih h⟩)
 
+theorem filtered_hit {go g x v} (ih : Runs go) (h : Hit (filtered go g x) v) :
+    Run .call (.ap (.ap (.fn "Filter") g) x) v := by
+  unfold filtered at h
+  split at h <;> try cases h
+  rename_i u _
+  obtain ⟨_,a,b⟩ := next_hit h
+  obtain ⟨_,rfl,t⟩ := loop_hit ih a
+  unfold applyMask at b
+  split at b <;> try cases b
+  rename_i bs _
+  split at b <;> try cases b
+  rename_i ys _
+  obtain ⟨xs,rfl⟩ := u
+  rw [bs.property] at t
+  exact .filter t ys.property
+
 theorem dispatch_hit {go g x v} (ih : Runs go) (h : Hit (dispatch go g x) v) :
     Run .call (.ap g x) v := by
   unfold dispatch at h; split at h <;> try solve | cases h
@@ -100,6 +116,9 @@ theorem dispatch_hit {go g x v} (ih : Runs go) (h : Hit (dispatch go g x) v) :
   · exact folded_hit ih h
   · split at h <;> try solve | cases h
     cases h; exact .partialFold (by assumption)
+  · exact filtered_hit ih h
+  · split at h <;> try solve | cases h
+    cases h; exact .partialFilter (by assumption)
   · exact prim_hit h
 
 theorem invoke_hit {go f a g v arg} (ih : Runs go) (rf : Run .eval f g)

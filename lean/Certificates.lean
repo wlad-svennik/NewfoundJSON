@@ -103,6 +103,29 @@ theorem expression : Language.Terminates result := Language.checked_normalisatio
 
 end Subtotals
 
+namespace Paid
+
+-- Source SHA-256 7b67511510e85a1a10391585d054e08d738dd6ca38ec257e797cfbaa63b2e76b
+-- ORDERS
+def defn0 : Tm :=
+  (arrayT [(obj (arrayT [(con .atom), (con .atom)])), (obj (arrayT [(con .atom), (con .atom)])),
+  (obj (arrayT [(con .atom), (con .atom)]))])
+-- KEEP
+def defn1 : Tm :=
+  (lam .high (app (lam .low (app (var 0) (con .atom))) (obj (arrayT [(app (app (con .filter)
+  (var 0)) defn0)]))))
+def result : Tm :=
+  (app defn1 (lam .low (app (var 0) (con .atom))))
+def whole : Tm :=
+  (arrayT [defn0, defn1, result])
+
+theorem all_terms : SN whole := checked_SN (by decide)
+theorem expression : Language.Terminates result := Language.checked_normalisation (by decide)
+#print axioms all_terms
+#print axioms expression
+
+end Paid
+
 namespace Compass
 
 -- Source SHA-256 69b3a487b0bcc9623b4bb682ae27d403c0fb9e95644f5ffbd48e25664c515e44

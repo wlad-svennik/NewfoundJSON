@@ -73,6 +73,12 @@ theorem replay (m j : Nat) (hj : m ≤ j) : Replay (estimate m) (eval j) := by
         simp only at p q s; subst_vars
         exact branch_hit (replay_data again c a) (replay_data again h b)
           (replay_data again k d) r
+      case filter h k =>
+        obtain ⟨_,a,⟨_,_⟩,b,⟨n,s⟩,p,_,c,_⟩ := ok
+        simp only at p; subst_vars
+        exact filter_hit (fun hv => cur h a hv) (fun hv =>
+          ⟨(cur k b hv).1,(cur k b hv).2.info⟩)
+          (fun _ _ _ pf px hv => (again (.ap pf (.data px)) c hv).1) r
       case map h k =>
         obtain ⟨_,a,⟨_,_⟩,b,⟨n,s⟩,p,_,c,_⟩ := ok
         simp only at p; subst_vars

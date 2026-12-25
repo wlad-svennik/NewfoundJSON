@@ -115,7 +115,8 @@ theorem prim_ok {go s x op out} (runs : Runs go) (h : Fits s x)
   have enough : Within (fun _ => True) (fee op s).val (dispatch go (.fn op) x) := by
     have ne : op ≠ "Map" := by intro e; subst op; cases ok
     have nf : op ≠ "Fold" := by intro e; subst op; cases ok
-    rw [show dispatch go (.fn op) x = prim op x by simp [dispatch,ne,nf]]
+    have ns : op ≠ "Filter" := by intro e; subst op; cases ok
+    rw [show dispatch go (.fn op) x = prim op x by simp [dispatch,ne,nf,ns]]
     unfold prim
     refine charge (n:=0) (fee_ok h) ?_
     split

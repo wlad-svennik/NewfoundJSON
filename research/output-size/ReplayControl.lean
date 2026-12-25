@@ -95,12 +95,31 @@ theorem map_hit {go f g x v n s}
     generalize ea : arr xs = inputs at rc
     cases rc <;> try contradiction
     case lookup => unfold table at eq; split at eq <;> contradiction
-    case fold => simp at eq
+    case fold | filter => simp at eq
     case map rm =>
       cases eq
       cases arr_inj ea
       simp only [tree,invoke,give,next,pay,dispatch,show (tree go g).result = _ from a,
         show (tree go x).result = _ from b,call,if_true,mapped,read_array]
       exact loop_complete (fun _ m _ h => each _ _ _ p (els _ m) h) rm
+
+theorem filter_hit {go f g x v n s}
+    (hf : ∀ {u}, Run .eval g u → Hit (tree go g) u ∧ Rep f u)
+    (ha : ∀ {z}, Run .eval x z → Hit (tree go x) z ∧ Fits (.many n s) z)
+    (each : ∀ u y w, Rep f u → Fits s y → Run .eval (.ap u y) w → Hit (go (.ap u y)) w)
+    (r : Run .eval (.ap (.ap (.fn "Filter") g) x) v) :
+    Hit (tree go (.ap (.ap (.fn "Filter") g) x)) v := by
+  obtain ⟨u,xs,bs,ys,ru,call,ra,rm,sel,rfl⟩ := filtered_run r
+  obtain ⟨a,p⟩ := hf ru
+  obtain ⟨b,q⟩ := ha ra
+  rw [Fits] at q
+  obtain ⟨_,e,_,els⟩ := q
+  cases arr_inj e
+  simp only [tree,invoke,give,next,pay,dispatch,show (tree go g).result = _ from a,
+    show (tree go x).result = _ from b,call,if_true,filtered,read_array]
+  apply continue_hit (loop_complete (fun _ m _ h => each _ _ _ p (els _ m) h) rm)
+  simp only [applyMask,read_array]
+  simp only [sel.complete]
+  rfl
 
 end Wire.Cost

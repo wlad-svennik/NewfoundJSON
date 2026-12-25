@@ -158,13 +158,49 @@ theorem map_ok {go f a g x v fn n s t} (ih : Sound go)
     generalize eqf : E.ap (.fn "Map") u = callee at rc
     cases rc <;> try contradiction
     case lookup => unfold table at eqf; split at eqf <;> contradiction
-    case fold => simp at eqf
+    case fold | filter => simp at eqf
     case map rm =>
       cases eqf
       cases arr_inj eq
       obtain ⟨len,each⟩ := array_map _ _ all elem rm
       rw [Fits]
       exact ⟨_,rfl,len ▸ cap,each⟩
+
+theorem partial_filter {f g : E} (r : Run .eval (.ap (.fn "Filter") f) g) :
+    ∃ u, g = .ap (.fn "Filter") u ∧ Run .eval f u ∧ callable u = true := by
+  cases r with
+  | lazy hop rf _ => cases rf; simp at hop
+  | strict rf ra rc =>
+    cases rf
+    generalize eq : E.fn "Filter" = callee at rc
+    cases rc <;> try contradiction
+    case lookup => unfold table at eq; split at eq <;> contradiction
+    case partialFilter h => exact ⟨_,rfl,ra,h⟩
+    case scalar h _ => cases eq; cases h
+    case short h _ _ | both h _ _ _ => cases eq; simp at h
+    all_goals simp at eq
+
+theorem filtered_run {g x v} (r : Run .eval (.ap (.ap (.fn "Filter") g) x) v) :
+    ∃ u xs bs ys, Run .eval g u ∧ callable u = true ∧ Run .eval x (arr xs) ∧
+      Run .eval (arr (xs.map (E.ap u))) (arr bs) ∧ Select xs bs ys ∧ v = arr ys := by
+  cases r with
+  | lazy _ rf _ => obtain ⟨_,eq,_⟩ := partial_filter rf; contradiction
+  | strict rf ra rc =>
+    obtain ⟨u,rfl,ru,h⟩ := partial_filter rf
+    generalize eq : E.ap (.fn "Filter") u = callee at rc
+    cases rc <;> try contradiction
+    case lookup => unfold table at eq; split at eq <;> contradiction
+    case fold | map => simp at eq
+    case filter rm s =>
+      cases eq
+      exact ⟨_,_,_,_,ru,h,ra,rm,s,rfl⟩
+
+theorem fits_sublist {xs ys : List E} {n s} (h : Fits (.many n s) (arr xs))
+    (sub : ys.Sublist xs) : Fits (.many n s) (arr ys) := by
+  rw [Fits] at h ⊢
+  obtain ⟨_,e,b,m⟩ := h
+  cases arr_inj e
+  exact ⟨_,rfl,Nat.le_trans sub.length_le b,fun y hy => m y (sub.subset hy)⟩
 
 theorem if_call {c x y v}
     (r : Run .call (.ap (.fn "If") (arr [c,x,y])) v) :

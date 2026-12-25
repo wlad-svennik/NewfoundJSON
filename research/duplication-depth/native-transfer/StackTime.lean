@@ -177,6 +177,7 @@ theorem reduce_size {t op s z} (h : reduce t op s = .ok z) :
       have m := loop_size outer p items b
     first
     | omega
-    | (simp only [bytes,nodes,content,pins,pBytes,keyWidth,stepsSize,nameCost,List.map_nil,List.sum_nil,
-        show "neg".utf8ByteSize = 3 from rfl] at * <;> omega)
+    | (simp only [promote,bytes,nodes,content,pins,pBytes,keyWidth,stepsSize,nameCost,List.map_nil,List.sum_nil,
+        show "neg".utf8ByteSize = 3 from rfl, show "str".utf8ByteSize = 3 from rfl,
+        show "".utf8ByteSize = 0 from rfl] at * <;> omega)
 end Native.Text

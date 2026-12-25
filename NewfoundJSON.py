@@ -256,7 +256,7 @@ def fmt_pat(p: Pat) -> str:
 
 def fmt(e: Expr) -> str:
     if isinstance(e, Var):
-        return e.name
+        return e.name.removesuffix("#global") if e.is_global else e.name
     if isinstance(e, Lit):
         return json.dumps(e.val)
     if isinstance(e, UnaryOp):
@@ -276,6 +276,9 @@ def fmt(e: Expr) -> str:
     if isinstance(e, Lam):
         return "{" + f"{fmt_pat(e.pat)}: {fmt(e.body)}" + "}"
     if isinstance(e, App):
+        if (isinstance(e.fn, Lam) and e.fn.pat == PVar("") and
+                isinstance(e.arg, Obj) and len(e.arg.pairs) == 1):
+            return "{" + fmt(e.arg.pairs[0][1]) + "}"
         # Prefix calls group to the right. BinOp already supplies its own parentheses.
         return f"<{fmt(e.fn)}> {fmt(e.arg)}"
     raise TypeError(e)
@@ -315,7 +318,7 @@ def precheck_tokens(
 
 CMP_GLOBALS = {"LT", "GT", "LE", "GE"}
 LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
-BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Merge"} | CMP_GLOBALS
+BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Filter", "Merge"} | CMP_GLOBALS
 
 
 def pattern_names(pat: Pat):
@@ -371,9 +374,8 @@ class _Block:
 
 class Parser:
     def __init__(self, tokens: list[Token], budget: Budget | None = None):
-        # A pre-existing user global named Fold shadows the new primitive
-        # only after its definition. Give that global a fresh internal name.
-        self.fold_defined = False
+        # Earlier definitions can shadow primitives added after launch.
+        self.shadowed: set[str] = set()
         self.tokens = tokens
         self.budget = budget
         self.i = 0
@@ -418,7 +420,7 @@ class Parser:
         defs: list[tuple[str, Expr, tuple[Token, ...]]] = []
         while self.peek(0).kind == "UPPER" and self.peek(1).kind == "=":
             name_tok = self.eat("UPPER")
-            if name_tok.text in BUILTINS and name_tok.text != "Fold":
+            if name_tok.text in BUILTINS and name_tok.text not in {"Fold", "Filter"}:
                 raise SyntaxErr(f"pos {name_tok.pos}: cannot redefine built-in '{name_tok.text}'")
             self.eat("=")
             start = self.i
@@ -426,9 +428,9 @@ class Parser:
             end = self.i
             self.eat(";")
             name = name_tok.text
-            if name == "Fold":
-                self.fold_defined = True
-                name = "Fold#global"
+            if name in {"Fold", "Filter"}:
+                self.shadowed.add(name)
+                name += "#global"
             defs.append((name, rhs, tuple(self.tokens[start:end])))
         start = self.i
         expr = self.parse_expr()
@@ -521,7 +523,7 @@ class Parser:
             return Var(tok.text, is_strat=True, pos=tok.pos)
         if tok.kind == "UPPER":
             self.i += 1
-            name = "Fold#global" if tok.text == "Fold" and self.fold_defined else tok.text
+            name = tok.text + "#global" if tok.text in self.shadowed else tok.text
             return Var(name, is_global=True, pos=tok.pos)
         if tok.kind in ("STRING", "NUM"):
             self.i += 1
@@ -552,6 +554,9 @@ class Parser:
         # still an ordinary expression. Look past a possible tuple pattern.
         if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
             return True
+        return self.pattern_before(("=", ":"))
+
+    def pattern_before(self, delimiters: tuple[str, ...]) -> bool:
         i = 0
         if self.peek().kind == "[":
             depth = 0
@@ -567,7 +572,7 @@ class Parser:
             i = 1
         else:
             return False
-        return self.peek(i).kind in ("=", ":")
+        return self.peek(i).kind in delimiters
 
     def parse_steps(self, *, body: bool) -> _Block:
         block = _Block()
@@ -634,7 +639,7 @@ class Parser:
         if nxt == "}":
             self.eat("}")
             return Obj(())
-        if nxt == "STRING":
+        if nxt == "STRING" and self.peek(1).kind == ":":
             pairs: list[tuple[str, Expr]] = []
             fallback: tuple[Pat, Expr] | None = None
             while True:
@@ -658,13 +663,20 @@ class Parser:
                     raise SyntaxErr(f"pos {tok.pos}: expected key or fallback pattern, got {tok.kind!r}")
             self.eat("}")
             return Obj(tuple(pairs), fallback)
-        if nxt in ("LOWER", "STRAT", "["):
+        if self.pattern_before((":",)):
             pat = self.parse_pattern()
             self.eat(":")
             body = self.parse_expr()
             self.eat("}")
             return Lam(pat, body)
-        raise SyntaxErr(f"pos {self.peek().pos}: unexpected {nxt!r} after '{{'")
+        # A field lowers the level. Its wrapper is projected only after
+        # the low binder has validated the runtime value. The empty name
+        # is impossible in source, and the binder never scopes over e.
+        e = self.parse_expr()
+        self.eat("}")
+        if self.budget:
+            self.budget.alloc(7)
+        return App(Lam(PVar(""), App(Var(""), Lit(""))), Obj((("", e),)))
 
     def parse_pattern(self) -> Pat:
         tok = self.peek()
@@ -800,6 +812,8 @@ class _PurityChecker:
         return e
 
     def check_arg(self, pat: Pat, arg: Expr) -> None:
+        if isinstance(pat, PVar) and pat.name == "":
+            return  # Generated by {e}. bind_pat enforces the data check.
         if isinstance(pat, PTuple) and isinstance(arg, Array) and len(pat.pats) == len(arg.items):
             for sub_p, sub_a in zip(pat.pats, arg.items):
                 self.check_arg(sub_p, sub_a)
@@ -867,6 +881,9 @@ class _PurityChecker:
                     step = self.resolve(fn.arg)
                     clean = self.call(step, e.arg, self.infer(fn.arg), mapped=False)
                     return arg_pure and clean
+                if isinstance(op, Var) and op.is_global and op.name == "Filter":
+                    self.call(self.resolve(fn.arg), e.arg, self.infer(fn.arg), mapped=True)
+                    return arg_pure  # Selected elements come from the input.
                 if isinstance(op, Var) and op.is_global and op.name == "Map":
                     return self.call(self.resolve(fn.arg), e.arg, self.infer(fn.arg), mapped=True)
             return self.call(fn, e.arg, fn_pure, mapped=False)
@@ -952,6 +969,10 @@ def _is_partial_map(e: Expr) -> TypeGuard[App]:
     return isinstance(e, App) and isinstance(e.fn, Var) and e.fn.is_global and e.fn.name == "Map"
 
 
+def _is_partial_filter(e: Expr) -> TypeGuard[App]:
+    return isinstance(e, App) and isinstance(e.fn, Var) and e.fn.is_global and e.fn.name == "Filter"
+
+
 def _is_partial_fold(e: Expr) -> TypeGuard[App]:
     return isinstance(e, App) and isinstance(e.fn, Var) and e.fn.is_global and e.fn.name == "Fold"
 
@@ -960,7 +981,7 @@ def _is_callable(e: Expr) -> bool:
     return (
         isinstance(e, (Obj, Lam))
         or (isinstance(e, Var) and e.is_global and e.name in BUILTINS)
-        or _is_partial_map(e) or _is_partial_fold(e)
+        or _is_partial_map(e) or _is_partial_fold(e) or _is_partial_filter(e)
     )
 
 
@@ -1103,6 +1124,8 @@ def bind_pat(p: Pat, arg: Expr) -> dict[str, Expr] | None:
     for name, (is_strat, val) in matched.items():
         if not is_strat and not is_pure_json(val):
             if not free_vars(val):
+                if name == "":
+                    raise EvalErr("{e} requires a finitary JSON result")
                 raise EvalErr(
                     f"purity violation: plain binder '{name}' requires pure JSON "
                     f"(use '${name}' for closures), got {fmt(val)}"
@@ -1292,10 +1315,21 @@ def eval_expr(
                 acc = eval_expr(App(fn.arg, Array((acc, item))), genv, budget, _depth + 1)
             return acc
 
-        if isinstance(fn, Var) and fn.is_global and fn.name == "Map":
+        if isinstance(fn, Var) and fn.is_global and fn.name in ("Map", "Filter"):
             if _is_callable(arg):
                 return App(fn, arg)
-            return _stuck_call(fn, arg, "Map requires a function or object")
+            return _stuck_call(fn, arg, f"{fn.name} requires a function or object")
+
+        if _is_partial_filter(fn):
+            if not isinstance(arg, Array):
+                return _stuck_call(fn, arg, "Filter expects an array")
+            if budget is not None:
+                budget.alloc(len(arg.items) + 1)
+            tests = [eval_expr(App(fn.arg, item), genv, budget, _depth + 1)
+                     for item in arg.items]
+            if not all(isinstance(t, Lit) and isinstance(t.val, bool) for t in tests):
+                raise EvalErr("Filter predicate must return a boolean")
+            return Array(tuple(item for item, t in zip(arg.items, tests) if t.val))
 
         if _is_partial_map(fn):
             if not isinstance(arg, Array):

@@ -10,7 +10,7 @@ ITEMS = <INPUT> "items";
 <<Map> {item: {"order": ORDER, "item": item}}> ITEMS
 ```
 
-[Python API](../../newfoundjson/README.md) · [Bounded Fold](#bounded-left-fold) · [Execution cost](#execution-cost) · [14 work examples](WORK.md) · [Ten tight byte bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
+[Python API](../../newfoundjson/README.md) · [Filter](#filter) · [Bounded Fold](#bounded-left-fold) · [Execution cost](#execution-cost) · [14 work examples](WORK.md) · [Ten tight byte bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
 
 ## Run the checker
 
@@ -132,6 +132,7 @@ instructions, elapsed time or peak memory.
 | Scalar primitive, including comparison | Compact byte count of its argument, including array framing for a binary primitive |
 | Recursive Merge | Square of the node count of its two-element argument array |
 | Map | One unit per visited entry and one for the final terminator on completion, plus each callback application |
+| Filter | The same predicate traversal as Map, then one unit per entry for applying the Boolean mask |
 | Fold | Two units per item plus binding and evaluating the step body, and one for the terminator on completion |
 | If | Evaluate the guard and just the selected arm, after call setup |
 
@@ -183,6 +184,35 @@ schema calls for running the checker on the new contract.
 See [all fourteen work formulas and measurements](WORK.md). Run
 `python3 work_demo.py` to regenerate the table, or add `--compare-native`
 after building the ordinary interpreter.
+
+## Filter
+
+For `<<Filter> p> INPUT` the byte checker reuses the input array's
+maximum length and item shape. Any successful result is a sublist, so
+this bound holds even if the predicate is opaque. The work checker
+also needs a bound for testing an arbitrary item. It charges the full
+predicate traversal and then the selection pass. If evaluating a
+predicate fails, execution stops at that call. A non-Boolean result
+is reported when the mask is applied.
+
+For eight integers of at most three encoded bytes each, the following
+program has bounds of **40 bytes and 282 work units**.
+
+```text
+<<Filter> {x: x <GT> 0}> INPUT
+```
+
+Eight copies of `123` attain both bounds. Eight copies of `-10` take the
+same work and return `[]`, just two bytes. [API tests](test_api.py)
+check both cases and their quota thresholds.
+
+[Routing.lean](Routing.lean) proves the sublist size rule. The
+[work proof](Combinators.lean) reuses the callback bound from `Map`.
+[ReplayControl.lean](ReplayControl.lean) relates a successful native
+run to the same Boolean mask in the meter. The checker recognises the
+direct curried form. Higher-order uses may fall outside its fragment.
+`{e}` is analysed through its actual generated binding and lookup, so
+both are charged.
 
 ## Bounded left fold
 
@@ -394,7 +424,7 @@ A field named `💡` uses two Unicode escapes in the native output.
 
 The symbolic evaluator handles literal data, arrays, records, globals,
 literal and dynamic lookups, single-name `let`, lambdas and applications with
-low or high binders. It supports direct `<<Map> f> xs` over bounded arrays,
+low or high binders. It supports direct `<<Map> f> xs` and `<<Filter> p> xs` over bounded arrays,
 nested maps, [bounded folds](#bounded-left-fold), and `<If> [condition, yes, no]`. The condition need not be
 analysable. Only its two possible output branches affect this bound.
 An array of length at most n is analysed using one symbolic item.
@@ -440,7 +470,7 @@ never needs to render and measure a candidate output to justify admission.
 | [Lookup](Lookup.lean) | Literal and computed keys, including opaque data and integer-only lookup tables. |
 | [MergeCost](MergeCost.lean), [MergeShape](MergeShape.lean) | Additive bound and field-by-field simulation of recursive overlays. |
 | [Primitives](Primitives.lean) | Native scalar and merge dispatch. |
-| [Routing](Routing.lean) | Function dispatch, lookup fallbacks, preservation of array length by Map, and both paths through If. |
+| [Routing](Routing.lean) | Function dispatch, lookup fallbacks, preservation of array length by Map, sublists from Filter, and both paths through If. |
 | [Analyse](Analyse.lean) | Sound symbolic evaluation and transfer to the native evaluator with cached globals. |
 | [GateSize](GateSize.lean) | Executable validation, reusable plans and the admission theorem. |
 

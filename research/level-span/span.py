@@ -89,7 +89,7 @@ def main() -> None:
     except (OSError, nf.NewfoundJSONErr, RecursionError, ValueError) as exc:
         parser.error(str(exc))
     for name, r in rows.items():
-        label = "Fold" if name == "Fold#global" else name
+        label = name.removesuffix("#global")
         print(f"{label:18} [{r.low:3}, {r.high:3}]   span {r.width}")
     h = max(r.width for r in rows.values())
     print(f"Program span {h}. Output growth upper bound E_{max(h-1, 0)}(poly(n)) for fixed source.")

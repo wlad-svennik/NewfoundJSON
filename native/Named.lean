@@ -50,6 +50,7 @@ def tags : String → K
   | "If" => .pick
   | "Merge" => .merge
   | "Map" => .map
+  | "Filter" => .filter
   | "Fold" => .fold
   | _ => .prim
 

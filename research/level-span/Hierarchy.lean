@@ -1,6 +1,7 @@
 import Work
+import Promotion
 
-/- Principal results for the language with Fold, measured on fixed
+/- Principal results for the language with Fold, Filter and {e}, measured on fixed
    checked programs with an external data parameter INPUT. -/
 namespace Hierarchy
 open Bridge LevelSpan

@@ -60,10 +60,32 @@ and result all start at 0. Nesting a loop inside another therefore costs
 no further level by itself. The demo checks both examples and higher
 members of the same family against the predicted trees.
 
+## Callback results and selection
+
+Consider `{$f: {<$f> 1}}`. Relative to the outer lambda, the parameter
+is bound at −1. Inside the result braces the call sits at −2, so the
+callee is back at −1. The generated lookup uses level 0. The whole
+lambda therefore has span 2.
+
+[Promotion.lean](Promotion.lean) proves an exact statement about the
+parser's `promote` term. An evaluation returns `v` if and only if the
+inner expression returns `v` and `pureJSON v` holds. Linking globals
+and substituting arguments commute with this expansion. The interval
+at result level *k* includes *k* − 1, *k* + 1 and the full interval of
+the inner expression rooted at *k* − 1. Thus a small result cannot hide
+a high-level computation.
+
+`<<Filter> f> xs` and `<<Map> f> xs` have identical intervals. Their
+counted traces both contain every callback evaluation. A filter also
+requires [a Boolean decision for each item](../../native/Correspondence.lean).
+The retained items form an ordered sublist. [Builtin.lean](Builtin.lean)
+proves that even retained higher-order values obey their original bound.
+The strictness witnesses below still separate the enlarged classes.
+
 ## Statement
 
 Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a checked program
-$P$ in the [language with Fold](../../README.md#fold). Vary its input,
+$P$ in [NewfoundJSON](../../README.md), including `Fold`, `Filter` and `{e}`. Vary its input,
 a finite JSON tree of size $n$. Count repeated copies separately.
 
 **Upper bound.** For level span $H$ there is a polynomial $p_P$ such
@@ -101,6 +123,8 @@ within a given time bound is expressible is a separate question.
 
 | Result | Where to look |
 | --- | --- |
+| Data checks, level intervals and normalisation for `{e}` and `Filter` | [Promotion.lean](Promotion.lean), `promote_iff`, `promote_levels`, `filter_levels`, `promote_normalises` and `filter_normalises` |
+| Selection preserves the logical bound and charges all predicates | [Builtin.lean](Builtin.lean), `sublist_val` and `partial_filter` |
 | Execution of block bindings in source order agrees with their translation into nested applications | [State.lean](State.lean), `store_iff` and `block_iff` |
 | Exact interval conditions for assignments, loops and their enclosing blocks | [Blocks.lean](Blocks.lean), `assignment_levels`, `for_levels` and `loop_in_block` |
 | Exact extrema, and agreement between cached intervals and full global expansion | [Span.lean](Span.lean), `exact_bounds` and `program_eq` |
@@ -127,7 +151,7 @@ for data constructors, without validating literal spellings.
 [`sz` and `T`](Trace.lean) specify the units. Size counts expanded syntax
 nodes with UTF-8 lengths for literal tags, payloads and field names.
 Work counts rules in a successful [named derivation](../../native/Correspondence.lean),
-including eager definitions, calls and evaluation of map and fold bodies.
+including eager definitions, calls and evaluation of map, filter and fold bodies.
 Scalar arithmetic, lookup and recursive merge each take one dispatch
 event. `native_bound` uses the executable soundness theorem with an
 initial `INPUT` definition. Counting starts after binding the data.
@@ -145,7 +169,7 @@ and its comparison with System T remain a paper argument.
 ## Measuring the span
 
 Start each root at 0. Use the [core rules](../../lean/NewfoundJSON.lean)
-after desugaring `let` and arithmetic. An application raises the function
+after desugaring `let`, blocks, `{e}` and arithmetic. An application raises the function
 child by one, leaving the argument unchanged. Lambda bodies and object
 fields go down one. Array entries stay put. Include the object field-list
 terminator even for an empty object. Treat the external data parameter

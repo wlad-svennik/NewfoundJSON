@@ -89,6 +89,22 @@ def mapped (go : Runner) (g x : E) : R :=
   | none => fail "Map expects an array"
   | some z => loop go g z.val
 
+/-- Apply exactly the native mask, charging one extra event per item
+    after all predicates have returned. -/
+def applyMask (xs : List E) (flags : E) : R :=
+  pay xs.length <|
+    match asArray flags with
+    | none => fail "expected predicate results"
+    | some bs =>
+      match Bridge.select xs bs.val with
+      | none => fail "Filter predicate must return a boolean"
+      | some ys => give (arr ys.val)
+
+def filtered (go : Runner) (g x : E) : R :=
+  match asArray x with
+  | none => fail "Filter expects an array"
+  | some z => next (loop go g z.val) (applyMask z.val)
+
 /-- The checked fragment admits a function body with a data accumulator.
     Charge the loop and the invocation separately from substitution. -/
 def reduceItems (go : Runner) (p : P) (e a : E) : List E → R
@@ -110,7 +126,7 @@ def primFee (op : String) (x : E) : Nat :=
     only admits strict scalar primitives and Merge on this path. -/
 def prim (op : String) (x : E) : R :=
   pay (primFee op x) <|
-    if op ∈ ["If","And","Or","Map","Fold"] then fail "unsupported primitive"
+    if op ∈ ["If","And","Or","Map","Fold","Filter"] then fail "unsupported primitive"
     else match Native.primitive op x (fun _ _ => .error "unexpected callback") with
     | .ok v => give v.val
     | .error s => fail s
@@ -124,6 +140,8 @@ def dispatch (go : Runner) (g x : E) : R :=
   | .fn "Map" => if callable x then give (.ap (.fn "Map") x) else fail "Map expects a function or object"
   | .ap (.fn "Fold") (.lam p b) => folded go p b x
   | .fn "Fold" => if callable x then give (.ap (.fn "Fold") x) else fail "Fold expects a callback"
+  | .ap (.fn "Filter") f => filtered go f x
+  | .fn "Filter" => if callable x then give (.ap (.fn "Filter") x) else fail "Filter expects a callback"
   | .fn op => prim op x
   | _ => fail "expected a function or object"
 

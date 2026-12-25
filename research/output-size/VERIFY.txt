@@ -187,6 +187,9 @@ test_inside_map_and_fold (test_api.BuiltinFoldTests.test_inside_map_and_fold) ..
 test_invoice_summary (test_api.BuiltinFoldTests.test_invoice_summary) ... ok
 test_native_agreement_and_errors (test_api.BuiltinFoldTests.test_native_agreement_and_errors) ... ok
 test_substitution_and_dynamic_inputs (test_api.BuiltinFoldTests.test_substitution_and_dynamic_inputs) ... ok
+test_all_kept_and_all_dropped (test_api.FilterPlanTests.test_all_kept_and_all_dropped) ... ok
+test_filter_callback_and_composition (test_api.FilterPlanTests.test_filter_callback_and_composition) ... ok
+test_filter_errors_are_charged (test_api.FilterPlanTests.test_filter_errors_are_charged) ... ok
 test_add_empty_and_prefixes (test_api.FoldTests.test_add_empty_and_prefixes) ... ok
 test_amplification (test_api.FoldTests.test_amplification) ... ok
 test_error_then_recovery (test_api.FoldTests.test_error_then_recovery) ... ok
@@ -201,7 +204,7 @@ test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals
 test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 50 tests in 12.692s
+Ran 53 tests in 10.331s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

@@ -49,6 +49,7 @@ def check(build):
     sources += [four, (HERE.parent / "examples/grid.nfj").read_text(),
                 (repo / "examples/failover.nfj").read_text(),
                 (repo / "examples/overlay.nfj").read_text(),
+                "AT1={$f:{<$f> 1}}; <AT1> {n:n+1}",
                 "let x=3; x=x+1 in x", "let [x,[y,z]]=[1,[2,3]] in [x,y,z]",
                 "let x=2; x=x*x; x=x*x; x=x*x in x", "<3> 4", "1/0",
                 '<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]',
@@ -93,7 +94,8 @@ def check(build):
     print(f"{len(valid)} checked runs matched, {len(invalid)} invalid requests rejected, "
           "native payload substitution passed.")
 
-    rejected = [[6, "Fold"], [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
+    rejected = [[6, "Filter"], [6, "F=Filter; <<F> Not> [false]"],
+                [6, "Fold"], [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
     pairs = [[v["depth"],s] for v,s in zip(valid,sources,strict=True)]
@@ -107,11 +109,12 @@ def check(build):
     sub = [valid[0], valid[-2], invalid[0], invalid[-1], changed]
     if run_batch(sub, build, interpreted=True) != run_batch(sub, build):
         raise AssertionError("fallback certificate replay")
+    replay_count = len(sub)
     sub = [[3, four], [1, "<<Map> {x:x}> [0,1]"], *rejected]
     if run_batch(sub, build, lean_generator=True, interpreted=True) != run_batch(
             sub, build, lean_generator=True):
         raise AssertionError("fallback generation")
-    print("Compiled and interpreted drivers agree on 13 targeted cases.")
+    print(f"Compiled and interpreted drivers agree on {replay_count + len(sub)} targeted cases.")
     def stream(flag, lines):
         data = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in lines)
         out = subprocess.check_output([str(build / "nfj-depth"), flag], input=data.encode("utf-8"))
@@ -139,7 +142,7 @@ def check(build):
     if len(decisions) != len(sweep) or len(predictions) != len(sweep):
         raise AssertionError("missing or extra stream results")
     print(f"One-run minima matched {len(sweep)} bounded decisions on {len(programs)} sources.")
-    print("104 streaming results and five check-only decisions matched.")
+    print(f"{len(result)} streaming results and {len(items)} check-only decisions matched.")
     print(f"Lean generator matched {len(pairs)} checked runs and rejected {len(rejected)} negative cases.")
 
 

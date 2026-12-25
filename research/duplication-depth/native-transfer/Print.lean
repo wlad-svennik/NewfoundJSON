@@ -76,11 +76,15 @@ theorem printAux (e : E) (pretty : Bool) (d : Nat) (tail : Bool) (buf : String) 
     rw [render.eq_18 _ _ _ _ _ _ _ _ ne]
     simp (config := {zetaDelta := true}) only [op,if_true,if_false]
     widths
-  | case20 _ _ _ _ _ _ _ ne nx s ih ik =>
+  | case20 _ _ _ _ _ _ _ ih =>
+    simp only [nodes] at h
+    specialize ih (by omega)
+    rw [render.eq_19];widths
+  | case21 _ _ _ _ _ _ _ ne nx np s ih ik =>
     simp only [nodes] at h
     specialize ih (by omega)
     specialize ik (by omega)
-    rw [render.eq_19 _ _ _ _ _ _ _ ne nx];widths
+    rw [render.eq_20 _ _ _ _ _ _ _ ne nx np];widths
 
 def printBound (D : Nat) := (48+4*D)*D
 

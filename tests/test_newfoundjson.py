@@ -19,6 +19,71 @@ def render(src, **options):
     return json.loads(nj.fmt(nj.run(src, **options)))
 
 
+class CallbackAndFilterTests(unittest.TestCase):
+    def test_callback_result(self):
+        self.assertEqual(render('AT1 = {$f: {<$f> 1}}; <AT1> {x:x+1}'), 2)
+        self.assertEqual(render('let $f={x:[x,x]} in [{<$f> 1},{<$f> 2}]'), [[1,1],[2,2]])
+        self.assertEqual(render('let $f={x:{"":x}}; y={<$f> 3} in y'), {"":3})
+        self.assertEqual(render('let $f={x:x*2} in (a={<$f> 2}; a:={<$f> a}; a)'), 8)
+        self.assertEqual(nj.fmt(nj.run('{$f: {<$f> 1}}')), '{$f: {<$f> 1}}')
+
+    def test_braces_and_patterns(self):
+        self.assertEqual(render('[{}, {1}, {-2}, {"k"}, {true}, {null}, {[]}, {{}}]'),
+                         [{},1,-2,"k",True,None,[],{}])
+        self.assertEqual(render('let x=2 in [{x}, {[x]}, {[[x,x]]}, {x+1}, {let y=x in y}]'),
+                         [2,[2],[[2,2]],3,2])
+        self.assertEqual(render('<{[x,[y]]: {x+y}}> [1,[2]]'), 3)
+        self.assertEqual(render('<{"x":1,k:{k}}> "other"'), "other")
+        self.assertEqual(render('let box=3 in {{"r":box}}'), {"r":3})
+        for src in ('{1,2}', '{a:}', '{"k":1,2}', '{[x]:}', '{[1,2}:0}', '{1'):
+            with self.subTest(src=src), self.assertRaises(nj.SyntaxErr):
+                nj.run(src)
+
+    def test_guard_is_local_and_recursive(self):
+        for expr in ('{x:x}', '[1,{x:x}]', '{"k":[Map]}', '{"x":1,k:k}', '<Filter> Not'):
+            src = 'AT1={$f:{<$f> 1}}; <AT1> {n:' + expr + '}'
+            nj.run(src, check_only=True)
+            with self.subTest(expr=expr), self.assertRaisesRegex(nj.EvalErr, "finitary"):
+                nj.run(src)
+        for src in ('{$f:<$f> 1}', 'let $f={n:n} in <$f> 1', '{$x:{<$x> $x}}'):
+            with self.assertRaises(nj.StratErr):
+                nj.run(src)
+        with self.assertRaises(nj.PurityErr):
+            nj.run('{let x={z:z} in x}')
+        with self.assertRaises(nj.SandboxErr):
+            nj.run('{$f:{<$f> 1}}', sandbox=True)
+        self.assertEqual(render('<If> [true,2,{{x:x}}]'), 2)
+
+    def test_stable_filter(self):
+        self.assertEqual(render('<<Filter> {x:x <GT> 0}> [3,0,3,-2,4]'), [3,3,4])
+        self.assertEqual(render('<<Filter> {x:1/0}> []'), [])
+        self.assertEqual(render('<<Filter> {"ok":true,k:false}> ["ok","no","ok"]'), ["ok","ok"])
+        self.assertEqual(render('<<Filter> {[x,y]:x==y}> [[1,2],[2,2]]'), [[2,2]])
+        self.assertEqual(render('let a=<<Filter> Not> [false,true] in a'), [False])
+        self.assertEqual(render('<<Filter> {n:n <GE> 0}> [0,-1]', sandbox=True), [0])
+        self.assertEqual(render('Filter={x:x+1}; <Filter> 41'), 42)
+        self.assertEqual(nj.fmt(nj.run('Filter={x:x}; {y:<Filter> y}')), '{y: <Filter> y}')
+
+    def test_filter_composition(self):
+        self.assertEqual(render('POS=<Filter> {x:x <GT> 0}; <<Map> POS> [[1,-1],[],[-2,3]]'),
+                         [[1],[],[3]])
+        self.assertEqual(render('let $p={n:n <GT> 1} in {<<Filter> $p> [0,2,1,3]}'), [2,3])
+        self.assertEqual(render('<<Fold> {[s,x]:s+x}> [0,<<Filter> {n:n <GT> 0}> [-3,1,2]]'),3)
+        self.assertEqual(render('<<<Fold> {[$a,$x]:$x}> [Not,<<Filter> {$f:{<$f> 1}}> '
+                                '[{n:n==1},{n:n==0}]]> 1'), True)
+
+    def test_filter_failures(self):
+        for src in ('<Filter> 3', '<<Filter> Not> 3', '<<Filter> {n:1}> [1]',
+                    '<<Filter> {x:null}> [1]', '<<Filter> {x:{z:z}}> [1]',
+                    '<<Filter> {x:1/x}> [0]'):
+            with self.subTest(src=src), self.assertRaises(nj.EvalErr):
+                nj.run(src)
+        with self.assertRaises(nj.PurityErr):
+            nj.run('let x=<<Filter> {$f:true}> [{n:n}] in x')
+        with self.assertRaises(nj.BudgetErr):
+            nj.run('<<Filter> {n:false}> [1,2,3,4,5]', budget=nj.Budget(max_steps=16))
+
+
 class LexerAndParserTests(unittest.TestCase):
     def test_token_classes_and_positions(self):
         src = 'A = [x, $f, "a--b", true, null, 2e-1]; -- ignored\nA != -1'

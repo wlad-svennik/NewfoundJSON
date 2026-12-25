@@ -39,13 +39,14 @@ Checking Parser
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
-....................................................................
+..........................................................................
 ----------------------------------------------------------------------
-Ran 68 tests in 1.582s
+Ran 74 tests in 1.029s
 
 OK
-336/336 matched, 187 values, 28 successful checks, 121 matched rejections
+385/385 matched, 209 values, 33 successful checks, 143 matched rejections
 Matched 26287 float literals
 Matched Map over 200000 integers
+Matched Filter over 200000 integers
 Matched Fold over 100000 integers
 Matched a local update over 100000 integers

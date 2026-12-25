@@ -12,6 +12,8 @@ Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
 'Certificates.Overlay.expression' depends on axioms: [propext, Quot.sound]
 'Certificates.Subtotals.all_terms' depends on axioms: [propext, Quot.sound]
 'Certificates.Subtotals.expression' depends on axioms: [propext, Quot.sound]
+'Certificates.Paid.all_terms' depends on axioms: [propext, Quot.sound]
+'Certificates.Paid.expression' depends on axioms: [propext, Quot.sound]
 'Certificates.Compass.all_terms' depends on axioms: [propext, Quot.sound]
 'Certificates.Compass.expression' depends on axioms: [propext, Quot.sound]
 'Certificates.FourTurns.all_terms' depends on axioms: [propext, Quot.sound]

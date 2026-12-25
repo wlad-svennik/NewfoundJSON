@@ -239,6 +239,8 @@ theorem invoke_ok {f x v w} {F : D (i+1)} (q : V m (i+1) F f) (r : V m i a x)
   | short l h u => rw [Walk] at action; exact acts_on action r (.short l h u)
   | both l h u v => rw [Walk] at action; exact acts_on action r (.both l h u v)
   | partialFold v => rw [Walk] at action; exact acts_on action r (.partialFold v)
+  | partialFilter v => rw [Walk] at action; exact acts_on action r (.partialFilter v)
+  | filter t s => rw [Walk] at action; exact acts_on action r (.filter t s)
   | partialMap v => rw [Walk] at action; exact acts_on action r (.partialMap v)
   | fold v => rw [Walk] at action; exact acts_on action r (.fold v)
   | map v => rw [Walk] at action; exact acts_on action r (.map v)
@@ -279,6 +281,6 @@ theorem lazy_ok {op x v w} (l : op ∈ ["If","And","Or"])
     have b := (parts_root p.2.1 c).2
     have d := parts_root p.2.2.2.1 r
     exact ⟨d.1,Nat.succ_le_succ (Nat.add_le_add b d.2)⟩
-  | partialMap | partialFold | merge => simp at l
+  | partialMap | partialFilter | partialFold | merge => simp at l
 
 end Hierarchy

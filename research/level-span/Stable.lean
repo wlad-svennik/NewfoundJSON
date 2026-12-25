@@ -137,9 +137,16 @@ theorem stable_map {f xs} (h : Stable f) (l : Stable (arr xs)) :
     obtain ⟨u,w⟩ := Stable.cell.mp l
     exact Stable.cell.mpr ⟨Stable.ap.mpr ⟨h,u⟩,ih w⟩
 
+theorem stable_sublist {xs ys : List E} (s : ys.Sublist xs)
+    (h : Stable (arr xs)) : Stable (arr ys) := by
+  induction s with
+  | slnil => exact h
+  | cons _ _ ih => exact ih (Stable.cell.mp h).2
+  | cons₂ _ _ ih => exact Stable.cell.mpr ⟨(Stable.cell.mp h).1,ih (Stable.cell.mp h).2⟩
+
 theorem stable_run {phase e v} (t : Run phase e v) (s : Stable e) : Stable v := by
   induction t with
-  | literal | builtin | lambda | nil | partialFold | partialMap => exact s
+  | literal | builtin | lambda | nil | partialFold | partialMap | partialFilter => exact s
   | short | both | scalar => intro d _;rfl
   | global _ i => apply i;simpa [Stable,replace] using s
   | object _ i => exact Stable.obj.mpr (i (Stable.obj.mp s))
@@ -161,6 +168,7 @@ theorem stable_run {phase e v} (t : Run phase e v) (s : Stable e) : Stable v := 
     obtain ⟨u,v⟩ := Stable.ap.mp s
     exact i (stable_fold (Stable.ap.mp u).2 (Stable.cell.mp v).1
       (Stable.cell.mp (Stable.cell.mp v).2).1)
+  | filter _ sel _ => exact stable_sublist sel.sublist (Stable.ap.mp s).2
   | map _ i =>
     obtain ⟨u,v⟩ := Stable.ap.mp s
     exact i (stable_map (Stable.ap.mp u).2 v)

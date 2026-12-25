@@ -37,6 +37,7 @@ inductive K where
   | atom   -- arbitrary scalar
   | nil    -- empty array
   | map    -- curried Map
+  | filter -- curried Filter
   | fold   -- curried left fold
   | prim   -- scalar-valued primitive
   | pick   -- choose from the argument, e.g. If
@@ -324,6 +325,9 @@ inductive Step : Tm → Tm → Prop where
   | curryFold : Step (app (con .fold) f) (folder f)
   | fold : Step (app (folder f) (Language.array [a,Language.array xs])) (foldTerm f a xs)
   | curryMap : Step (app (con .map) f) (mapper f)
+  | curryFilter : Step (app (con .filter) f) (mapper f)
+  | keep : Step (app (mapper f) (pair x xs)) (pair x (app (mapper f) xs))
+  | drop : Step (app (mapper f) (pair x xs)) (app (mapper f) xs)
   | mapNil : Step (app (mapper f) (con .nil)) (con .nil)
   | mapCons : Step (app (mapper f) (pair x xs))
       (pair (app f x) (app (mapper f) xs))
@@ -348,6 +352,9 @@ theorem Step.subst {t u} (h : Step t u) (σ) : Step (sub σ t) (sub σ u) := by
     simp only [app,folder,sub,sub_array,List.map_cons,List.map_nil,sub_foldTerm]
     exact .fold
   | curryMap => exact .curryMap
+  | curryFilter => exact .curryFilter
+  | keep => exact .keep
+  | drop => exact .drop
   | mapNil => exact .mapNil
   | mapCons => exact .mapCons
   | merge m => exact .merge (m.subst σ)
@@ -539,6 +546,8 @@ theorem red_mapper {n f} (hf : Red n f) : Red n (mapper f) := by
           cases r with
           | arg e => exact ihf _ e (hf.next e) _ ha
         | right r => exact ia _ r (ha.next r)
+        | keep => exact red_pair (ha.next .fst) (ia _ .snd (ha.next .snd))
+        | drop => exact ia _ .snd (ha.next .snd)
         | mapNil => exact red_nil _
         | mapCons =>
           exact red_pair (hf.apply (ha.next .fst)) (ia _ .snd (ha.next .snd))
@@ -619,7 +628,7 @@ theorem red_con (c n) : Red n (con c) := by
       | right r => exact ia _ r (ha.next r)
       | scalar => exact red_atom _
       | pick => exact ha
-      | curryMap => exact red_mapper ha
+      | curryMap | curryFilter => exact red_mapper ha
       | curryFold => exact red_folder ha
       | merge m => exact m.red (ha.next .fst) (ha.next .snd)
 
@@ -860,6 +869,17 @@ theorem map_path (f : Tm) (xs : List Tm) :
     exact Relation.TransGen.trans (.single .mapCons)
       (lift_path ih (pair (app f x)) (fun e => .right e))
 
+/-- The auxiliary mapper allows either decision on each input cell.
+    The named rules below the erasure boundary check the actual Booleans. -/
+theorem filter_path (f : Tm) {ys xs : List Tm} (h : ys.Sublist xs) :
+    Path (app (mapper f) (array xs)) (array ys) := by
+  induction h with
+  | slnil => exact .single .mapNil
+  | cons _ _ ih => exact Relation.TransGen.trans (.single .drop) ih
+  | cons₂ x _ ih =>
+    exact Relation.TransGen.trans (.single .keep)
+      (lift_path ih (pair x) (fun e => .right e))
+
 /--
 A key-erased object with default is the pair of its table and its fallback.
 The real key determines which hit/miss rule applies. We allow either.
@@ -882,6 +902,10 @@ inductive Reduce : Tm → Tm → Prop where
   | no : Reduce (app (con .pick) (array [c, t, e])) e
   | fold : Reduce (app (app (con .fold) f) (array [a,array xs])) (foldTerm f a xs)
   | map : Reduce (app (app (con .map) f) (array xs)) (array (xs.map (app f)))
+  -- Erasure forgets Boolean values. Expose all predicate calls for
+  -- recursive descent, or contract to any ordered sublist for the result.
+  | tests : Reduce (app (app (con .filter) f) (array xs)) (array (xs.map (app f)))
+  | filter : ys.Sublist xs → Reduce (app (app (con .filter) f) (array xs)) (array ys)
   | merge : Mix a b z → Reduce (app (con .merge) (array [a,b])) z
 
 theorem simulate {x y} (r : Reduce x y) : Path x y := by
@@ -900,6 +924,8 @@ theorem simulate {x y} (r : Reduce x y) : Path x y := by
   | no => exact .tail (.tail (.tail (.single .pick) .snd) .snd) .fst
   | fold => exact .tail (.single (.left .curryFold)) .fold
   | map => exact Relation.TransGen.trans (.single (.left .curryMap)) (map_path _ _)
+  | tests => exact Relation.TransGen.trans (.single (.left .curryFilter)) (map_path _ _)
+  | filter h => exact Relation.TransGen.trans (.single (.left .curryFilter)) (filter_path _ h)
   | merge h => exact .single (.merge (.rhead h))
 
 abbrev Terminates (t : Tm) := Acc (fun u v => Reduce v u) t

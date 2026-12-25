@@ -37,6 +37,13 @@ def estimate : Nat → Model
       let s ← asData (some l.1)
       let t ← asData (some r.1)
       return (.data (joinShape s t), .plus (.num 3) (.plus guard.2 (.peak l.2 r.2)))
+    | .filter f x =>
+      let u ← model f
+      let v ← model x
+      let p ← asList (some v.1)
+      let z ← model (.ap u.1 (.data p.2))
+      let _ ← asData (some z.1)
+      return (.data (.many p.1 p.2), mapBill u.2 v.2 p.1 (.plus (.num 1) z.2))
     | .map f x =>
       let u ← model f
       let v ← model x
@@ -91,6 +98,11 @@ theorem estimate_sound (m j : Nat) (hj : m ≤ j) : Predict (estimate m) (eval j
         obtain ⟨_,a,_,_,⟨_,_⟩,b,⟨_,_⟩,e,_,p,_,q,rfl⟩ := ok
         simp only at p q; subst_vars
         exact branch_cost (again c a) (again h b) (again k e)
+      case filter h k =>
+        obtain ⟨_,a,⟨_,_⟩,b,⟨n,s⟩,p,⟨_,_⟩,c,_,q,rfl⟩ := ok
+        simp only at p q; subst_vars
+        exact filter_cost (subterm h a) (subterm k b) fun _ _ hv hy =>
+          again (.ap hv (.data hy)) c
       case map h k =>
         obtain ⟨_,a,⟨_,_⟩,b,⟨n,s⟩,p,⟨_,_⟩,c,_,q,rfl⟩ := ok
         simp only at p q; subst_vars

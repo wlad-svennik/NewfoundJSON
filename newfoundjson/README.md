@@ -56,6 +56,25 @@ Each plan holds one native process. Requests on one plan are serialized,
 including across Python threads. Use a context manager or call `close()`.
 Create a new plan inside each process when using multiprocessing.
 
+## Keep matching rows
+
+```python
+import newfoundjson as nfj
+
+rows = {"type": "array", "maxItems": 8,
+        "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+with nfj.compile("<<Filter> {x: x <GT> 0}> INPUT", rows,
+                 max_output_bytes=40, max_work=282) as plan:
+    assert plan.run([3, 0, 3, -2, 4]) == [3, 3, 4]
+    assert plan.measure([-10] * 8).work == 282
+```
+
+The [Filter bound](../research/output-size/README.md#filter) includes
+the cost of testing items that are dropped. When a function parameter
+returns JSON, [`{e}`](../README.md#callback-results) lets you return the
+result directly. For example, `nfj.evaluate("AT1={$f:{<$f> 1}}; <AT1> {n:n+1}")`
+returns `2`.
+
 ## Add up a column
 
 ```python

@@ -44,7 +44,7 @@ The same input attains both work bounds. The [Lean proof](research/output-size/E
 covers success and evaluation errors. Work units count evaluator operations.
 CPU time, memory, parsing and rendering are outside the guarantee.
 
-[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Callback results](#callback-results) · [Filter](#filter) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -169,6 +169,7 @@ lookup function. Adding a fallback, as in `{"a": 1, x: x}`, makes it
 non-finitary.
 
 - `{"key": expr}` — standard JSON object.
+- `{expr}` — return a [finitary result from one level lower](#callback-results).
 - `{x: expr}` — **low** lambda. Its parameter accepts only finitary values and can occur at any level.
 - `{$x: expr}` — **high** lambda (accepts any value, including lambdas; subject to the level rule).
 - `<f> x` — applies `f` (a lambda or JSON object) to `x`.
@@ -227,6 +228,43 @@ The first command outputs:
 ```
 
 Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
+
+## Callback results
+
+How do you take a function, call it, and return the answer directly?
+
+```text
+AT1 = {$f: {<$f> 1}};
+<AT1> {n: n + 1}  -- 2
+```
+
+The shorter `{$f: <$f> 1}` fails. The parameter is bound at level −1,
+and the angle bracket puts its use at 0. In `{$f: {<$f> 1}}` the inner
+brace takes us down one level before `<` takes us back up. Both
+occurrences of `$f` now sit at −1.
+
+**`{e}` evaluates `e` one level down and returns its value unchanged if
+it is finitary JSON.** You can put the result in an array or give it a
+plain local name.
+
+```text
+let $f = {n: n + 1}; y = {<$f> 1} in [y, {<$f> y}]  -- [2, 3]
+```
+
+The check happens at runtime. A function, an object with a fallback, or
+a container holding either causes an error. A plain JSON lookup table
+passes. The checker still rejects `{$x: {<$x> $x}}` because the two uses
+of `$x` are at different levels.
+
+A colon still introduces a field or a binder. `{}` is the empty object,
+`{"id": 7}` is an object and `{[1, 2]}` returns the array `[1, 2]`.
+
+Both parsers put `e` in a single object field, bind the object to a
+private low variable and look up that field. The existing low binder
+checks the whole value before lookup. Lean proves [the exact result and
+level rules](research/level-span/Promotion.lean). For the
+[complexity hierarchy](#implicit-computational-complexity) this expansion
+uses levels *k* − 1 and *k* + 1 around the result level *k*.
 
 ## Local bindings
 
@@ -357,6 +395,7 @@ for a loop that updates a function.
 | `<{"prod": 443, env: 8080}> "dev"` | `8080` | Object lookup with fallback |
 | `<{[x,y]: x - y}> [5,2]` | `3` | Pair destructuring |
 | `<<Map> {x: x * x}> [2,3]` | `[4,9]` | Map over array |
+| `<<Filter> {n: n <GT> 0}> [2,0,2]` | `[2,2]` | Keep positive numbers |
 | `<<Fold> {[a,x]: a - x}> [10,[2,3]]` | `5` | Left fold, (10 − 2) − 3 |
 | `{"a":1} <Merge> {"a":2}` | `{"a":2}` | Recursive right-biased merge |
 | `<If> [true, 7, 1/0]` | `7` | Lazy conditional |
@@ -372,6 +411,42 @@ for a loop that updates a function.
   [true] == [1]                    -- false
 ]
 ```
+
+## Filter
+
+`<<Filter> predicate> items` keeps the original items for which the
+predicate returns `true`, in order and with duplicates. Each test must
+return a Boolean. An empty array returns `[]` without calling the predicate.
+
+```text
+POSITIVE = <Filter> {n: n <GT> 0};
+<<Map> POSITIVE> [[3, 0, 3], [], [-2, 4]]  -- [[3, 3], [], [4]]
+```
+
+Like `Map`, `Filter` accepts functions and lookup tables. In
+[paid.nfj](examples/paid.nfj) a callback chooses which orders to keep.
+
+```text
+ORDERS = [
+  {"id": 17, "paid": true},
+  {"id": 19, "paid": false},
+  {"id": 23, "paid": true}
+];
+
+KEEP = {$test: {<<Filter> $test> ORDERS}};
+
+<KEEP> {order: <order> "paid"}
+```
+
+The result contains orders 17 and 23. The inner braces let `KEEP` return
+the selected array directly.
+
+The [work and byte checker](research/output-size/README.md#filter)
+allows for every item surviving and charges every predicate call.
+`Filter` has the same level span as `Map` with the same operands.
+[Lean proves](research/level-span/Builtin.lean) that the output is
+bounded by the input array and that the tests fit the existing iteration
+bound. A previously defined global named `Filter` keeps its meaning.
 
 ## Fold
 
@@ -451,14 +526,16 @@ The Python prototype checks levels in one pass over the parsed expression after 
 ### Implicit computational complexity
 
 Fix the program and let its input grow. The difference between the
-highest and lowest stratification levels, measured after expanding globals,
+highest and lowest stratification levels, measured after expanding globals
+and syntax such as `{e}` and `for`,
 gives a [strict complexity hierarchy](research/level-span/). At spans 0
 and 1, output size and evaluation work are polynomially bounded. At span 2,
 a single `Fold` can produce $2^n$ leaves from an array of length $n$.
 At span 3, a single `Fold` can produce $2^{2^n}$. Each further level adds
 one exponential. Lean proves the [bound and matching examples](research/level-span/Hierarchy.lean)
 and [strict inclusion at every level](research/level-span/Strict.lean)
-for successful evaluations in the named semantics.
+for successful evaluations in the named semantics, including programs
+that use `Filter` and `{e}`.
 
 If the **source itself grows**, even span 1 permits exponential output.
 In NewfoundJSON, you can use `$x` as often
@@ -495,7 +572,8 @@ Lean proves that the checker accepts exactly the bounds at or above the number i
 At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
-also accepts `<TWICE> TWICE` and nested uses of `Map`.
+also accepts `<TWICE> TWICE` and nested uses of `Map`. Its separate
+polynomial fragment currently declines `Filter` and `Fold`.
 
 The [checked native interpreter](research/duplication-depth/native-transfer/)
 checks a certificate against the same Lean syntax tree it evaluates. At
@@ -552,11 +630,12 @@ sequence in the formal model. See [what Lean proves](native/README.md#what-lean-
 for the precise scope. Compatibility with the Python prototype is tested
 empirically.
 
-Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all eight
+Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all nine
 [example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
-interpreter and compare it with the Python prototype.
+interpreter and compare it with the Python prototype. Run
+`./research/level-span/verify.sh` for the promotion, growth and strictness proofs.
 
-- **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
+- **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. The result check in `{e}` and the Boolean checks in `Filter` run during evaluation. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, 1/0]` → `42`).
 - **Checking for finitary values.** The static checker tracks one bit per expression and checks both branches of `If`. It can reject a call such as `<{n: n + 1}> (<{$x: $x}> 42)` even though the inner call would return a number. The interpreter also checks each low parameter at runtime. For example, `<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes the static checks, then fails when `x` receives a function.
 - **`--sandbox` (Python only)**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.

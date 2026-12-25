@@ -102,4 +102,48 @@ theorem map_cost {go f a g n s t} {i j k : B}
   refine charge (Nat.le_refl 1) (bind_ok ha ?_)
   intro arg q
   exact mapped_cost q.info (fun y h => each _ y p h)
+theorem filtered_cost {go f x n s t k} (h : Fits (.many n s) x)
+    (each : ∀ x, Fits s x → Within (Rep (.data t)) k (go (.ap f x))) :
+    Within (Rep (.data (.many n s))) (1 + n.val * (1 + (1+k))) (filtered go f x) := by
+  have data := h
+  rw [Fits] at h
+  obtain ⟨xs,rfl,cap,els⟩ := h
+  rw [filtered,read_array]
+  rw [Nat.mul_add n.val 1,Nat.mul_one,show 1 + (n.val + n.val * (1+k)) =
+      (1 + n.val * (1+k)) + (n.val + 0) by omega]
+  refine bind_ok ((items_cost els each).weaken (Nat.add_le_add_left
+    (Nat.mul_le_mul_right _ cap) 1)) ?_
+  rintro _ ⟨bs,rfl,_,_⟩
+  simp only [applyMask,read_array]
+  refine charge cap ?_
+  split
+  · exact err
+  · rename_i ys _
+    exact ret (Rep.data (fits_sublist data ys.property.sublist))
+
+theorem partial_filter_cost {go f g i} (h : Within (Rep f) i (tree go g)) :
+    Within (fun v => ∃ u, v = .ap (.fn "Filter") u ∧ Rep f u) (3 + i)
+      (tree go (.ap (.fn "Filter") g)) := by
+  rw [show 3+i = 1 + (1 + (1 + (i + 0))) by omega]; simp only [tree]
+  refine charge (Nat.le_refl 1) (bind_ok (P:=fun x => x = .fn "Filter") (n:=1)
+    ⟨Nat.le_refl _,rfl⟩ ?_)
+  rintro _ rfl
+  refine charge (Nat.le_refl 1) (bind_ok h ?_)
+  intro x p
+  rw [dispatch]; split
+  · exact ret ⟨_,rfl,p⟩
+  · exact err
+
+theorem filter_cost {go f a g n s t} {i j k : B}
+    (hf : Within (Rep f) i.val (tree go g))
+    (ha : Within (Rep (.data (.many n s))) j.val (tree go a))
+    (each : ∀ v y, Rep f v → Fits s y → Within (Rep (.data t)) k.val (go (.ap v y))) :
+    Within (Rep (.data (.many n s))) (mapBill i j n (.plus (.num 1) k)).val
+      (tree go (.ap (.ap (.fn "Filter") g) a)) := by
+  rw [tree]
+  refine charge (Nat.le_refl 1) (bind_ok (partial_filter_cost hf) ?_)
+  rintro _ ⟨u,rfl,p⟩
+  refine charge (Nat.le_refl 1) (bind_ok ha ?_)
+  intro arg q
+  exact filtered_cost q.info (fun y h => each _ y p h)
 end Wire.Cost

@@ -42,6 +42,8 @@ def build (e : E) (pretty : Bool) (d : Nat) (tail : Bool)
     else
       let l := build x false 0 false (buf +++ leaf "<" +++ leaf op +++ leaf "> [")
       (build y false 0 false (l +++ leaf ", ")) +++ leaf "]"
+  | .ap (.lam (.lo "") _) (.obj (.cell (some "") x .nil)) =>
+    (build x false 0 false (buf +++ leaf "{")) +++ leaf "}"
   | .ap f a =>
     let s := build f false 0 false (buf +++ leaf "<")
     build a false 0 false (s +++ leaf "> ")
@@ -121,11 +123,15 @@ theorem build_ok (e : E) (pretty : Bool) (d : Nat) (tail : Bool) (buf : Buffer) 
     rw [build.eq_18 _ _ _ _ _ _ _ _ ne,render.eq_18 _ _ _ _ _ _ _ _ ne]
     simp (config := {zetaDelta := true}) only [op,if_true,if_false]
     finishBuf
-  | case20 _ _ _ _ _ _ _ ne nx s ih ik =>
+  | case20 _ _ _ _ _ _ _ ih =>
+    simp only [nodes] at h
+    obtain ⟨rh,th⟩ := ih (by omega)
+    rw [build.eq_19,render.eq_19];finishBuf
+  | case21 _ _ _ _ _ _ _ ne nx np s ih ik =>
     simp only [nodes] at h
     obtain ⟨rh,th⟩ := ih (by omega)
     obtain ⟨rk,tk⟩ := ik (by omega)
-    rw [build.eq_19 _ _ _ _ _ _ _ ne nx,render.eq_19 _ _ _ _ _ _ _ ne nx];finishBuf
+    rw [build.eq_20 _ _ _ _ _ _ _ ne nx np,render.eq_20 _ _ _ _ _ _ _ ne nx np];finishBuf
 
 
 #print axioms build_ok

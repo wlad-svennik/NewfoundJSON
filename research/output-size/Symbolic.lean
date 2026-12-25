@@ -15,6 +15,7 @@ inductive A where
   | cell (key : Option String) (a b : A)
   | ap (f a : A)
   | map (f a : A)
+  | filter (f a : A)
   | branch (cond yes no : A)
 
 inductive Rep : A → E → Prop where
@@ -27,6 +28,7 @@ inductive Rep : A → E → Prop where
   | obj : Rep a x → Rep (.obj a) (.obj x)
   | cell : Rep a x → Rep b y → Rep (.cell k a b) (.cell k x y)
   | ap : Rep f g → Rep a x → Rep (.ap f a) (.ap g x)
+  | filter : Rep f g → Rep a x → Rep (.filter f a) (.ap (.ap (.fn "Filter") g) x)
   | map : Rep f g → Rep a x → Rep (.map f a) (.ap (.ap (.fn "Map") g) x)
   | branch : Rep test c → Rep a x → Rep b y →
       Rep (.branch test a b) (.ap (.fn "If") (arr [c,x,y]))
@@ -38,6 +40,7 @@ def sub (x : String) (arg : A) : A → A
   | .obj fs => .obj (sub x arg fs)
   | .cell k a b => .cell k (sub x arg a) (sub x arg b)
   | .ap a b => .ap (sub x arg a) (sub x arg b)
+  | .filter a b => .filter (sub x arg a) (sub x arg b)
   | .map a b => .map (sub x arg a) (sub x arg b)
   | .branch c a b => .branch (sub x arg c) (sub x arg a) (sub x arg b)
   | t => t
@@ -74,6 +77,7 @@ theorem subst_ok {t e arg v} (h : Rep t e) (ha : Rep arg v) (x : String) :
   | obj _ i => exact .obj i
   | cell _ _ i j => exact .cell i j
   | ap _ _ i j => exact .ap i j
+  | filter _ _ i j => exact .filter i j
   | map _ _ i j => exact .map i j
   | branch _ _ _ c i j => exact .branch c i j
 
@@ -91,6 +95,7 @@ def code (σ : Store) : E → A
   | .ap (.fn "If") (.cell none c (.cell none x (.cell none y .nil))) =>
     .branch (code σ c) (code σ x) (code σ y)
   | .ap (.ap (.fn "Map") f) a => .map (code σ f) (code σ a)
+  | .ap (.ap (.fn "Filter") f) a => .filter (code σ f) (code σ a)
   | .ap f a => .ap (code σ f) (code σ a)
   | .fn op => .prim op
   | _ => .hole
@@ -111,8 +116,9 @@ theorem source_ok {σ δ} (h : Supports σ δ) (e : E) : Rep (code σ e) (link �
   case case8 i j => exact .cell i j
   case case9 c i j => exact .branch c i j
   case case10 i j => exact .map i j
-  case case11 i j => exact .ap i j
-  case case12 => exact .prim
+  case case11 i j => exact .filter i j
+  case case12 i j => exact .ap i j
+  case case13 => exact .prim
   all_goals exact .hole
 
 /-- Later fields shadow earlier ones. An unknown tail prevents lookup. -/

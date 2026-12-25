@@ -60,7 +60,7 @@ theorem result {p e a xs v} (ha : pureJSON a = true)
   generalize ef : E.ap (.fn "Fold") (.lam p e) = f at r
   generalize ea : arr [a,arr xs] = arg at r
   cases r <;> try contradiction
-  case map => simp at ef
+  case map | filter => simp at ef
   case fold h =>
     cases ef
     have eq := arr_inj ea

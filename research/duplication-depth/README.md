@@ -114,7 +114,9 @@ The replay tests cover 73 repository inputs, 18 additional cases, four examples 
 
 ## Exact boundary
 
-Both the Python and Lean depth checkers decline the `Fold` primitive.
+Both depth checkers decline `Filter` and `Fold`. Modelling `Filter` needs a rule for items that change index after selection. The [level-span hierarchy](../level-span/) and the [work and byte checker](../output-size/README.md#filter) cover it.
+
+`Fold` has a different limitation.
 A step such as `{[a,x]: [a,a]}` can copy its accumulator exponentially
 many times as the input grows. The [bounded work and size checker](../output-size/README.md#bounded-left-fold)
 instead computes a bound for the specific program and schema.

@@ -311,11 +311,11 @@ Checking MinimumDepth
 'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
-98 checked runs matched, 9 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 13 targeted cases.
-One-run minima matched 707 bounded decisions on 101 sources.
-104 streaming results and five check-only decisions matched.
-Lean generator matched 98 checked runs and rejected 8 negative cases.
+99 checked runs matched, 9 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 17 targeted cases.
+One-run minima matched 714 bounded decisions on 102 sources.
+109 streaming results and 5 check-only decisions matched.
+Lean generator matched 99 checked runs and rejected 10 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

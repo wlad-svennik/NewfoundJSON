@@ -40,6 +40,7 @@ inductive Dispatch : E → E → E → Prop where
       bindArgs p (arr [a,y]) = some bs →
       Dispatch (.ap (.fn "Fold") (.lam p b)) (arr [seed,arr xs]) (replace (dict bs) b)
   | fold : Dispatch (.ap (.fn "Fold") f) (arr [a,arr xs]) (foldExpr f a xs)
+  | test : a ∈ xs → Dispatch (.ap (.fn "Filter") f) (arr xs) (.ap f a)
   | item : a ∈ xs → Dispatch (.ap (.fn "Map") f) (arr xs) (.ap f a)
   | branch : op ∈ ["If","And","Or"] → e ∈ xs → Dispatch (.fn op) (arr xs) e
 
@@ -165,6 +166,9 @@ theorem dispatch_lt {f a e} (h : Dispatch f a e) (ρ) :
     exact strict_after (.binary .refl (.binary (forward r ρ) (.binary (forward rx ρ) .refl)))
       (.single (.reduce (beta_step m _ _)))
   | fold => exact .single (.reduce (fold_step _ _ _ _))
+  | @test xs a g mem =>
+    have hmem : E.ap g a ∈ xs.map (E.ap g) := List.mem_map.mpr ⟨_,mem,rfl⟩
+    exact .trans (.single (.reduce (tests_step ρ g xs))) (element_lt hmem ρ)
   | @item xs a g mem =>
     have hmem : E.ap g a ∈ xs.map (E.ap g) := List.mem_map.mpr ⟨_,mem,rfl⟩
     exact .trans (.single (.reduce (map_step ρ g xs))) (element_lt hmem ρ)

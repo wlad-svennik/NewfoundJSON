@@ -88,6 +88,44 @@ class PythonApiTests(unittest.TestCase):
             self.assertEqual((b.work, b.admitted), (bound, name == "cached.nfj"))
 
 
+class FilterPlanTests(unittest.TestCase):
+    def test_all_kept_and_all_dropped(self):
+        source = "<<Filter> {x:x <GT> 0}> INPUT"
+        with nfj.compile(source, ROWS, max_output_bytes=40, max_work=282) as plan:
+            self.assertEqual((plan.bounds.output_bytes, plan.bounds.work), (40, 282))
+            self.assertIn("INPUT.maxItems", plan.bounds.work_formula)
+            for row, result in [([123]*8,[123]*8), ([-10]*8,[])]:
+                receipt = plan.measure(row)
+                self.assertEqual(receipt.value, result)
+                self.assertEqual(receipt.work, 282)
+            self.assertEqual(plan.measure([123]*8).output_bytes, 40)
+            self.assertEqual(plan.run([]), [])
+        for limits in (dict(max_work=281), dict(max_output_bytes=39)):
+            with self.assertRaises(nfj.BudgetExceeded):
+                nfj.compile(source, ROWS, **limits)
+
+    def test_filter_callback_and_composition(self):
+        for source in ["let $p={x:x <GT> 0} in {<<Filter> $p> INPUT}",
+                       "<<Map> {x:x}> <<Filter> {x:x <GT> 0}> INPUT"]:
+            with nfj.compile(source, ROWS) as plan:
+                for xs in [[],[3,0,3,-2,4],[-42]*8,[123]*8]:
+                    r = plan.measure(xs)
+                    self.assertEqual(r.value, [x for x in xs if x > 0])
+                    self.assertEqual(r.value, nfj.evaluate('INPUT='+json.dumps(xs)+'; '+source))
+                    self.assertLessEqual(r.work, plan.bounds.work)
+                    self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+
+    def test_filter_errors_are_charged(self):
+        with nfj.compile("<<Filter> {x:1}> INPUT", ROWS) as plan:
+            self.assertEqual(plan.run([]), [])
+            with self.assertRaisesRegex(nfj.EvaluationError, "boolean .*114 work units"):
+                plan.run([123]*8)
+            self.assertEqual(plan.bounds.work, 114)
+        with nfj.compile("<<Filter> {x: 1/x <GT> 0}> INPUT", ROWS) as plan:
+            with self.assertRaisesRegex(nfj.EvaluationError, "division by zero"):
+                plan.run([1,0,2])
+
+
 class BlockPlanTests(unittest.TestCase):
     def test_two_locals_and_exact_admission(self):
         source = """(

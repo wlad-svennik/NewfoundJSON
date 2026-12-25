@@ -122,6 +122,7 @@ theorem lazyPay {o} {go : Next (.fn o) x} {q}
   · contradiction
   · contradiction
   · contradiction
+  · contradiction
   · split
     · rename_i tag
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hop

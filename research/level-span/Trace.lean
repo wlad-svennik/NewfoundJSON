@@ -38,6 +38,9 @@ inductive T : Phase → E → E → Nat → Prop where
   | partialFold : callable f = true → T call (.ap (.fn "Fold") f) (.ap (.fn "Fold") f) 1
   | fold : T eval (foldExpr f a xs) v i →
       T call (.ap (.ap (.fn "Fold") f) (arr [a,arr xs])) v (i+1)
+  | partialFilter : callable f = true → T call (.ap (.fn "Filter") f) (.ap (.fn "Filter") f) 1
+  | filter : T eval (arr (xs.map (E.ap f))) (arr bs) i → Select xs bs ys →
+      T call (.ap (.ap (.fn "Filter") f) (arr xs)) (arr ys) (i+1)
   | partialMap : callable f = true → T call (.ap (.fn "Map") f) (.ap (.fn "Map") f) 1
   | map : T eval (arr (xs.map (E.ap f))) (arr ys) i →
       T call (.ap (.ap (.fn "Map") f) (arr xs)) (arr ys) (i+1)
@@ -62,6 +65,8 @@ theorem T.erase {p e v i} (t : T p e v i) : Run p e v := by
     | exact .short (by assumption) (by assumption) (by assumption)
     | exact .both (by assumption) (by assumption) (by assumption) (by assumption)
     | exact .partialFold (by assumption)
+    | exact .partialFilter (by assumption)
+    | exact .filter (by assumption) (by assumption)
     | exact .partialMap (by assumption)
     | exact .fold (by assumption)
     | exact .map (by assumption)
@@ -91,6 +96,8 @@ theorem measure {p e v} (t : Run p e v) : ∃ i, T p e v i := by
   | short m n _ u => obtain ⟨_,r⟩ := u; exact ⟨_,.short m n r⟩
   | both m n _ _ u v => obtain ⟨_,r⟩ := u; obtain ⟨_,s⟩ := v; exact ⟨_,.both m n r s⟩
   | partialFold m => exact ⟨_,.partialFold m⟩
+  | partialFilter m => exact ⟨_,.partialFilter m⟩
+  | filter _ s u => obtain ⟨_,r⟩ := u; exact ⟨_,.filter r s⟩
   | partialMap m => exact ⟨_,.partialMap m⟩
   | fold _ u => obtain ⟨_,r⟩ := u; exact ⟨_,.fold r⟩
   | map _ u => obtain ⟨_,r⟩ := u; exact ⟨_,.map r⟩
@@ -123,12 +130,13 @@ inductive Value : E → Prop
   | nil : Value .nil
   | cell : Value x → Value y → Value (.cell k x y)
   | obj : Value x → Value (.obj x)
+  | filter : Value f → Value (.ap (.fn "Filter") f)
   | map : Value f → Value (.ap (.fn "Map") f)
   | fold : Value f → Value (.ap (.fn "Fold") f)
 
-theorem partial_inv {op f v w} (h : op = "Map" ∨ op = "Fold")
+theorem partial_inv {op f v w} (h : op = "Map" ∨ op = "Fold" ∨ op = "Filter")
     (t : T call (.ap (.fn op) f) v w) : v = .ap (.fn op) f ∧ w = 1 := by
-  cases t <;> rcases h with h|h <;> simp_all [tags]
+  cases t <;> rcases h with h|h|h <;> simp_all [tags]
 
 theorem Value.again {e v w} (h : Value e) (t : T eval e v w) : v = e ∧ w ≤ sz e := by
   induction h generalizing v w with
@@ -141,7 +149,7 @@ theorem Value.again {e v w} (h : Value e) (t : T eval e v w) : v = e ∧ w ≤ s
     | cell u v =>
       obtain ⟨rfl,a⟩ := i u; obtain ⟨rfl,b⟩ := j v
       exact ⟨rfl,by simp only [sz]; omega⟩
-  | map _ i | fold _ i =>
+  | map _ i | fold _ i | filter _ i =>
     cases t with
     | lazy l u => cases u; simp at l
     | strict u v r =>

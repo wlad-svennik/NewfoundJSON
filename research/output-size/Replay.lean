@@ -74,29 +74,30 @@ theorem replay_merge {xs ys f g} :
     Hit (prim "Merge" (arr [table xs f,table ys g]))
       (deepMerge (depth (fields ys)) xs ys f g) := by
   unfold prim; apply paid
-  simp only [show "Merge" ∉ ["If","And","Or","Map","Fold"] by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
+  simp only [show "Merge" ∉ ["If","And","Or","Map","Fold","Filter"] by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
 
-theorem replay_scalar {op x k v} (ne : op ∉ ["If","And","Or","Map","Fold"])
+theorem replay_scalar {op x k v} (ne : op ∉ ["If","And","Or","Map","Fold","Filter"])
     (tag : tags op = .prim) (p : scalarEval op x = .ok (k,v)) :
     Hit (prim op x) (.lit k v) := by
   have neq : op ≠ "Merge" := by intro e; subst op; cases tag
   simp at ne
-  obtain ⟨a,b,c,d,f⟩ := ne
+  obtain ⟨a,b,c,d,f,g⟩ := ne
   unfold prim; split
-  · simp [a,b,c,d,f] at *
+  · simp [a,b,c,d,f,g] at *
   apply paid
-  simp [Native.primitive,a,b,c,d,f,neq,tag,p,Hit,give]
+  simp [Native.primitive,a,b,c,d,f,g,neq,tag,p,Hit,give]
   split <;> rename_i eq <;> split at eq <;> try contradiction
   all_goals rename_i ev; rw [p] at ev; cases ev <;> cases eq <;> rfl
 
 theorem replay_prim {go s z op x v} (ok : primitive op s = some z)
     (r : Run .call (.ap (.fn op) x) v) : Hit (dispatch go (.fn op) x) v := by
-  have ne : op ∉ ["If","And","Or","Map","Fold"] := by
+  have ne : op ∉ ["If","And","Or","Map","Fold","Filter"] := by
     intro bad; simp [primitive,bad] at ok
   rw [show dispatch go (.fn op) x = prim op x by
     have : op ≠ "Map" := by intro e; subst op; cases ok
     have nf : op ≠ "Fold" := by intro e; subst op; cases ok
-    simp [dispatch,this,nf]]
+    have ns : op ≠ "Filter" := by intro e; subst op; cases ok
+    simp [dispatch,this,nf,ns]]
   generalize e : E.fn op = g at r
   cases r <;> try contradiction
   case lookup => unfold table at e; split at e <;> contradiction

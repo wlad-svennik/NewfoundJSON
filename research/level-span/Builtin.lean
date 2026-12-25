@@ -52,14 +52,49 @@ theorem partial_map {F : D (i+1)} (h : V m (i+1) F f) :
     have d := iter_mono (F:=F) (a:=b) (arr_len q)
     exact ⟨grow g (d.trans (raise _ 1)),by
       simp only [extra,bump_num];exact Nat.succ_le_succ (Nat.le_trans z d.read_le)⟩
-  | fold => contradiction
+  | filter | fold => contradiction
+
+/-- Selection preserves even the higher-order behaviour of retained items.
+    Nothing is assumed about the predicate apart from its logical bound. -/
+theorem sublist_val {xs ys : List E} (s : ys.Sublist xs) (q : V m i a (arr xs)) :
+    V m i a (arr ys) ∧ sz (arr ys) ≤ sz (arr xs) := by
+  induction s with
+  | slnil => exact ⟨q,Nat.le_refl _⟩
+  | cons x _ ih =>
+    obtain ⟨v,l⟩ := ih (val_tail q)
+    exact ⟨v,Nat.le_trans l (by simp only [arr,List.foldr_cons,sz];omega)⟩
+  | @cons₂ ys xs x s ih =>
+    obtain ⟨v,l⟩ := ih (val_tail q)
+    have z : sz (arr (x::ys)) ≤ sz (arr (x::xs)) := by
+      change sz (.cell none x (arr ys)) ≤ sz (.cell none x (arr xs))
+      rw [sz, sz]; omega
+    refine ⟨cell_val (val_head q) v ?_ (Nat.le_trans z q.size),z⟩
+    change ar (arr (x::ys)) ≤ m
+    rw [ar_arr]
+    exact Nat.le_trans (Nat.succ_le_succ s.length_le) (arr_len q)
+
+/-- Use the entire map trace for the tests, even when no element survives.
+    iterB starts above the input bound, so it also pays for the sublist. -/
+theorem partial_filter {F : D (i+1)} (h : V m (i+1) F f) :
+    Acts m i (Info m i) (extra m (i+1) F) (.ap (.fn "Filter") f) := by
+  intro x v w b q t
+  generalize eq : "Filter" = name at t
+  cases t with
+  | map | fold => contradiction
+  | filter r s =>
+    have z := (parts_root (map_ready h q).2 r).2
+    have d := iter_mono (F:=F) (a:=b) (arr_len q)
+    have base : Below i b (iterB i F b m) :=
+      (raise _ (read (i+1) F + 8)).trans (iter_mono (n:=0) (Nat.zero_le m))
+    exact ⟨grow (sublist_val s.sublist q).1 (base.trans (raise _ 1)),by
+      simp only [extra,bump_num]; exact Nat.succ_le_succ (Nat.le_trans z d.read_le)⟩
 
 theorem partial_fold {F : D (i+1)} (lo : 2 ≤ m) (h : V m (i+1) F f) :
     Acts m i (Info m i) (extra m (i+1) F) (.ap (.fn "Fold") f) := by
   intro x v w b q t
   generalize eq : "Fold" = name at t
   cases t with
-  | map => contradiction
+  | filter | map => contradiction
   | fold r =>
     have items := val_head (val_tail q)
     have seed := grow_ready (val_ready (val_head q)) (raise _ (read (i+1) F + 8))
@@ -94,6 +129,13 @@ theorem builtin_act (lo : 2 ≤ m) (op : String) :
       cases i with
       | zero => trivial
       | succ i => rw [Info,Walk];exact partial_fold lo q
+  | partialFilter u =>
+    refine ⟨⟨?_,trivial,.filter q.value,?_⟩,by omega⟩
+    · have := q.size;rw [sz,sz];omega
+    · apply info_mono (Below.right ..)
+      cases i with
+      | zero => trivial
+      | succ i => rw [Info,Walk];exact partial_filter q
   | partialMap u =>
     refine ⟨⟨?_,trivial,.map q.value,?_⟩,by omega⟩
     · have := q.size;rw [sz,sz];omega

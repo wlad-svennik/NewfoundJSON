@@ -97,6 +97,8 @@ def render (e : E) (pretty : Bool := false) (d : Nat := 0) (tail : Bool := false
     else
       let l := render x false 0 false (buf ++ "<" ++ op ++ "> [")
       (render y false 0 false (l ++ ", ")) ++ "]"
+  | .ap (.lam (.lo "") _) (.obj (.cell (some "") x .nil)) =>
+    (render x false 0 false (buf ++ "{")) ++ "}"
   | .ap f a =>
     let s := render f false 0 false (buf ++ "<")
     render a false 0 false (s ++ "> ")

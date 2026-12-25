@@ -41,7 +41,8 @@ theorem erasePrim {o} {go : Next (.fn o) x} {ng : Native.Next (.fn o) x} (ih : p
   · exact eraseCombine
   · rw [Native.primitive.eq_5];split <;> rfl
   · rw [Native.primitive.eq_6];split <;> rfl
-  · rw [Native.primitive.eq_7]
+  · rw [Native.primitive.eq_7];split <;> rfl
+  · rw [Native.primitive.eq_8]
     · split
       · split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf <;> rfl
       · rfl
@@ -101,6 +102,23 @@ theorem eraseDispatch {go : Next x y} {ng : Native.Next x y} (ih : pairN go ng) 
       subst y
       exact eraseRunFold ih
   · rw [Native.dispatch.eq_5]
+    rename_i g _
+    cases Native.asArray y with
+    | none => rfl
+    | some a =>
+      obtain ⟨xs,e⟩ := a
+      subst y
+      dsimp only
+      rw [erase_bind,eraseItems (f:=E.ap g) (ng:=fun z h => ng _ (.test h))
+           (fun _ h => ih _ (.test h))]
+      congr 1
+      funext z
+      obtain ⟨bs,_⟩ := z
+      dsimp only
+      cases select xs bs with
+      | none => rfl
+      | some a => cases a; rfl
+  · rw [Native.dispatch.eq_6]
     · cases Native.asTable x with
       | none => rfl
       | some a =>

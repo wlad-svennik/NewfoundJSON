@@ -52,6 +52,8 @@ def analyse : Nat → A → Option A
     | .obj f => (asData (go f)).bind fun s => some (.data (.obj s))
     | .cell k a b => (go a).bind fun x => (go b).bind (assemble k x)
     | .ap f a => (go f).bind fun fn => (go a).bind (invoke go fn)
+    -- Output lengths can only shrink, independently of the predicate.
+    | .filter _ a => (asList (go a)).bind fun p => some (.data (.many p.1 p.2))
     | .map f a => (go f).bind fun fn => (asList (go a)).bind fun p =>
         (asData (go (.ap fn (.data p.2)))).bind fun elt => some (.data (.many p.1 elt))
     | .branch _ a b => (asData (go a)).bind fun x =>
@@ -83,6 +85,10 @@ theorem analyse_ok (m : Nat) : Sound (analyse m) := by
     case ap h k =>
       apply app_ok ih h k _ r
       simpa only [Option.bind_eq_some] using ok
+    case filter _ k =>
+      obtain ⟨⟨n,s⟩,hs,rfl⟩ := ok
+      obtain ⟨_,_,_,_,_,_,ra,_,sel,rfl⟩ := filtered_run r
+      exact .data (fits_sublist (ih k hs ra).info sel.sublist)
     case map h k =>
       obtain ⟨_,hf,⟨n,s⟩,hs,_,ht,rfl⟩ := ok
       exact .data (map_ok ih h k hf hs ht r)

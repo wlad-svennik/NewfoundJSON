@@ -1,0 +1,9 @@
+ORDERS = [
+  {"id": 17, "paid": true},
+  {"id": 19, "paid": false},
+  {"id": 23, "paid": true}
+];
+
+KEEP = {$test: {<<Filter> $test> ORDERS}};
+
+<KEEP> {order: <order> "paid"}

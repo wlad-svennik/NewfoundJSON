@@ -28,6 +28,13 @@ class SpanTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(span(source), expected)
 
+    def test_filter_and_promotion(self):
+        self.assertEqual(measure("{INPUT}")["<result>"], Interval(-1, 1))
+        self.assertEqual(span("{{INPUT}}"), 3)
+        self.assertEqual(span("{$f:{<$f> 1}}"), 2)
+        self.assertEqual(span("<<Filter> {x:x <GT> 1}> INPUT"), 2)
+        self.assertEqual(span("<<Filter> {x:true}> <<Filter> {x:false}> INPUT"), 2)
+
     def test_static_only(self):
         self.assertEqual(span("1 / 0"), 1)
         for bad in ("{$x: <$x> $x}", "A=B; B=0; A", "x"):

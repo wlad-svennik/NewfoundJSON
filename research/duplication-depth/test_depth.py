@@ -40,6 +40,11 @@ class CheckerTests(unittest.TestCase):
             self.peak('<<Map> {y:1/0}> [1,2]', 1)
             self.peak('<3> 4', 0)
 
+    def test_filter_needs_a_separate_depth_rule(self):
+        for src in ("Filter", "F=Filter; <<F> Not> [false]"):
+            with self.assertRaisesRegex(DepthError, "Filter"):
+                check(src, 6)
+
     def test_self_application(self):
         self.peak(T + '<TWICE> TWICE', 2)
         self.peak(T + '<<<TWICE> TWICE> INC> 0', 3)

@@ -33,8 +33,53 @@ inductive Phase where | eval | call
 open Phase
 
 def callable : E → Bool
-  | .fn _ | .lam .. | .obj _ | .cell none (.obj _) (.lam ..) | .ap (.fn "Map") _ | .ap (.fn "Fold") _ => true
+  | .fn _ | .lam .. | .obj _ | .cell none (.obj _) (.lam ..) | .ap (.fn "Map") _ | .ap (.fn "Fold") _
+  | .ap (.fn "Filter") _ => true
   | _ => false
+
+/-- A Boolean result for each original element, in order. -/
+inductive Select : List E → List E → List E → Prop where
+  | nil : Select [] [] []
+  | keep : Select xs bs ys → Select (x::xs) (boolLit true::bs) (x::ys)
+  | skip : Select xs bs ys → Select (x::xs) (boolLit false::bs) ys
+
+theorem Select.sublist {xs bs ys} (s : Select xs bs ys) : ys.Sublist xs := by
+  induction s with
+  | nil => exact .slnil
+  | keep _ ih => exact .cons₂ _ ih
+  | skip _ ih => exact .cons _ ih
+
+/-- Tail recursive selection. Erasure removes the invariant and its masks. -/
+def selectLoop (all flags : List E) (xs bs acc : List E)
+    (inv : ∀ ys, Select xs bs ys → Select all flags (acc.reverse ++ ys)) :
+    Option {ys : List E // Select all flags ys} :=
+  match xs,bs with
+  | [],[] => some ⟨acc.reverse, by simpa using inv [] .nil⟩
+  | x::tail,.lit "bool" "true"::rest =>
+    selectLoop all flags tail rest (x::acc) (by
+      intro ys h
+      simpa using inv (x::ys) (.keep h))
+  | _::tail,.lit "bool" "false"::rest =>
+    selectLoop all flags tail rest acc (fun ys h => inv ys (.skip h))
+  | _,_ => none
+
+def select (xs bs : List E) : Option {ys : List E // Select xs bs ys} :=
+  selectLoop xs bs xs bs [] (fun _ h => h)
+
+theorem Select.complete {xs bs ys} (s : Select xs bs ys) :
+    select xs bs = some ⟨ys,s⟩ := by
+  suffices ∀ all flags acc inv, selectLoop all flags xs bs acc inv =
+      some ⟨acc.reverse ++ ys, inv ys s⟩ by
+    simpa using this xs bs [] (fun _ h => h)
+  induction s with
+  | nil => intro all flags acc inv; simp [selectLoop]
+  | keep _ ih =>
+    intro all flags acc inv
+    erw [selectLoop.eq_2, ih]
+    simp
+  | skip _ ih =>
+    intro all flags acc inv
+    erw [selectLoop.eq_3, ih]
 
 inductive Run : Phase → E → E → Prop where
   | literal : Run eval (.lit k v) (.lit k v)
@@ -68,6 +113,9 @@ inductive Run : Phase → E → E → Prop where
   | partialFold : callable f = true → Run call (.ap (.fn "Fold") f) (.ap (.fn "Fold") f)
   | fold : Run eval (foldExpr f a xs) v →
       Run call (.ap (.ap (.fn "Fold") f) (arr [a,arr xs])) v
+  | partialFilter : callable f = true → Run call (.ap (.fn "Filter") f) (.ap (.fn "Filter") f)
+  | filter : Run eval (arr (xs.map (E.ap f))) (arr bs) → Select xs bs ys →
+      Run call (.ap (.ap (.fn "Filter") f) (arr xs)) (arr ys)
   | partialMap : callable f = true → Run call (.ap (.fn "Map") f) (.ap (.fn "Map") f)
   | map : Run eval (arr (xs.map (E.ap f))) (arr ys) →
       Run call (.ap (.ap (.fn "Map") f) (arr xs)) (arr ys)
@@ -141,6 +189,12 @@ theorem map_step (ρ f xs) :
   simp only [erase, array_eq, List.map_map]
   simpa only [List.map_map] using (Reduce.map (f := erase ρ f) (xs := xs.map (erase ρ)))
 
+theorem tests_step (ρ f xs) :
+    Reduce (erase ρ (.ap (.ap (.fn "Filter") f) (arr xs)))
+      (erase ρ (arr (xs.map (E.ap f)))) := by
+  simp only [erase, array_eq, List.map_map]
+  simpa only [List.map_map] using (Reduce.tests (f := erase ρ f) (xs := xs.map (erase ρ)))
+
 theorem bool_step {op} (h : op ∈ ["And","Or"]) (a b flag ρ) :
     Reduce (erase ρ (.ap (.fn op) (arr [a,b]))) (erase ρ (boolLit flag)) := by
   simp at h
@@ -151,7 +205,7 @@ finite path, for any assignment of the remaining local variables. -/
 theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
     Steps (erase ρ e) (erase ρ v) := by
   induction run with
-  | literal | builtin | lambda | nil | partialMap _ | partialFold _ => exact .refl
+  | literal | builtin | lambda | nil | partialMap _ | partialFilter _ | partialFold _ => exact .refl
   | global _ ih => exact ih
   | cell _ _ ix iy => exact .binary ix iy
   | object _ ih => exact ih.lift obj (fun e => .arg e)
@@ -168,6 +222,9 @@ theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
   | short h _ _ _ => exact .one (bool_step h _ _ _ _)
   | both h _ _ _ _ _ => exact .one (bool_step h _ _ _ _)
   | fold _ ih => exact .trans (.one (fold_step _ _ _ _)) ih
+  | filter _ s _ =>
+    simp only [erase,array_eq]
+    exact .one (.filter (s.sublist.map _))
   | map _ ih => exact .trans (.one (map_step _ _ _)) ih
   | merge => exact .one (.merge (deep_merge_sound _ _ _ _ _ _))
 

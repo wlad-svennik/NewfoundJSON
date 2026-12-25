@@ -75,6 +75,13 @@ private def credit : Phase → E → Nat
 private theorem credit_le (f a) : credit .call (.ap f a) ≤ leaves f + leaves a := by
   rw [credit];split <;> omega
 
+private theorem sublist_le {ys xs : List E} (s : ys.Sublist xs) :
+    leaves (arr ys) ≤ leaves (arr xs) := by
+  induction s with
+  | slnil => exact Nat.le_refl _
+  | cons _ _ i => exact Nat.le_trans i (Nat.le_add_left ..)
+  | cons₂ _ _ i => exact Nat.add_le_add_left i _
+
 private theorem events {p e v w} (r : T p e v w) : leaves v ≤ w + credit p e := by
   induction r with
   | @strict _ f _ _ a _ _ _ _ _ _ u v s =>
@@ -90,6 +97,9 @@ private theorem events {p e v w} (r : T p e v w) : leaves v ≤ w + credit p e :
   | lookupF p =>
     have := find_le p
     simp [credit,lazyHead,leaves];omega
+  | filter _ s _ =>
+    have := sublist_le s.sublist
+    simp [credit,lazyHead,leaves]; omega
   | @merge xs f ys g =>
     have := merge_le (depth (fields ys)) xs ys f g
     simp [credit,lazyHead,leaves];omega
