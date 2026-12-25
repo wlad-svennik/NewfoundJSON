@@ -19,6 +19,47 @@ theorem width (a b : Int) (n : Nat) :
 #print axioms width
 end Depth.Fibonacci
 
+namespace Depth.Affine
+
+/-- Arbitrary signed inputs for the left fold a := a*x + 1. Each item
+    contributes its own width plus one bit, even for a negative seed. -/
+theorem width (a : Int) (xs : List Int) :
+    bits (xs.foldl (fun y x => y*x + 1) a) ≤ bits a + (xs.map bits).sum + xs.length := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons x xs ih =>
+    have h := ih (a*x + 1)
+    have prod := bits_mul a x
+    have sum := bits_add (a*x) 1
+    have one : bits 1 ≤ 1 := bits_min (by decide) (by decide)
+    simp only [List.foldl_cons,List.map_cons,List.sum_cons,List.length_cons]
+    omega
+#print axioms width
+end Depth.Affine
+
+namespace Depth.Scaled
+
+/-- The mixed recurrence in the Scaled kernel example. Doubling and
+    adding each cost at most one magnitude bit per turn. -/
+def iterate (a b : Int) : Nat → Int × Int
+  | 0 => (a,b)
+  | n+1 => let p := iterate a b n; (p.2,p.1+p.2*2)
+
+theorem width (a b : Int) (n : Nat) :
+    max (bits (iterate a b n).1) (bits (iterate a b n).2) ≤ max (bits a) (bits b) + 2*n := by
+  induction n with
+  | zero => exact Nat.le_refl _
+  | succ n ih =>
+    have double := bits_add_max (iterate a b n).2 (iterate a b n).2
+    have sum := bits_add_max (iterate a b n).1 ((iterate a b n).2+(iterate a b n).2)
+    rw [iterate]
+    dsimp only
+    have twice (x : Int) : x*2 = x+x := by omega
+    rw [twice]
+    omega
+#print axioms width
+end Depth.Scaled
+
 namespace Depth.Squaring
 
 def iterate : Nat → Int
@@ -59,7 +100,7 @@ theorem impossible {c : C} {f a : T} {p : Port} {i j out}
     have ci : cp c t i ∧ t.up i ∈ c.kid f i := use _ (.head _)
     have cj : cp c t j ∧ t.up j ∈ c.kid f j := use _ (.tail _ (.head _))
     have m := arith _ (left _ ci.2) _ (right _ cj.2)
-    exact ⟨(ck _ ci.1).1,_,back _ (ret _ m),by simp [numTag];omega⟩
+    exact ⟨(ck _ ci.1).1,_,back _ (ret _ m.2),by simp [numTag];omega⟩
   have deep (n : Nat) : ∃ t ∈ p, n ≤ t.h.length := by
     induction n with
     | zero => exact ⟨_,seed,Nat.zero_le _⟩

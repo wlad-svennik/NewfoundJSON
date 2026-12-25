@@ -46,61 +46,74 @@ theorem bills {cost : E → Nat} {r n d k}
     abstracts its contents to a single scalar or field number. -/
 def inputSize (ds : Bindings) (x : E) (e : Expr) := e.size + span ds x
 def Aligned (ds : Bindings) (x : E) (e : Expr) :=
-  ∃ key pos, Same ⟨additiveProgram ds x,e.lower.program,(inputSize ds x e),key,pos⟩ ds x e
+  ∃ key pos, Same ⟨e.lower.program,(inputSize ds x e),key,pos⟩ ds x e
 
-theorem additive_bound {ds x b} (s : additiveProgram ds x = true)
+theorem growth_bound {ds x b}
     (l : span ds x ≤ b) (m : Linear.Base b) :
     ∀ z ∈ trace (Clock.run ds x) ++ results (Clock.run ds x),
-      width z ≤ b+2*visits (Clock.run ds x) := by
+      width z ≤ b+Linear.gain (trace (Clock.run ds x)) := by
   unfold Clock.run
   split
   · rename_i a
     have h := Linear.program (σ:=emptyDefs) (gs:=initial_globals)
-      (pr:=fun _ _ => .refl) (ok:=a) m (fun _ => .inr rfl) s l
+      (pr:=fun _ _ => .refl) (ok:=a) m (fun _ => .inr rfl) l
     cases e : Clock.execute emptyDefs ds x initial_globals (fun _ _ => .refl) a <;>
       rw [e] at h
-    · simp only [visits,trace,results,List.forall_mem_append,List.forall_mem_singleton]
-      exact ⟨h.1,h.2.2⟩
-    · simpa only [visits,trace,results,List.append_nil] using h
+    · simp only [trace,results,List.forall_mem_append,List.forall_mem_singleton]
+      exact ⟨h.1,h.2⟩
+    · simpa only [trace,results,List.append_nil] using h
   · simp [Count.error,trace,results]
 
+theorem gain_bound {L K xs} (h : Recorded L K xs) :
+    Linear.gain xs ≤ (factorLimit K+2)*xs.length := by
+  induction xs with
+  | nil => simp [Linear.gain]
+  | cons z xs ih =>
+    have t := ih (fun _ hx => h _ (.tail _ hx))
+    have := (h z (.head _)).2
+    rw [Linear.gain_cons,List.length_cons,Nat.mul_succ]
+    omega
+
 theorem widthRoom (n d : Nat) :
-    n+floatLimit+6+2*calls n d ≤ ceiling (treeBound n d) := by
+    n+floatLimit+6+(factorLimit (treeBound n d)+2)*calls n d ≤ ceiling (treeBound n d) := by
   let K := treeBound n d
   let V := volume n d
   have big : 12*(V+1) ≤ K := Nat.mul_le_mul_right _ (by omega : 12 ≤ 6*n+12)
   have ge : n ≤ K := Nat.le_trans (by omega : n ≤ 6*n+12)
     (Nat.le_mul_of_pos_right _ (Nat.succ_pos V))
   have small := Nat.mul_le_mul_right V (by omega : 8 ≤ K)
-  have z := Nat.mul_le_mul (by omega : K ≤ K+floatLimit+10) (by omega : 4*V ≤ K)
+  have z := Nat.mul_le_mul_left K (by omega : 2*V ≤ K)
   rw [Nat.mul_left_comm] at z
-  change n+floatLimit+6+2*(K*V+8*V) ≤ (K+floatLimit+10)*(K+1)+1
-  rw [Nat.mul_succ]
-  omega
+  have count : 1+calls n d ≤ (K+1)*(K+1) := by
+    change 1+(K*V+8*V) ≤ _
+    simp only [Nat.mul_add,Nat.add_mul,Nat.one_mul,Nat.mul_one];omega
+  have start : n+floatLimit+6 ≤ factorLimit K+2 := by
+    unfold factorLimit;rw [Nat.mul_succ,Nat.add_mul];omega
+  have v := Nat.mul_le_mul_left (factorLimit K+2) count
+  rw [Nat.mul_add,Nat.mul_one,← Nat.mul_assoc] at v
+  exact Nat.le_trans (Nat.add_le_add_right start _) v
 
-theorem finish {L : Layout} {ds x n d} (flag : L.light = additiveProgram ds x)
-    (l : span ds x ≤ n)
+theorem finish {L : Layout} {ds x n d} (l : span ds x ≤ n)
     (h : Recorded L (treeBound n d) (trace (Clock.run ds x) ++ results (Clock.run ds x)))
     (num : visits (Clock.run ds x) ≤ calls n d) :
     Sized (treeBound n d) (trace (Clock.run ds x) ++ results (Clock.run ds x)) := by
   intro z hz
   refine ⟨(h z hz).1,?_⟩
-  cases e : L.light with
-  | false => exact (h z hz).2 e
-  | true =>
-    have q := additive_bound (flag.symm.trans e) (by omega : span ds x ≤ n+floatLimit+6)
-      (by unfold Linear.Base;omega) z hz
-    have := widthRoom n d
-    omega
+  have q := growth_bound (by omega : span ds x ≤ n+floatLimit+6)
+    (by unfold Linear.Base;omega) z hz
+  have g := gain_bound (L:=L) (K:=treeBound n d) (xs:=trace (Clock.run ds x))
+    (fun _ hx => h _ (List.mem_append_left _ hx))
+  exact Nat.le_trans q (Nat.le_trans
+    (Nat.add_le_add_left (Nat.le_trans g (Nat.mul_le_mul_left _ num)) _) (widthRoom n d))
 
-#print axioms additive_bound
+#print axioms growth_bound
 set_option synthInstance.maxSize 512
 theorem bound {ds x e d ev} (same : Aligned ds x e)
     (ok : Depth.check e d ev = true) :
     Sized (treeBound (inputSize ds x e) d) (trace (Clock.run ds x) ++ results (Clock.run ds x)) ∧
     visits (Clock.run ds x) ≤ calls (inputSize ds x e) d := by
   obtain ⟨key,pos,same⟩ := same
-  let L : Layout := ⟨additiveProgram ds x,e.lower.program,(inputSize ds x e),key,pos⟩
+  let L : Layout := ⟨e.lower.program,(inputSize ds x e),key,pos⟩
   have ver := Depth.extract ok
   unfold Depth.verify Depth.accept at ver
   obtain ⟨hn,hm,hd,ck,v⟩ := of_decide_eq_true ver
@@ -122,7 +135,7 @@ theorem bound {ds x e d ev} (same : Aligned ds x e)
   suffices z : Recorded L (treeBound (inputSize ds x e) ev.table.d)
       (trace (Clock.run ds x) ++ results (Clock.run ds x)) ∧
       visits (Clock.run ds x) ≤ calls (inputSize ds x e) ev.table.d from
-    ⟨finish rfl (Nat.le_add_left _ _) z.1 z.2,z.2⟩
+    ⟨finish (Nat.le_add_left _ _) z.1 z.2,z.2⟩
   unfold Clock.run
   split
   · rename_i a

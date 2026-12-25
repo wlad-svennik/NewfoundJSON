@@ -13,8 +13,9 @@ theorem expandLimits {n m : Nat} (inc : n ≤ m) (d : Nat) :
   have b : treeBound n d ≤ treeBound m d := Nat.mul_le_mul
     (Nat.add_le_add_right (Nat.mul_le_mul_left _ inc) _) (Nat.add_le_add_right a _)
   have c : ceiling (treeBound n d) ≤ ceiling (treeBound m d) :=
-    Nat.add_le_add_right (Nat.mul_le_mul (Nat.add_le_add_right (Nat.add_le_add_right b _) _)
-      (Nat.add_le_add_right b _)) _
+    Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right b _)) _) (Nat.add_le_add_right b _))
+      (Nat.add_le_add_right b _)
   exact ⟨b,Nat.add_le_add (Nat.mul_le_mul b a) (Nat.mul_le_mul_left 8 a),
     Nat.add_le_add b (Nat.mul_le_mul b (Nat.mul_le_mul_left 2 c))⟩
 
@@ -29,8 +30,9 @@ theorem native_measured {ds x e d ev m} (same : Aligned ds x e)
   obtain ⟨sz,num⟩ := bound same ok
   obtain ⟨b,h,_⟩ := expandLimits inc d
   have c : ceiling (treeBound (inputSize ds x e) d) ≤ ceiling (treeBound m d) :=
-    Nat.add_le_add_right (Nat.mul_le_mul (Nat.add_le_add_right (Nat.add_le_add_right b _) _)
-      (Nat.add_le_add_right b _)) _
+    Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right b _)) _) (Nat.add_le_add_right b _))
+      (Nat.add_le_add_right b _)
   have cover : Sized (treeBound m d) (trace (Clock.run ds x) ++ results (Clock.run ds x)) :=
     fun u hu => ⟨Nat.le_trans (sz u hu).1 b, Nat.le_trans (sz u hu).2 c⟩
   refine ⟨Nat.le_trans num h,fun u hu => (cover u hu).bytes,fun k => ?_⟩

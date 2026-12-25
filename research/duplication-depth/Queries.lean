@@ -152,11 +152,11 @@ def turns (c : C) (f a g t : T) :=
   if t.k = .arr then
     if t.w ≤ c.keys.length then
       each (List.range t.w) fun i =>
-        let p := t.args f i
-        one (decide ((1 < t.w → cp c f (-(i:Int)-1) ∧ cp c g (-(i:Int)-1)) ∧
+        let p := t.args f 0
+        one (decide ((1 < t.w → cp c f (-1) ∧ cp c g (-1)) ∧
           c.allowed p 0 = true ∧ c.allowed p 1 = true)) &&&?
         sub (c.ret f a) (c.kid p 0) &&&? sub (c.kid t i) (c.kid p 1) &&&?
-        link c (t.cb g i) p (c.ret f a)
+        link c (t.cb g 0) p (c.ret f a)
     else one false
   else one true
 

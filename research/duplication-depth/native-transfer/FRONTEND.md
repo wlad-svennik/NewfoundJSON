@@ -13,7 +13,7 @@ The input to the native checker consists of the NewfoundJSON source text and a d
 | Grammar moves and unrestricted decimal floats | $O((s+1)^2)$ | [parse_time and parse_order](FrontBill.lean) |
 | Depth checking on a named tree and evidence | $O((c+1)^{10})$ | [checker_polynomial and check_order](FrontCheck.lean) |
 | Parsing, matching the two trees and checking evidence | $O((N+1)^{11})$ | [front_end](GateTime.lean) |
-| These charges plus evaluation and rendering, for an accepted request of depth $d$ | $O((N+1)^{69+28d})$ | [combined_bound](WholeCost.lean) |
+| These charges plus evaluation and rendering, for an accepted request of depth $d$ | $O((N+1)^{89+36d})$ | [combined_bound](WholeCost.lean) |
 
 The first five bounds include failures and require no fixed depth. The final bound covers both language errors and successful results on accepted requests. As in the [primitive theorem](PRIMITIVES.md), the constant may depend on the fixed cost function for rendering rounded floats. All exponents are conservative upper bounds.
 
@@ -47,7 +47,7 @@ The grammar charge counts transitions. It covers consumed token bytes and the fi
 
 **Checking.** [Preparation](Preparation.lean) accounts for name resolution, position lists, duplicate tests, pattern binding, capture lists and reconstruction of nested code. [FrontSize](FrontSize.lean) bounds the number of constructors of that code without charging an integer annotation by its value. [CheckTime](CheckTime.lean) bounds the actual query counts of the new verifier for all copy, merge, call and root obligations. The count includes both sides of a conjunction. A binder pays for the length of its own use list. Loop bounds for evidence use the number of supplied rows and tags. Only the code traversal needs the larger bound for the lowered syntax. The upper bound allows a scan of the association list and full comparison of a name or history on every row.
 
-**Matching and composition.** [MatchTime](MatchTime.lean) traverses the candidate pairs that the native matcher may visit, including children it can skip on early failure. The model charges for scopes, keys, binder tests and code comparison at each such visit. [GateTime](GateTime.lean) identifies the resulting decision with the checked interpreter's path. [WholeCost](WholeCost.lean) charges the linking pass against the quadratic parsed-size bound. It applies the [evaluation and rendering bound](DegreeWork.lean) of degree $69+28d$ directly to the source-length allowance checked by the gate.
+**Matching and composition.** [MatchTime](MatchTime.lean) traverses the candidate pairs that the native matcher may visit, including children it can skip on early failure. The model charges for scopes, keys, binder tests and code comparison at each such visit. [GateTime](GateTime.lean) identifies the resulting decision with the checked interpreter's path. [WholeCost](WholeCost.lean) charges the linking pass against the quadratic parsed-size bound. It applies the [evaluation and rendering bound](DegreeWork.lean) of degree $89+36d$ directly to the source-length allowance checked by the gate.
 
 ## Scope and reproduction
 

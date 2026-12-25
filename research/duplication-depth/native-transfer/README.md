@@ -9,7 +9,7 @@
 
 A failed evaluation pays for its prefix through the failing operation. The theorem concerns evaluation under the explicit charges below. [The front-end proof](FRONTEND.md) bounds parsing, matching and checking in the combined size of source and decoded certificate. It covers rejected proposals too. [Carry.Front.combined_bound](WholeCost.lean) combines these charges with evaluation and rendering at fixed depth. [The Lean certificate generator](GENERATION.md) removes the certificate-size parameter for its own proposals. [Carry.Gen.source_polynomial](SourceTime.lean) combines generation, checking, evaluation and rendering into one polynomial in source length at fixed depth, including rejections. Parsing takes linear work apart from exact conversion of decimal floating-point literals. The separate finitary and stratification checks, transport and compiled runtime costs remain outside these bounds.
 
-[Carry.Work.primitive_transfer](PolynomialWork.lean) goes further. For each fixed depth, Lean constructs a single polynomial in parsed program size that bounds [the work of the individual algorithms](PRIMITIVES.md). These include binary arithmetic, decimal conversion, substitution, merging, sorting and dictionary operations. The compiled interpreter keeps its existing runtime primitives. [Carry.Work.degree_bound](DegreeWork.lean) gives a combined upper bound of $K_d(p+1)^{69+28d}$ for evaluation and rendering, with $p$ the parsed size. The exponent is deliberately loose.
+[Carry.Work.primitive_transfer](PolynomialWork.lean) goes further. For each fixed depth, Lean constructs a single polynomial in parsed program size that bounds [the work of the individual algorithms](PRIMITIVES.md). These include binary arithmetic, decimal conversion, substitution, merging, sorting and dictionary operations. The compiled interpreter keeps its existing runtime primitives. [Carry.Work.degree_bound](DegreeWork.lean) gives a combined upper bound of $K_d(p+1)^{89+36d}$ for evaluation and rendering, with $p$ the parsed size. The exponent is deliberately loose.
 
 ## Run it
 
@@ -74,7 +74,7 @@ There are at most $C$ events. Each recorded tree and the final value have at mos
 Let $F$ be the fixed bound on the output length of the native float formatter after rounding. [FloatRange](FloatRange.lean) proves that its possible inputs form a finite set. The proof uses existence of a maximum and never computes it. Put
 
 $$
-W=(S+F+10)(S+1)+1,\qquad D=S+2SW.
+P=(F+10)(S+1),\qquad W=(P+2)(S+1)^2,\qquad D=S+2SW.
 $$
 
 Each token has at most $W$ UTF-8 bytes. For a term $u$, write $b(u)$ for one unit per node plus the UTF-8 bytes of all its stored strings. [Payload](Payload.lean) proves $b(u)\le D$. For any fixed natural $k$ the sum over events and the successful result satisfies
@@ -83,30 +83,38 @@ $$
 \sum_u (n+b(u)+1)^k \le (C+1)(n+D+1)^k.
 $$
 
-### Additive updates
+### Mixed arithmetic
 
-In `[a,b] := [b,a+b]`, a copy of `b` goes into a sum. The number can
-grow with each turn even when the structural depth stays fixed.
-[Growth](Growth.lean) shows that a sum or difference needs at most one
-more decimal digit than its wider operand. Allowing one additional byte
-for a sign gives a bound of two extra bytes per strict dispatch.
+Consider `a := a*x+1`. The accumulator may have many digits by the end of
+the fold. At a product of two integers with $u$ and $v$ digits, the result
+has at most $u+v$ digits. Its growth relative to the wider operand is
+therefore at most $\min(u,v)$. It suffices to bound either operand.
 
-[The gate](Gate.lean) checks [every definition and the final expression](Tokens.lean)
-for multiplication. Only a multiplication-free parse may match `+` or `-`
-to a fresh scalar call. In this case the structural proof bounds tree nodes
-and visits. A second argument bounds token widths.
+[The structural checker](../Model.lean) marks fresh scalar results and
+requires at least one unmarked operand at each product. A marked value
+retains its mark through copies, negation and products. The gate compares
+operator names on the parsed tree against [the permitted primitive
+classes](Shape.lean). In particular, a product cannot be represented as
+a fresh scalar call. [The native proof](Cost.lean) carries a digit
+allowance on each unmarked operand. At a multiplication this bounds the
+smaller digit count by $P$, even if the other operand has grown through
+many rounds of additions.
 
-- [AdditiveData](AdditiveData.lean) proves that substitution, tuple binding and recursive merge preserve the width bound and cannot introduce multiplication.
-- [AdditiveEval](AdditiveEval.lean) accumulates the allowance over the instrumented evaluator's trace, including failure prefixes.
-- [AdditiveCalls](AdditiveCalls.lean) covers primitive calls, callbacks, the evolving accumulator, and lazy branches that have no strict dispatch.
-- [AdditiveRun](AdditiveRun.lean) proves the invariant through evaluation and the global cache.
+[Span](Span.lean) charges the smaller count at an integer product and
+zero elsewhere. Each event also gets two bytes for a possible extra
+digit and sign. Float formatting is covered by the initial allowance.
+[AdditiveData](AdditiveData.lean) handles substitution, tuple binding and
+recursive merge. [AdditiveEval](AdditiveEval.lean) and
+[AdditiveCalls](AdditiveCalls.lean) accumulate these charges over the
+actual trace, including callbacks, lazy branches and failure prefixes.
+[AdditiveRun](AdditiveRun.lean) includes the global cache.
 
-[Carry.additive_bound](Transfer.lean) gives at most $n+F+6+2v$ bytes per token in
-the recorded terms and final result, where $v$ is the actual number of events.
-`widthRoom` proves this fits $W$ whenever $v\le C$. The same polynomial bounds
-therefore apply in both cases. The integration tests change an addition to
-multiplication and separately change a division in an unrelated global to
-multiplication. Both changes invalidate the proposed additive certificate.
+For $v$ recorded events, [growth_bound and gain_bound](Transfer.lean)
+give at most $n+F+6+(P+2)v$ bytes per token, including the final result
+when present. The lemma `widthRoom` bounds this by $W$ when $v\le C$.
+This cubic bound in $S$ covers mixed products and sums. It increases
+the conservative [work exponent](PRIMITIVES.md) from $69+28d$ to $89+36d$.
+These formulas bound the cost model and do not predict elapsed time.
 
 ### General arithmetic
 

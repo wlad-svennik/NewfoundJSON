@@ -102,6 +102,34 @@ def check_folds(build, stream):
                 cases.append(("<<Fold> {[[a,b],x]:[b,a" + op + "b]}> " + args, [u, v]))
     check_generated("additive recurrences", cases, build, stream)
 
+    cases = []
+    for n in (0, 1, 2, 8, 16, 64):
+        xs = [-3, 4, -2, 5] * (n//4) + [-3, 4][:n%4]
+        for seed in (1, -7, 10**80):
+            a, b, acc = seed, 1, seed
+            for x in xs:
+                a, b, acc = b, a+b*2, acc*x+1
+            cases.extend([
+                ("<<Fold> {[[a,b],x]:[b,a+b*2]}> " + json.dumps([[seed,1],xs]), [a,b]),
+                ("<<Fold> {[a,x]:a*x+1}> " + json.dumps([seed,xs]), acc),
+            ])
+    check_generated("mixed arithmetic recurrences", cases, build, stream)
+
+    # A homogeneous input needs more rows, but just one callback history.
+    cases = []
+    counts = set()
+    for n in (2, 128, 256, 1024):
+        a, b = 0, 1
+        for _ in range(n):
+            a, b = b, a+b
+        src = "<<Fold> {[[a,b],x]:[b,a+b]}> " + json.dumps([[0,1],[0]*n])
+        ev = propose(src, 2)["evidence"]
+        counts.add((len(ev["answers"]), len(ev["copies"])))
+        cases.append((src, [a,b]))
+    if len(counts) != 1:
+        raise AssertionError(f"Fold callback tables grew with array length: {counts}")
+    check_generated("shared Fold histories", cases, build, stream)
+
 
 def check_generated(label, cases, build, stream):
     inputs = [[depth.check(s, 6), s] for s, _ in cases]
@@ -134,6 +162,11 @@ def check(build):
                 "<<Fold> {[[a,b],x]:[b,a-b]}> [[0,1],[0,0]]",
                 "<<Fold> {[a,x]:let y=a in y+y}> [1,[0,0]]",
                 "<<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "(6/2)*(8/4)",
+                "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "K=2*3; 5 * <<Fold> {[a,x]:a*K+x}> [2,[1,2,3]]",
+                "S={v:v*3}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]",
+                "(s=1;for x in [2,3,4] (s:=s*x+1);s)",
                 "M=2/3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
                 "<<Fold> {[a,x]:a*a}> [2,[]]", "<Fold> {[a,x]:a*a}",
                 "<<Fold> {[a,x]:a+a}> [-" + "9"*200 + ",[0,0,0,0]]",
@@ -192,15 +225,21 @@ def check(build):
     items.remove(max(items, key=lambda t: t["site"]))
     invalid.append(bad)
     # The native syntax must independently justify a fresh arithmetic
-    # scalar. Changing the operator or adding a product elsewhere cancels it.
+    # scalar. Neither an addition nor a division can stand in for a product.
     double = "<<Fold> {[a,x]:a+a}> [2,[0,0]]"
     for src, operator in [(double, "+"), ("M=2/3; " + double, "/")]:
         bad = propose(src, 2)
         bad["text"] = src.replace(operator, "*")
         invalid.append(bad)
+    bad = propose(double, 2)
+    for (fn, _), results in bad["evidence"]["answers"]:
+        if fn["k"] == "test":
+            for v in results:
+                v["w"] = 0
+    invalid.append(bad)
     bad = propose(folded, 1)
     for (t, i), values in bad["evidence"]["kids"]:
-        if t["k"] == "arr" and t["h"] == [-2] and i == 0:
+        if t["k"] == "arr" and t["h"] == [-1] and i == 0:
             values[:] = [v for v in values if not v["h"]]
     invalid.append(bad)
     # A literal of the same class can change. Evaluation must use the native payload.
@@ -236,7 +275,12 @@ def check(build):
                 [3, "<<Fold> {[a,x]:let y=a in y*y}> [2,[1,2]]"],
                 [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
                 [6, "S={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]"],
-                [6, "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:a*a+1}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:let y=(a+1)*2 in y*y}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:(a+1)*(-a)}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]"],
+                [6, "S={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]"],
                 [6, "(s=2;for x in [0,0] (s:=s*s);s)"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]

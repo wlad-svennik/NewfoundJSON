@@ -25,7 +25,7 @@ theorem combinePay (ck : Checks L.prog c) (ok : Depth.mergeCall c f a)
 
 theorem primPay {o} {go : Next (.fn o) x}
     (ck : Checks L.prog c) (ih : NextOK L c B go)
-    (dem : (f,a) ∈ c.calls) (builtin : Builtin L o) (hk : f.k = cat o)
+    (dem : (f,a) ∈ c.calls) (builtin : Builtin o) (hk : f.k = cat o)
     (le : m ≤ B) (v : Val L c a x m) :
     paid L c (rate L B) (W c f.h.length+m) (8*(W c f.h.length+m))
       (primitive o x go) (c.ret f a) := by

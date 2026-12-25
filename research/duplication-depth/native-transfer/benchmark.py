@@ -46,11 +46,22 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reps", type=int, default=51)
     cli.add_argument("--baseline-reps", type=int, default=11)
-    cli.add_argument("--all", action="store_true", help="include the remaining corpus at depth 6")
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument("--all", action="store_true", help="include the remaining corpus at depth 6")
+    group.add_argument("--fold", type=int, nargs="+", metavar="LENGTH",
+                       help="benchmark Fibonacci at depth 2 for these array lengths")
     cli.add_argument("--binary", type=Path, default=HERE / ".build/nfj-depth")
     args = cli.parse_args()
     if args.reps < 1 or args.baseline_reps < 0:
         cli.error("use a positive repetition count, or 0 to skip the baseline")
+    if args.fold:
+        if min(args.fold) < 0 or len(set(args.fold)) != len(args.fold):
+            cli.error("use distinct nonnegative lengths")
+        rows = [(n, 2, "<<Fold> {[[a,b],x]:[b,a+b]}> [[0,1],[" + ",".join(["0"]*n) + "]]")
+                for n in args.fold]
+        report(run(args.binary.resolve(), rows, args.reps, False),
+               "Fibonacci proposal and verification (case = array length)")
+        return
     corpus = json.loads((HERE.parents[2] / "native/programs.json").read_text(encoding="utf-8"))
     rows = [(i, d, corpus[i]) for i, d in CASES.items()]
     if args.baseline_reps:

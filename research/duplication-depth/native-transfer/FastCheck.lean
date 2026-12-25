@@ -147,7 +147,7 @@ def call (P : Program) (c : C) (u : Port) (q : Fields) (f a : T) : Test :=
       each (c.kid a 0) fun x => each (c.kid a 1) fun y =>
         one (decide (x.k = K.obj → y.k = K.obj → (x,y) ∈ c.merges ∧ x ∈ r))
     else one true
-  | .test => one (decide (sc f.h.length ∈ r))
+  | .test => one (decide (fresh f.h.length ∈ r))
   | _ => one true
 
 theorem call_eq (P a f x) :

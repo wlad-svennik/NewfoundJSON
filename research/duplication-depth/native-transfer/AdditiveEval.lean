@@ -5,12 +5,17 @@ namespace Carry.Linear
 open Bridge Clock
 variable {b n : Nat} {x y : E} {α β : Type} {P : Nat → α → Prop} {Q : Nat → β → Prop}
 
-/-- Token width is a clock invariant. Each strict dispatch can add a
-    decimal digit and a sign. Even an unsuccessful prefix is covered. -/
+/-- One digit and a sign per event, plus the narrower operand for a
+    product. This bound is independent of the certificate. -/
+def gain (xs : List E) := (xs.map fun x => 2 + increment x).sum
+theorem gain_append (xs ys) : gain (xs ++ ys) = gain xs + gain ys := by
+  induction xs <;> simp_all [gain,Nat.add_assoc]
+theorem gain_cons (x xs) : gain (x::xs) = 2 + increment x + gain xs := by
+  simp [gain]
 def Seen (b : Nat) (xs : List E) := ∀ x ∈ xs, width x ≤ b
 def Tracks (b : Nat) (r : Count α) (P : Nat → α → Prop) := match r with
-  | .fail t _ => Seen (b+2*t.length) t
-  | .done t x => Seen (b+2*t.length) t ∧ P (b+2*t.length) x
+  | .fail t _ => Seen (b+gain t) t
+  | .done t x => Seen (b+gain t) t ∧ P (b+gain t) x
 
 theorem chain {r : Count α} {f : α → Count β} (h : Tracks b r P)
     (k : ∀ n x, b ≤ n → P n x → Tracks n (f x) Q) : Tracks b (r >>= f) Q := by
@@ -21,18 +26,18 @@ theorem chain {r : Count α} {f : α → Count β} (h : Tracks b r P)
     have q := k _ a (by omega) p
     change Tracks b (Count.add xs (f a)) Q
     cases e : f a <;> rw [e] at q <;>
-      simp only [Tracks,Count.add,List.length_append,Nat.mul_add,←Nat.add_assoc,
+      simp only [Tracks,Count.add,gain_append,←Nat.add_assoc,
         Seen,List.forall_mem_append,and_assoc] at q ⊢ <;>
       exact ⟨fun z hz => Nat.le_trans (s z hz) (Nat.le_add_right _ _),q⟩
 
 theorem pureT {a : α} (h : P b a) : Tracks b (Count.ok a) P :=
   ⟨by simp [Seen],h⟩
 theorem err {s} : Tracks b (Count.error s) P := by simp [Tracks,Count.error,Seen]
-theorem entry {r : Count α} (w : width x ≤ b) (h : Tracks (b+2) r P) :
+theorem entry {r : Count α} (w : width x ≤ b) (h : Tracks (b+(2+increment x)) r P) :
     Tracks b (Count.add [x] r) P := by
-  cases r <;> simp only [Count.add,Tracks,List.singleton_append,List.length_cons,
+  cases r <;> simp only [Count.add,Tracks,List.singleton_append,gain_cons,
     Seen,List.forall_mem_cons,and_assoc] at h ⊢ <;> rename_i t _ <;>
-    rw [show b+2*(t.length+1)=b+2+2*t.length by omega] <;>
+    rw [← Nat.add_assoc b] <;>
     exact ⟨by omega,h⟩
 
 abbrev Out {R : E → Prop} (n : Nat) (z : Subtype R) := OK n z.val
@@ -88,7 +93,7 @@ theorem chooseT {c t e} {go : Next (.fn "If") (arr [c,t,e])} (ih : Calls go)
 theorem boolOK (l : Base b) (v) : OK b (boolLit v) := by
   have m : 5 ≤ b := by unfold Base at l;omega
   apply OK.lift (b:=5) _ m
-  cases v <;> exact ⟨rfl,by decide⟩
+  cases v <;> unfold OK <;> decide
 
 theorem logicT {o hop a c} {go : Next (.fn o) (arr [a,c])} (ih : Calls go)
     (l : Base b) (z : OK b (arr [a,c])) : Tracks b (logic o hop a c go) Out := by

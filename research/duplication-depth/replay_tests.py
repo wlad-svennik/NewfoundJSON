@@ -82,7 +82,7 @@ def tests():
                 values[:] = [v for v in values if v['h'] != history]
     e = damage('missing fold feedback', folded)
     for (t, i), values in e['kids']:
-        if t['k'] == 'arr' and t['h'] == [-2] and i == 0:
+        if t['k'] == 'arr' and t['h'] == [-1] and i == 0:
             values[:] = [v for v in values if not v['h']]
     e = damage('missing filter split', filtered)
     e['copies'] = [(t, j) for t, j in e['copies'] if t['k'] != 'arr']

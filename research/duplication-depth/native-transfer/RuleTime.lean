@@ -149,9 +149,9 @@ theorem fold_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
   split
   · apply scan_le (by rw [List.length_range];omega)
     intro i
-    have x := send_le l (reply f a) (field (t.args f i) 0)
-    have y := send_le l (field t i) (field (t.args f i) 1)
-    have z := invoke_le l (t.cb g i) (t.args f i) (reply f a)
+    have x := send_le l (reply f a) (field (t.args f 0) 0)
+    have y := send_le l (field t i) (field (t.args f 0) 1)
+    have z := invoke_le l (t.cb g 0) (t.args f 0) (reply f a)
     unfold foldTurn
     dsimp only
     split <;> simp only [ticks_join,ticks_emit] <;> omega

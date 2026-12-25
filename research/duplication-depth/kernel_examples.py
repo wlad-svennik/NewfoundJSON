@@ -64,4 +64,5 @@ emit('Cells','TWICE={$f:{$x:<$f> <$f> $x}}; <<<TWICE> Map> {x:x+1}> [[1,2],[3,4]
 emit('Filtered','<<Filter> Not> [true,false]',1)
 emit('Product','<<Fold> {[a,x]:a*x}> [1,[1,2]]',1)
 emit('Fibonacci','<<Fold> {[[a,b],x]:[b,a+b]}> [[0,1],[0,0]]',2)
+emit('Scaled','<<Fold> {[[a,b],x]:[b,a+b*2]}> [[0,1],[0,0]]',2)
 print('end Depth')

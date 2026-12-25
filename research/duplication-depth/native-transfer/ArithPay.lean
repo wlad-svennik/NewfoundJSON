@@ -7,7 +7,7 @@ variable {L : Layout} {c : C} {t f a : T} {x y e v : E} {m n w : Nat}
 variable {B : Nat} {p q r : Port} {d : H}
 
 theorem Val.credit (h : Val L c t x m) :
-    ∃ j, 0 < j ∧ W c t.h.length*j ≤ m ∧ (L.light = false → intDigits x ≤ chunk L*j) := by
+    ∃ j, 0 < j ∧ W c t.h.length*j ≤ m ∧ (t.w = 0 → intDigits x ≤ chunk L*j) := by
   by_cases is : ∃ s, x = .lit "int" s
   · obtain ⟨s,he⟩ := is
     cases h.view with
@@ -25,9 +25,9 @@ theorem Val.credit (h : Val L c t x m) :
   | lit _ pos _ _ => exact Nat.le_mul_of_pos_right _ pos
   | _ => (try simp only [Nat.add_mul,Nat.one_mul]) <;> omega
 
-theorem scalarPay {o : String} {go : Next (.fn o) x} {j}
-    (op : Bin o ∨ o = "neg") (hk : sc w ∈ p) (pos : 0 < j)
-    (le : W c w*j ≤ m) (fit : L.light = false → Supports o x (chunk L*j)) :
+theorem scalarPay {o : String} {go : Next (.fn o) x} {j mark}
+    (op : Bin o ∨ o = "neg") (hk : Depth.scalar w mark ∈ p) (pos : 0 < j)
+    (le : W c w*j ≤ m) (fit : mark = 0 → Supports o x (chunk L*j)) :
     paid L c B m 0 (dispatch _ _ go) p := by
   have no : o ≠ "If" ∧ o ≠ "And" ∧ o ≠ "Or" ∧ o ≠ "Merge" ∧ o ≠ "Map" ∧ o ≠ "Fold" ∧ o ≠ "Filter" := by
     simp [Bin] at op
@@ -64,10 +64,7 @@ theorem pairPay {h : CallsEnd (arr [x,y])}
     · apply fits (m:=n+m) _ le
       have l := u.tree;have t := v.tree
       simp only [gap,spare,arr,List.foldr,nodes,Nat.mul_add] at *;omega
-    · intro strict
-      have h := room L B
-      have l := (u.span strict h.1 (by omega)).1;have t := (v.span strict h.1 (by omega)).1
-      simp only [arr,List.foldr,width,keyWidth];omega
+    · exact Nat.zero_le _
   refine post (p:=fun z j => PairOK L c q r (arr z.val) j) ?_ (fun _ _ _ h => ret h)
   rw [mapItems,walk]
   apply bindPay (weaken ((ih _ (.arrayItem (.head _))).job (by omega) u) (Nat.le_refl _) (by omega : 8*n-1 ≤ 8*n))

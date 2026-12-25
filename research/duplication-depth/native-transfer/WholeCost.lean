@@ -5,17 +5,17 @@ open Native.Text Carry.Work
 def driverPrice (p : Nat) := (linkPrice p+2)*p+1
 
 noncomputable def combined (F K d n : Nat) :=
-  price F n + (driverPrice (parsedLimit n) + K*(n+1)^(69+28*d))
+  price F n + (driverPrice (parsedLimit n) + K*(n+1)^(89+36*d))
 
 theorem combined_order (F K d) :
-    Order (fun n => combined F K d n) (69+28*d) := by
+    Order (fun n => combined F K d n) (89+36*d) := by
   have a : Order (fun n => driverPrice (parsedLimit n)) 6 := by
     unfold driverPrice linkPrice parsedLimit limit atomRate
     prove_order
     decide
   have b : Order (fun n => n+1) 1 := Order.add Order.input (Order.const 1)
   apply Order.weaken (Order.add (price_order F)
-    (Order.add a (Order.mul (Order.const K) (Order.pow (69+28*d) b))))
+    (Order.add a (Order.mul (Order.const K) (Order.pow (89+36*d) b))))
   omega
 
 /-- Loop-carried tuple names may repeat in expanded syntax. Charge the
@@ -26,7 +26,7 @@ theorem combined_bound (fee : Bridge.Num.Q → Nat) (d : Nat) :
       ∃ ds x, parse r.text = .ok (ds,x) ∧ Native.evalText r.text = answer ∧
         ∀ pretty, (output pretty answer).1 = Native.process r.text false pretty ∧
           cost fee r + (schedule fee ds x (countedText r.text) + (output pretty answer).2) ≤
-            K*(requestSize r+1)^(69+28*d) := by
+            K*(requestSize r+1)^(89+36*d) := by
   obtain ⟨F,f⟩ := Bit.format_bound fee
   obtain ⟨K,t⟩ := Work.combined_order F d
   refine ⟨combined F K d 1,?_⟩

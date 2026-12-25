@@ -15,10 +15,10 @@ theorem fits {m : Nat} (h : nodes x ≤ unitCost L*m+10) (l : m ≤ B) : nodes x
   have a : 12 ≤ unitCost L := Nat.le_add_left _ _
   unfold rate;rw [Nat.mul_succ];omega
 def Fits (K : Nat) (x : E) := nodes x ≤ K ∧ width x ≤ ceiling K
-/-- In additive mode the separate trace lemma bounds the concrete width.
-    The copy potential still pays for every structural node. -/
-def Charged (L : Layout) (K : Nat) (x : E) :=
-  nodes x ≤ K ∧ (L.light = false → width x ≤ ceiling K)
+/-- A strict product may add the narrower operand's digit count.
+    Its unmarked operand has an independent bound from the copy potential. -/
+def Charged (_L : Layout) (K : Nat) (x : E) :=
+  nodes x ≤ K ∧ increment x ≤ factorLimit K
 def Recorded (L : Layout) (K : Nat) (xs : List E) := ∀ x ∈ xs, Charged L K x
 
 theorem room (L B) : L.cap ≤ rate L B ∧ B ≤ rate L B := by
@@ -26,13 +26,99 @@ theorem room (L B) : L.cap ≤ rate L B ∧ B ≤ rate L B := by
   have h := Nat.le_mul_of_pos_right (unitCost L) (Nat.succ_pos B)
   change 6*L.cap+12 ≤ rate L B at h
   omega
+theorem Val.notStar (v : Val L c t x m) : x ≠ .fn "*" := by
+  intro e
+  cases v.view with
+  | prim h => cases e; simp [Builtin] at h
+  | @array _ xs => cases xs <;> cases e
+  | @obj _ _ _ fb => cases fb <;> cases e
+  | _ => cases e
+
+theorem Val.notProduct (v : Val L c t x m) : increment x = 0 := by
+  cases v.view with
+  | @array _ xs => cases xs <;> rfl
+  | @obj _ _ _ fb => cases fb <;> rfl
+  | _ => rfl
+
+theorem Job.notStar {p} (v : Job L c p x m) : x ≠ .fn "*" := by
+  intro e
+  cases v with
+  | done h => exact h.choose_spec.2.notStar e
+  | @array _ _ xs => cases xs <;> cases e
+  | @obj _ _ fb => cases fb <;> cases e
+  | _ => cases e
+
+theorem noExtra (h : x ≠ .fn "*") (y : E) : increment (.ap x y) = 0 := by
+  unfold increment;split
+  · rename_i e;exact (h (E.ap.inj e).1).elim
+  · rfl
+
+theorem factorRoom (l : m ≤ B) : chunk L*m ≤ factorLimit (rate L B) := by
+  have a : chunk L ≤ (floatLimit+10)*unitCost L := by
+    unfold chunk unitCost
+    rw [Nat.add_mul floatLimit,Nat.mul_add floatLimit];omega
+  unfold factorLimit rate
+  apply Nat.le_trans (Nat.mul_le_mul a (by omega : m ≤ B+1))
+  rw [Nat.mul_assoc]
+  exact Nat.mul_le_mul_left _ (by omega)
+
+theorem coldOperand {p} (v : Job L c p x m) (l : m ≤ B)
+    (g : intDigits x ≠ 0) : ∃ t ∈ p, t.w = 0 → intDigits x ≤ factorLimit (rate L B) := by
+  unfold intDigits at g
+  split at g
+  · rename_i s
+    have u : ∀ {x m}, Job L c p x m → x = .lit "int" s → m ≤ B →
+        ∃ t ∈ p, t.w = 0 → digits s ≤ factorLimit (rate L B) := by
+      intro y w job eq le
+      cases job with
+      | done h =>
+        obtain ⟨t,k,h⟩ := h
+        refine ⟨t,k,?_⟩
+        cases h.view with
+        | lit _ _ _ sz =>
+          cases eq
+          exact fun z => Nat.le_trans (sz z) (factorRoom (Nat.le_trans
+            (Nat.le_mul_of_pos_left _ (wpos _ _)) le))
+        | @array _ xs => cases xs <;> cases eq
+        | @obj _ _ _ fb => cases fb <;> cases eq
+        | _ => cases eq
+      | @array _ _ xs => cases xs <;> cases eq
+      | @obj _ _ fb => cases fb <;> cases eq
+      | _ => cases eq
+    exact u v rfl l
+  · contradiction
+
+theorem productFits {p q} (u : Job L c p x m) (v : Job L c q y n)
+    (h : ∀ f ∈ p, ∀ a ∈ q, Depth.Factor f a) (l : m+n ≤ B) (o : String) :
+    increment (binary o x y) ≤ factorLimit (rate L B) := by
+  by_cases e : o = "*"
+  · subst o
+    change min (intDigits x) (intDigits y) ≤ _
+    by_cases a : intDigits x = 0
+    · omega
+    by_cases b : intDigits y = 0
+    · omega
+    obtain ⟨f,hf,lf⟩ := coldOperand u (by omega : m ≤ B) a
+    obtain ⟨t,ht,lt⟩ := coldOperand v (by omega : n ≤ B) b
+    rcases h _ hf _ ht with z | z
+    · exact Nat.le_trans (Nat.min_le_left _ _) (lf z)
+    · exact Nat.le_trans (Nat.min_le_right _ _) (lt z)
+  · unfold binary;rw [noExtra (by simp [e])];omega
+
 theorem jobFits {p} (h : Job L c p x m) (l : m ≤ B) : Charged L (rate L B) x := by
-  have s := h.tree;simp only [spare,gap] at s
-  exact ⟨fits (by omega) l,fun strict => (h.span strict (room L B).1 (Nat.le_trans l (room L B).2)).1⟩
-theorem fnFits {o} (h : String.utf8ByteSize o ≤ 6) : Charged L (rate L B) (.fn o) := by
+  have := h.tree;simp only [spare,gap] at this
+  refine ⟨fits (by omega) l,?_⟩
+  cases h with
+  | done g => rw [g.choose_spec.2.notProduct];omega
+  | app _ u _ => rw [noExtra (Job.notStar u)];omega
+  | bin _ link u v => exact productFits u v (fun _ k _ j => (link _ k _ j).1) (by omega) _
+  | @array _ _ xs => cases xs <;> exact Nat.zero_le _
+  | @obj _ _ fb => cases fb <;> exact Nat.zero_le _
+  | _ => exact Nat.zero_le _
+
+theorem fnFits {o} (_h : String.utf8ByteSize o ≤ 6) : Charged L (rate L B) (.fn o) := by
   have := margin L B
-  have := wide (rate L B)
-  exact ⟨by change 1 ≤ _;omega,fun _ => by change o.utf8ByteSize ≤ _;omega⟩
+  exact ⟨by change 1 ≤ _;omega,Nat.zero_le _⟩
 
 def Sized (K : Nat) (xs : List E) := ∀ x ∈ xs, Fits K x
 theorem join {xs ys} (a : Sized K xs) (b : Sized K ys) : Sized K (xs++ys) :=

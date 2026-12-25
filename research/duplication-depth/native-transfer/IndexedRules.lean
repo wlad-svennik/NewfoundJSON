@@ -79,11 +79,11 @@ def filterRow (s : Store) (m : Nat) (f a : T) :=
   else skip
 
 def foldTurn (s : Store) (f a g t : T) (i : Nat) :=
-  let p := t.args f i
+  let p := t.args f 0
   let step := send s (reply f a) (field p 0) <+> send s (field t i) (field p 1) <+>
-    invoke s (t.cb g i) p (reply f a)
+    invoke s (t.cb g 0) p (reply f a)
   if 1 < t.w then
-    emit (duplicate f (-(i:Int)-1)) <+> emit (duplicate g (-(i:Int)-1)) <+> step
+    emit (duplicate f (-1)) <+> emit (duplicate g (-1)) <+> step
   else step
 
 def foldRow (s : Store) (m : Nat) (f a : T) :=
@@ -111,7 +111,7 @@ def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
       loop (port s (field a 0)) fun x => loop (port s (field a 1)) fun y =>
         if x.k = K.obj ∧ y.k = K.obj then emit (collision x y) <+> emit (p x) else skip
     else skip
-  | .test => emit (p (sc f.h.length))
+  | .test => emit (p (fresh f.h.length))
   | _ => skip
 
 def fire (P : Program) (m : Nat) (s : Store) (r : Fact) :=

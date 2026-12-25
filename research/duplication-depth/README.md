@@ -43,7 +43,7 @@ python3 certified.py -d 1 ../../examples/paid.nfj
 
 For `four.nfj`, the analysis reports depth 3 and the certificate verifies at the default limit of 6. To ask Lean for the minimum directly, use the [compiled checker with `--infer`](native-transfer/INCREMENTAL.md#minimum-duplication-depth). It prints `3` for the same file in a single run.
 
-The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the five kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
+The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the six kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
 
 ```bash
 python3 certified.py -d 2 examples/four.nfj
@@ -56,7 +56,7 @@ python3 export.py examples/four.nfj > four.json
 LEAN_PATH=. lean --run Main.lean explain < four.json
 ```
 
-For the proof alone, generate one self-contained file and check it with Lean 4.19.0. This version includes the named checker and all five kernel examples. The JSON adapter and Python tools live in the modular package.
+For the proof alone, generate one self-contained file and check it with Lean 4.19.0. This version includes the named checker and all six kernel examples. The JSON adapter and Python tools live in the modular package.
 
 ```bash
 python3 standalone.py > NewfoundJSON_Depth_Soundness.lean
@@ -102,7 +102,7 @@ Thus both the step count and cumulative cost under every fixed-degree polynomial
 
 ## Concrete checks
 
-[Examples.lean](Examples.lean) contains closed named programs and certificates generated from `examples/four.nfj`, a two-by-two nested map, a filter, a product and two turns of Fibonacci. Lean proves acceptance by kernel reduction with `decide +kernel`. [Witness.lean](Witness.lean) constructs proofs of four actual runs in the abstraction, independently of the general safety theorem.
+[Examples.lean](Examples.lean) contains closed named programs and certificates generated from `examples/four.nfj`, a two-by-two nested map, a filter, a product, Fibonacci and its scaled variant. Lean proves acceptance by kernel reduction with `decide +kernel`. [Witness.lean](Witness.lean) constructs proofs of four actual runs in the abstraction, independently of the general safety theorem.
 
 | Program | Certified depth | Steps to data in the exhibited run |
 |---|---:|---:|
@@ -184,12 +184,12 @@ native-transfer/.build/nfj-depth -d 2 ../../examples/fibonacci.nfj
 The Python checker reports depth 2. After [building the native checker](native-transfer/#run-it),
 the last two commands print `2` and `21`.
 
-Depth measures the longest chain of copies. The verifier still checks
-each array position against the possible incoming accumulators. A direct
-Fibonacci fold over 64 or 128 literal items fits depth 2 in both cases.
-In one run during a build, generating the proposal in Python, checking it
-in Lean and running it took about 5 seconds for 64 items and 68 seconds
-for 128. A small depth alone gives no latency guarantee.
+Depth measures the longest chain of copies. The checker uses a single
+callback history for all positions of a fold. Each item contributes to the
+same item slot. The accumulator slot includes the seed and every possible
+step result. This can lose precision when different positions contain
+different values. Every position still has a separate inclusion check.
+The interpreter executes the original loop and the proof charges each turn.
 
 | Program | Minimum depth | Value |
 |---|---:|---|
@@ -200,6 +200,8 @@ for 128. A small depth alone gives no latency guarantee.
 | `(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)` | 2 | `10` |
 | [fibonacci.nfj](../../examples/fibonacci.nfj) | 2 | `21` |
 | `<<Fold> {[a,x]:a+a}> [1,[0,0,0]]` | 2 | `8` |
+| `<<Fold> {[a,x]:a*x+1}> [2,[3,4]]` | 1 | `29` |
+| `<<Fold> {[[a,b],x]:[b,a+b*2]}> [[0,1],[0,0]]` | 2 | `[2,5]` |
 | [subtotals.nfj](../../examples/subtotals.nfj) | 4 | `{"subtotals":[200,0,60],"total":260}` |
 
 ### Why repeated squaring fails
@@ -210,22 +212,46 @@ copy depth of its operands. In `a*a` both operands are copies, so the
 result comes back one level deeper. [Depth.Squaring.rejected](Recurrences.lean)
 proves that **no finite depth and no evidence table** can certify this
 direct step on a literal seed and a nonempty array, for arbitrary site
-numbers. The same file proves both numerical width formulas. An empty
+numbers. The same file proves the numerical width formulas. An empty
 array or a partial application executes no step and can still be certified.
 
 ```sh
 python3 depth.py -d 12 -e '<<Fold> {[a,x]:a*a}> [2,[0,0]]'
 ```
 
-For a program containing `Fold` and no `*`, the producers represent
-binary `+` and `-` as scalar calls. They check the operands and charge
-every copy. The result gets the operator's own depth. The structural
-model counts this result as one scalar with no integer payload.
-[The native proof](native-transfer/README.md#additive-updates) bounds the
-actual digits separately, including intermediate values. Lean checks the
-condition against the parsed source, including all global definitions.
-Even an unrelated multiplication switches the whole program back to the
-original arithmetic rule, so some safe programs are rejected.
+### Mixed arithmetic
+
+For a program containing `Fold`, both producers check the operands of
+`+` and `-`, charge the copies, and give the result the operator's own
+depth. They mark this fresh scalar because its digit count can grow on
+every turn. Copies and negation keep the mark. A product keeps the larger
+copy depth and propagates either mark. **At least one factor must be
+unmarked** for every possible pair of operands. Its digit count is bounded
+by the ordinary copy accounting. An unrelated multiplication in a global
+definition no longer disables the rule.
+
+For example, the update `a*x+1` can use a marked accumulator and an
+unmarked input item. In `let y=a+1 in y*y`, both uses of `y` are marked.
+The same rejection applies when a helper performs the multiplication.
+The rule is sufficient and conservative. For example, it can reject
+`a*(x+1)+1` even when the items are small constants. The mark also
+applies to the other fresh scalar calls, including division in a fold
+program. [The native proof](native-transfer/README.md#mixed-arithmetic)
+bounds intermediate widths, including on error paths.
+
+For arbitrary signed seeds and inputs, [Affine.width](Recurrences.lean)
+bounds the magnitude bits of the result of `a := a*x+1` by
+
+$$
+\operatorname{bits}(a_0) + \sum_{i=1}^n \operatorname{bits}(x_i) + n
+$$
+
+where $n$ counts all items, including repeats. [Scaled.width](Recurrences.lean)
+bounds the widest component of `[a,b] := [b,a+b*2]` by its initial maximum
+plus $2n$ bits. These are bounds on the integer recurrences themselves.
+The native proof above applies to all accepted programs.
+
+### Structural duplication
 
 The step `{[a,x]:[a,a]}` fails even at a high depth limit. Each turn
 would double the number of copies of the seed. Counting uses alone
@@ -252,7 +278,35 @@ at each position. The previous result passes into that pair once.
 bound for the native loop, including failures. The
 [minimum-depth theorem](native-transfer/MinimumDepth.lean) covers these
 rules too. The [integration tests](native-transfer/check_gate.py) check
-96 generated folds and 36 additive recurrences against independently computed results.
+96 generated folds, 36 additive recurrences, 36 mixed recurrences and
+four Fibonacci arrays up to length 1,024 against independent results.
+
+### Long arrays
+
+In the Fibonacci example the producer emits four call answers and six
+copy records for both 2 and 1,024 items. The item rows still grow with
+the input. [The test](native-transfer/check_gate.py) compares table
+sizes and checks both producers against an independent recurrence.
+
+To measure proposal generation and validation without evaluating the fold,
+run the following from this directory after building the native checker.
+
+```sh
+python3 native-transfer/benchmark.py --reps 3 --fold 32 64 128 256 512 1024 2048 4096 8192
+```
+
+The table gives median milliseconds after two warmups in one compiled
+process at depth 2 on Linux x86-64. The old revision was
+[`c8da6d8`](https://github.com/wlad-svennik/NewfoundJSON/commit/c8da6d8f3241c581d10107f045dffeeb332d3d1f).
+Only 32 and 64 items were timed on that revision. These are local
+measurements, with no general latency guarantee.
+
+| Items | Previous checker (ms) | Shared callback (ms) |
+|---:|---:|---:|
+| 32 | 222.961 | 0.837 |
+| 64 | 3,182.424 | 1.415 |
+| 1,024 | — | 35.408 |
+| 8,192 | — | 1,215.156 |
 
 ## Exact boundary
 

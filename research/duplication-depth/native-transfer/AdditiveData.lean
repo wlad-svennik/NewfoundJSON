@@ -5,21 +5,20 @@ variable {b n : Nat} {x y : E}
 
 /-- The predicate is closed under substitution, including cached globals.
     Its numerical bound is on a single token, including a possible sign. -/
-def OK (b : Nat) (x : E) := additive x = true ∧ width x ≤ b
+def OK (b : Nat) (x : E) := width x ≤ b
 
-theorem OK.lift (h : OK b x) (l : b ≤ n) : OK n x := ⟨h.1,Nat.le_trans h.2 l⟩
+theorem OK.lift (h : OK b x) (l : b ≤ n) : OK n x := Nat.le_trans h l
 @[simp] theorem ap : OK b (.ap x y) ↔ OK b x ∧ OK b y := by
-  simp [OK,additive,width,Nat.max_le,and_assoc,and_comm,and_left_comm]
+  simp [OK,width,Nat.max_le,and_assoc]
 @[simp] theorem cell {k} : OK b (.cell k x y) ↔ keyWidth k ≤ b ∧ OK b x ∧ OK b y := by
-  simp [OK,additive,width,Nat.max_le,and_assoc,and_comm,and_left_comm]
+  simp [OK,width,Nat.max_le,and_assoc]
 @[simp] theorem obj : OK b (.obj x) ↔ OK b x := Iff.rfl
 @[simp] theorem lam {p} : OK b (.lam p x) ↔ patternWidth p ≤ b ∧ OK b x := by
-  simp [OK,additive,width,Nat.max_le,and_assoc,and_comm,and_left_comm]
+  simp [OK,width,Nat.max_le,and_assoc]
 @[simp] theorem ref {z} : OK b (.ref z x) ↔ z.utf8ByteSize ≤ b ∧ OK b x := by
-  simp [OK,additive,width,Nat.max_le,and_assoc,and_comm,and_left_comm]
-@[simp] theorem nil : OK b .nil := ⟨rfl,Nat.zero_le _⟩
-@[simp] theorem op {o} : OK b (.fn o) ↔ o ≠ "*" ∧ o.utf8ByteSize ≤ b := by
-  simp [OK,additive,width]
+  simp [OK,width,Nat.max_le,and_assoc]
+@[simp] theorem nil : OK b .nil := Nat.zero_le _
+@[simp] theorem op {o} : OK b (.fn o) ↔ o.utf8ByteSize ≤ b := Iff.rfl
 @[simp] theorem array {xs} : OK b (arr xs) ↔ ∀ z ∈ xs, OK b z := by
   induction xs with
   | nil => simp [arr]
@@ -163,24 +162,29 @@ theorem merged {xs ys f g} (s : OK b (table xs f)) (t : OK b (table ys g)) (n) :
   | none => exact h
   | some => exact k
 
-theorem scalar {o v} (l : floatLimit+5 ≤ b) (no : o ≠ "*") (h : OK b x)
-    (e : scalarEval o x = .ok v) : OK (b+2) (.lit v.1 v.2) := by
+theorem scalar {o v} (l : floatLimit+5 ≤ b) (h : OK b x)
+    (e : scalarEval o x = .ok v) : OK (b+(2+increment (.ap (.fn o) x))) (.lit v.1 v.2) := by
   have dig : ∀ y, OK b y → intDigits y ≤ b := by
     intro y g
-    have w := g.2
+    have w : width y ≤ b := g
     unfold intDigits
     split
     · rw [width] at w
       exact Nat.le_trans (digitLe _) (Nat.le_trans (Nat.le_max_right _ _) w)
     · omega
-  have sm : Small (b+1) v := by
+  have sm : Small (b+1+increment (.ap (.fn o) x)) v := by
     apply scalarBound (by omega) _ e
     refine ⟨fun _ => by have := dig x h;omega,?_⟩
     rintro y z rfl _
     have vs := array.mp h
-    exact ⟨b,b,dig _ (vs _ (.head _)),dig _ (vs _ (.tail _ (.head _))),by omega,fun e => (no e).elim⟩
+    have dy := dig _ (vs _ (.head _))
+    have dz := dig _ (vs _ (.tail _ (.head _)))
+    refine ⟨_,_,Nat.le_refl _,Nat.le_refl _,by omega,?_⟩
+    rintro rfl
+    change intDigits y + intDigits z ≤ b+1+min (intDigits y) (intDigits z)
+    omega
   have a := sm.1
   have t := sm.2
   have := byteLe v.2
-  exact ⟨rfl,by rw [width];omega⟩
+  unfold OK; rw [width];omega
 end Carry.Linear

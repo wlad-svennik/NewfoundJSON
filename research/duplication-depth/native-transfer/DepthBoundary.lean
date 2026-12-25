@@ -87,14 +87,14 @@ theorem walk_ok {h : H} (v : Valid m b s) (l : h.length ≤ b) (a : E)
   | arith i j _ _ _ ia ib =>
     rw [Gen.walk]
     refine both (each fun f hf => each fun x hx => give (hp _ ?_)) (both (ia (result_ok l i) ht) (ib (result_ok l j) ht))
-    simp only [numTag,sc_len,Nat.max_le]
+    simp only [numTag,scalar_len,Nat.max_le]
     exact ⟨l,lens (read v hf),lens (read v hx)⟩
 
 theorem copy_lt {a : T} {j : Int} {rs : DB}
     (c : Clear m b rs) (u : duplicate a j ∈ rs) (v : small m b a) (l : j.natAbs ≤ m) :
     a.h.length < b :=
   c _ u rfl (by
-    have e : small m b (sc 0) = true := by simp [small,sc]
+    have e : small m b (sc 0) = true := by simp [small,sc,scalar]
     simp [legal,duplicate,v,e,l])
 
 theorem raised {t : T} (l : t.h.length < b) (j) : (t.up j).h.length ≤ b := by
@@ -194,17 +194,17 @@ theorem folding {f a : T} (v : Valid m b s) (sf : small m b f) (l : a.h.length �
   refine both (send_ok v _ hp) (each fun g hg => each fun t _ => ?_)
   split
   · refine each fun i hi => ?_
-    have act : (t.args f i).h.length ≤ b → (t.cb g i).h.length ≤ b →
-        Guard m b (send s (reply f a) (field (t.args f i) 0) <+>
-          send s (field t i) (field (t.args f i) 1) <+>
-          invoke s (t.cb g i) (t.args f i) (reply f a)) :=
+    have act : (t.args f 0).h.length ≤ b → (t.cb g 0).h.length ≤ b →
+        Guard m b (send s (reply f a) (field (t.args f 0) 0) <+>
+          send s (field t i) (field (t.args f 0) 1) <+>
+          invoke s (t.cb g 0) (t.args f 0) (reply f a)) :=
       fun e d => both (send_ok v _ (field_ok e _))
         (both (send_ok v _ (field_ok e _)) (invoke_ok v d e hp))
     unfold foldTurn
     dsimp only
     split
     · rename_i w
-      have u : (-(i:Int)-1).natAbs ≤ m := by have := List.mem_range.mp hi;omega
+      have u : (-1 : Int).natAbs ≤ m := by have := List.mem_range.mp hi;omega
       exact with_copy sf u fun p => with_copy (read v hg) u fun q =>
         act (by rw [T.args,T.cb,if_pos w]; exact raised p _)
             (by rw [T.cb,if_pos w]; exact raised q _)

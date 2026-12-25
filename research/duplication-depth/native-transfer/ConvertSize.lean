@@ -190,10 +190,10 @@ def annotation (m : Nat) := price m*m+8*m
 theorem converted (x : E) :
     let m := domain (bytes x)
     (tree x).size ≤ m ∧ weight (tree x) ≤ annotation m ∧ nodes x+1 ≤ m := by
-  have a := convert_size (light:=additive x && hasFold x) x (keys x) 1 false 0
+  have a := convert_size (light:=hasFold x) x (keys x) 1 false 0
   have k := (keys_size x).1
   have nx : 1+nodes x ≤ domain (bytes x) := by unfold domain bytes;omega
-  have u := convert_le (light:=additive x && hasFold x) (Nat.le_trans (Nat.succ_le_succ k) (by omega : nodes x+1 ≤ domain (bytes x)))
+  have u := convert_le (light:=hasFold x) (Nat.le_trans (Nat.succ_le_succ k) (by omega : nodes x+1 ≤ domain (bytes x)))
     x 1 false 0 nx (by omega)
   refine ⟨by unfold tree convert domain;omega,Nat.le_trans u ?_,by omega⟩
   unfold annotation

@@ -76,11 +76,11 @@ def filterRow (m : Nat) (f a : T) :=
   else idle
 
 def foldTurn (f a g t : T) (i : Nat) :=
-  let p := t.args f i
+  let p := t.args f 0
   let step := send (reply f a) (field p 0) <++> send (field t i) (field p 1) <++>
-    invoke (t.cb g i) p (reply f a)
+    invoke (t.cb g 0) p (reply f a)
   if 1 < t.w then
-    putRow (duplicate f (-(i:Int)-1)) <++> putRow (duplicate g (-(i:Int)-1)) <++> step
+    putRow (duplicate f (-1)) <++> putRow (duplicate g (-1)) <++> step
   else step
 
 def foldRow (m : Nat) (f a : T) :=
@@ -108,7 +108,7 @@ def applyRow (P : Program) (m : Nat) (f a : T) : Action :=
       visit (getPort (field a 0)) fun x => visit (getPort (field a 1)) fun y =>
         if x.k = K.obj ∧ y.k = K.obj then putRow (collision x y) <++> putRow (p x) else idle
     else idle
-  | .test => putRow (p (sc f.h.length))
+  | .test => putRow (p (fresh f.h.length))
   | _ => idle
 
 def fire (P : Program) (m : Nat) (r : Fact) :=

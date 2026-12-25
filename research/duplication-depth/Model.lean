@@ -12,10 +12,17 @@ structure T where
   k : K
   site : Nat
   h : H
-  w : Nat := 0  -- width of array or reserved code units of lambda
+  w : Nat := 0  -- array width, reserved code units of a lambda, or scalar mark
   deriving DecidableEq, Repr
 abbrev Port := List T
-def sc (r : Nat) : T := ⟨.scalar, 0, List.replicate r 0, 0⟩
+/-- On a scalar, w records whether the integer can depend on a fresh
+    additive result. Copying preserves this mark even as the rank changes. -/
+def scalar (r mark : Nat) : T := ⟨.scalar, 0, List.replicate r 0, mark⟩
+def sc (r : Nat) : T := scalar r 0
+def fresh (r : Nat) : T := scalar r 1
+@[simp] theorem scalar_len (r mark) : (scalar r mark).h.length = r := by simp [scalar]
+@[simp] theorem fresh_len (r) : (fresh r).h.length = r := scalar_len _ _
+@[simp] theorem scalar_pad (r mark) : (scalar r mark).k = K.scalar := rfl
 @[simp] theorem sc_len (r) : (sc r).h.length = r := by simp [sc]
 def T.atH (t : T) (h : H) := {t with h := if t.k = K.scalar then List.replicate h.length 0 else h}
 def T.up (t : T) (j : Int) := t.atH (j :: t.h)
@@ -126,10 +133,12 @@ instance (c t xs) : Decidable (fits c t xs) := by unfold fits; infer_instance
 
 abbrev applies (c : C) (i j : Nat) (h : H) (p : Port) :=
   ∀ f ∈ c.res i h, ∀ a ∈ c.res j h, c.link f a p
-def numTag (h : H) (a b : T) := sc (max h.length (max a.h.length b.h.length))
+def numTag (h : H) (a b : T) :=
+  scalar (max h.length (max a.h.length b.h.length)) (max a.w b.w)
+abbrev Factor (a b : T) := a.w = 0 ∨ b.w = 0
 abbrev numbers (c : C) (i j : Nat) (h : H) (p : Port) :=
   h.length ≤ c.d ∧
-  ∀ f ∈ c.res i h, ∀ a ∈ c.res j h, numTag h f a ∈ p
+  ∀ f ∈ c.res i h, ∀ a ∈ c.res j h, Factor f a ∧ numTag h f a ∈ p
 
 /-- Static check of the skeleton, before any holes have been filled. -/
 def valid (c : C) (g : Env) : E → Target → Bool
@@ -171,7 +180,7 @@ theorem widen {c e p q} (h : Has c e p) (s : C.sub p q) : Has c e q := by
   · exact ⟨⟨fun f hf a ha => ⟨(h.1.1 f hf a ha).1, fun t ht => s t ((h.1.1 f hf a ha).2 t ht)⟩, h.1.2⟩, h.2⟩
   · exact ⟨⟨⟨h.1.1.1,fun t ht => s _ (h.1.1.2 t ht)⟩,h.1.2⟩,h.2⟩
   · exact ⟨h.1,by apply_assumption; exact h.2⟩
-  · exact ⟨⟨⟨h.1.1.1,fun f hf a ha => s _ (h.1.1.2 f hf a ha)⟩, h.1.2⟩, h.2⟩
+  · exact ⟨⟨⟨h.1.1.1,fun f hf a ha => (h.1.1.2 f hf a ha).imp_right (s _)⟩, h.1.2⟩, h.2⟩
 
 def W (c : C) (i : Nat) := (c.n+1) * Duplication.weight c.n c.d i
 

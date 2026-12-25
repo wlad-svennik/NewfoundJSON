@@ -19,7 +19,7 @@ def walk (c : C) (g : Env) : E → Target → Test
       (link c x y p &&&? walk c g a (.one [x])) &&&? walk c g b (.one [y])
   | .arith i j h a b,.one p =>
       let test := one (decide (h.length ≤ c.d)) &&&?
-        each (c.res i h) fun f => each (c.res j h) fun x => one (decide (numTag h f x ∈ p))
+        each (c.res i h) fun f => each (c.res j h) fun x => one (decide (Factor f x ∧ numTag h f x ∈ p))
       (test &&&? walk c g a (.one (c.res i h))) &&&? walk c g b (.one (c.res j h))
   | _,_ => one false
 
@@ -63,7 +63,7 @@ def call (P : Program) (ev : Evidence) (f a : T) : Test :=
       each (c.kid a 0) fun x => each (c.kid a 1) fun y =>
         one (decide (x.k = K.obj → y.k = K.obj → (x,y) ∈ c.merges ∧ x ∈ r))
     else one true
-  | .test => one (decide (sc f.h.length ∈ r))
+  | .test => one (decide (fresh f.h.length ∈ r))
   | _ => one true
 
 theorem copies_ok (c) : (copies c).ok = true ↔ copiesOK c := by

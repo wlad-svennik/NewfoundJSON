@@ -44,7 +44,7 @@ theorem combineT (a : OK b (arr [x,y])) : Tracks b (combine x y) Out := by
     may spend the two extra bytes. -/
 theorem primitiveT {o} {go : Next (.fn o) x} (ih : Calls go) (l : Base b)
     (s : OK b (.fn o)) (a : OK b x) (le : b ≤ n)
-    (room : maths o ∨ o = "neg" → b+2 ≤ n) : Tracks n (primitive o x go) Out := by
+    (room : maths o ∨ o = "neg" → b+(2+increment (.ap (.fn o) x)) ≤ n) : Tracks n (primitive o x go) Out := by
   unfold primitive
   split
   · exact chooseT ih (Nat.le_trans l le) (a.lift le)
@@ -66,13 +66,13 @@ theorem primitiveT {o} {go : Next (.fn o) x} (ih : Calls go) (l : Base b)
         apply pureT
         change OK n (.lit k v)
         unfold Base at l
-        by_cases m : b+2 ≤ n
-        · exact (scalar (by omega) (op.mp s).1 a eq).lift m
-        obtain ⟨i,j⟩ := scalarBound (b:=b-1) (by omega)
-          ⟨fun h => (m (room (.inr h))).elim,fun _ _ _ h => (m (room (.inl h))).elim⟩ eq
-        dsimp only at i j
-        have := byteLe v
-        exact ⟨rfl,by rw [width];omega⟩
+        by_cases m : ¬ (maths o ∨ o = "neg")
+        · obtain ⟨i,j⟩ := scalarBound (b:=b-1) (by omega)
+            ⟨fun h => (m (.inr h)).elim,fun _ _ _ h => (m (.inl h)).elim⟩ eq
+          dsimp only at i j
+          have := byteLe v
+          unfold OK;rw [width];omega
+        · exact (scalar (by omega) a eq).lift (room (Classical.byContradiction m))
       · exact err
     · exact err
 
@@ -117,8 +117,8 @@ theorem foldT {g seed xs} {go : Next (.ap (.fn "Fold") g) (arr [seed,arr xs])}
     rintro _ ⟨_,_⟩ _ v;exact pureT v
 
 theorem dispatchT {go : Next x y} (ih : Calls go) (l : Base b) (s : OK b x) (a : OK b y) :
-    Tracks (b+2) (dispatch x y go) Out := by
-  have le : b ≤ b+2 := Nat.le_add_right _ _
+    Tracks (b+(2+increment (.ap x y))) (dispatch x y go) Out := by
+  have le : b ≤ b+(2+increment (.ap x y)) := Nat.le_add_right _ _
   have m := Nat.le_trans l le
   unfold dispatch
   split

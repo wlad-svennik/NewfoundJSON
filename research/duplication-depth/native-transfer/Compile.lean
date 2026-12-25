@@ -13,7 +13,7 @@ inductive Work (L : Layout) (c : C) : Goal → E → Nat → Prop where
   | app : (∀ f ∈ q, ∀ a ∈ r, c.link f a p) →
       Work L c (.one q) x m → Work L c (.one r) y n →
       Work L c (.one p) (.ap x y) (1+m+n)
-  | bin : Bin op → (∀ f ∈ q, ∀ a ∈ r, Depth.numTag h f a ∈ p) →
+  | bin : Bin op → (∀ f ∈ q, ∀ a ∈ r, Depth.Factor f a ∧ Depth.numTag h f a ∈ p) →
       Work L c (.one q) x m → Work L c (.one r) y n →
       Work L c (.one p) (binary op x y) (1+m+n)
   | neg : (∀ f ∈ q, Depth.numTag h f (sc h.length) ∈ p) →
@@ -42,7 +42,7 @@ theorem widen {p q} (h : Job L c p x m) (s : C.sub p q) : Job L c q x m := by
   | ref sz g => obtain ⟨_,k,v⟩ := g; exact .ref sz ⟨_,s _ k,v⟩
   | app l a b => exact .app (fun f hf x hx =>
       ⟨(l f hf x hx).1,fun _ t => s _ ((l f hf x hx).2 _ t)⟩) a b
-  | bin op l a b => exact .bin op (fun f hf x hx => s _ (l f hf x hx)) a b
+  | bin op l a b => exact .bin op (fun f hf x hx => (l f hf x hx).imp_right (s _)) a b
   | neg l a => exact .neg (fun f hf => s _ (l f hf)) a
   | array k ty le s' => exact .array (s _ k) ty le s'
   | obj k ty r => exact .obj (s _ k) ty r
@@ -103,7 +103,7 @@ theorem compile {ρ mode u} (e : Shape L ρ mode u x) {h : H} {γ : Depth.Env} {
     have := floorChunk L
     refine ⟨_,?_,Work.done ⟨_,l,V.pack (.lit (j:=1) rfl (by decide) (fun _ => by omega)
       (fun _ => by rw [Nat.mul_one];exact Nat.le_trans (digitLe _) (by omega)))⟩⟩
-    simp [Depth.T.atH_len,Expr.skeleton,Depth.E.units,Depth.T.pad,sc,Nat.add_mul]
+    simp [Depth.T.atH_len,Expr.skeleton,Depth.E.units,Depth.T.pad,sc,Depth.scalar,Nat.add_mul]
     <;> omega
   | @prim op _ i b =>
     obtain ⟨⟨l,_⟩,_⟩ := Depth.node_ok.mp k
@@ -130,7 +130,7 @@ theorem compile {ρ mode u} (e : Shape L ρ mode u x) {h : H} {γ : Depth.Env} {
     simp only [Expr.uses,List.append_nil] at s
     obtain ⟨_,la,ha⟩ := ia (t:=t) s k.1.2
     have := wpos c h.length
-    refine ⟨_,?_,Work.neg (h:=h) (fun _ hf => k.1.1.2 _ hf _ k.2.1.1) ha⟩
+    refine ⟨_,?_,Work.neg (h:=h) (fun _ hf => (k.1.1.2 _ hf _ k.2.1.1).2) ha⟩
     simp only [Expr.skeleton,Depth.E.units,Nat.add_mul,Nat.one_mul];omega
   | array _ ih =>
     obtain ⟨⟨l,fit⟩,v⟩ := Depth.node_ok.mp k

@@ -61,7 +61,7 @@ def frame (i k w : Nat) (row : Bool) (a b : Expr) : Expr :=
     | .obj _ fs,.lam j p x => .obj i (fallback fs (.lam j p x))
     | _,_ => .array i w (.cell k a b)
 def applyOp (light : Bool) (i : Nat) (op : String) (a b : Expr) : Expr :=
-  if light && (op == "+" || op == "-") then .app i a b
+  if op == "==" || op == "!=" || (light && (op == "+" || op == "-" || op == "/")) then .app i a b
   else if op = "neg" then .arith i b (.atom (i+1) 0)
   else if Bin op then
     match b with
@@ -95,10 +95,9 @@ def hasFold : Bridge.E → Bool
   | .ref _ x | .obj x | .lam _ x => hasFold x
   | _ => false
 
-/-- Keep the original ranks for ordinary programs. A multiplication-free
-    fold may use fresh scalar results for addition and subtraction. -/
+/-- Keep the original ranks for ordinary programs. A fold may use fresh scalar results for addition and subtraction. -/
 def convert (ks : List String) (x : Bridge.E) :=
-  translate (additive x && hasFold x) ks x
+  translate (hasFold x) ks x
 
 def domain (n : Nat) := 8*(n+1)
 def proposeTree (src : String) (d : Nat) (x : Bridge.E) : Request × Nat :=

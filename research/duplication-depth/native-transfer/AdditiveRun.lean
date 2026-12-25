@@ -10,7 +10,7 @@ theorem applyT {g h} {go : Child (.ap x y)} (ih : Children go) (l : Base b)
     apply chain (ih _ _ l a)
     rintro n ⟨u,hu⟩ le v
     have z := s.lift le
-    apply chain (entry (ap.mpr ⟨z,v⟩).2
+    apply chain (entry (x:=.ap g u) (ap.mpr ⟨z,v⟩)
       (dispatchT (go:=fun _ hc => go _ (.eager h hu hc))
         (fun _ hc => ih _ (.eager h hu hc)) (Nat.le_trans l le) z v))
     rintro _ ⟨_,_⟩ _ w;exact pureT w
@@ -25,7 +25,7 @@ theorem applyT {g h} {go : Child (.ap x y)} (ih : Children go) (l : Base b)
     | some u =>
       obtain ⟨xs,eq⟩ := u;subst y
       dsimp only
-      have k : maths o ∨ o = "neg" → b+2 ≤ b := by
+      have k : maths o ∨ o = "neg" → b+(2+increment (.ap (.fn o) (arr xs))) ≤ b := by
         simp at hop
         rcases hop with rfl|rfl|rfl <;> simp [maths]
       have pr := primitiveT (go:=fun _ hc => go _ (.lazy h hc))
@@ -77,8 +77,8 @@ theorem evalT (h : CallsEnd x) (l : Base b) (s : OK b x) : Tracks b (recE x h) O
   induction h generalizing b with
   | intro x g ih =>
     rw [unfoldE]
-    have le : b ≤ b+2 := Nat.le_add_right _ _
-    exact entry s.2 (stepT (fun y r => ih y r) (Nat.le_trans l le) (s.lift le))
+    have le : b ≤ b+(2+increment x) := Nat.le_add_right _ _
+    exact entry s (stepT (fun y r => ih y r) (Nat.le_trans l le) (s.lift le))
 
 def Saved (b : Nat) (σ : Defs) := ∀ z, OK b (σ z) ∨ σ z = .g z
 theorem linked {σ} (k : Saved b σ) (h : OK b x) : OK b (link σ x) := by
@@ -86,8 +86,8 @@ theorem linked {σ} (k : Saved b σ) (h : OK b x) : OK b (link σ x) := by
   | g z =>
     rw [link]
     rcases k z with v|e
-    · exact ref.mpr ⟨h.2,v⟩
-    · rw [e];exact ref.mpr ⟨h.2,h⟩
+    · exact ref.mpr ⟨h,v⟩
+    · rw [e];exact ref.mpr ⟨h,h⟩
   | ref _ _ ih => exact ref.mpr ⟨(ref.mp h).1,ih (ref.mp h).2⟩
   | lam _ _ ih => exact lam.mpr ⟨(lam.mp h).1,ih (lam.mp h).2⟩
   | cell _ _ _ ia ib =>
@@ -98,25 +98,25 @@ theorem linked {σ} (k : Saved b σ) (h : OK b x) : OK b (link σ x) := by
   | _ => exact h
 
 theorem program {σ ds δ g} {gs : Globals g δ} {pr : Progress δ σ} {ok}
-    (l : Base b) (k : Saved b σ) (s : additiveProgram ds x = true) (a : span ds x ≤ b) :
+    (l : Base b) (k : Saved b σ) (a : span ds x ≤ b) :
     Tracks b (Clock.execute σ ds x gs pr ok) Out := by
   induction ds generalizing b σ δ g with
   | nil =>
     rw [Clock.execute]
-    apply chain (evalT _ l (linked k (x:=x) ⟨s,a⟩))
+    apply chain (evalT _ l (linked k (x:=x) a))
     rintro _ ⟨_,_⟩ _ v;exact pureT v
   | cons z ds ih =>
     obtain ⟨name,t⟩ := z
-    simp only [additiveProgram,Bool.and_eq_true,span,Nat.max_le] at s a
+    simp only [span,Nat.max_le] at a
     rw [Clock.execute]
-    apply chain (evalT _ l (linked k (x:=t) ⟨s.1,a.2.1⟩))
+    apply chain (evalT _ l (linked k (x:=t) a.2.1))
     rintro n ⟨v,hv⟩ le u
     have ns : Saved n (Native.save σ name v) := by
       intro z
       unfold Native.save;split
       · exact .inl u
       · exact (k z).imp (fun h => h.lift le) id
-    apply chain (ih (Nat.le_trans l le) ns s.2 (Nat.le_trans a.2.2 le))
+    apply chain (ih (Nat.le_trans l le) ns (Nat.le_trans a.2.2 le))
     rintro _ ⟨_,_⟩ _ w;exact pureT w
 #print axioms program
 end Carry.Linear

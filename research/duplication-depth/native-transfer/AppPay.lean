@@ -25,16 +25,14 @@ theorem fitCall (vf : Val L c f v n) (va : Val L c a y m) (le : n+m ≤ B) :
   have h := room L B
   refine ⟨fits ?_ le,?_⟩
   · have := vf.tree;have := va.tree;rw [nodes,Nat.mul_add];omega
-  · intro strict;rw [width,Nat.max_le]
-    exact ⟨vf.span strict h.1 (by omega),va.span strict h.1 (by omega)⟩
+  · rw [noExtra vf.notStar];omega
 
-theorem callPrim {o : String} (h : o.utf8ByteSize ≤ 6) (v : Val L c t x m) (le : m ≤ B) :
+theorem callPrim {o : String} (_h : o.utf8ByteSize ≤ 6) (ne : o ≠ "*") (v : Val L c t x m) (le : m ≤ B) :
     Charged L (rate L B) (.ap (.fn o) x) := by
   have a := room L B
   refine ⟨fits ?_ le,?_⟩
   · have := v.tree;simp only [nodes];omega
-  · intro strict;rw [width,Nat.max_le]
-    exact ⟨(fnFits (L:=L) (B:=B) h).2 strict,v.span strict a.1 (by omega)⟩
+  · rw [noExtra (by simp [ne])];omega
 
 theorem applyPay {go : Child (.ap x y)} {h : Run .eval x v}
     (ck : Checks L.prog c) (ih : Down L c B go)

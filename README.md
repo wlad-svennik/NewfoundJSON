@@ -495,8 +495,14 @@ Repeated squaring behaves differently. Starting from `2`, after $n$ turns
 both width bounds and rules out a certificate at any depth for the direct
 squaring fold with a literal seed and nonempty array. The checker also
 rejects `[a,a]` as a repeating step because it doubles the whole value.
-The sharper addition and subtraction rule currently requires a program
-free of multiplication, including its global definitions.
+
+Products can appear alongside sums, even in the same update. For example,
+`<<Fold> {[a,x]:a*x+1}> [2,[3,4]]` gives `29` at depth 1. The checker
+can bound the extra digits at each step using the width of `x`. It also
+certifies `[a,b] := [b,a+2*b]` at depth 2. It rejects `(a+1)*(a+1)`
+because both factors can depend on the growing sum. The
+[product rule](research/duplication-depth/#mixed-arithmetic) is conservative.
+Long folds share one callback analysis while the proof charges every turn.
 
 ## Stratification
 
@@ -583,7 +589,7 @@ At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
 also accepts `<TWICE> TWICE`, nested maps, [first-class filters](research/duplication-depth/#filter)
-and [folds with additive updates](research/duplication-depth/#fold).
+and [folds with mixed arithmetic](research/duplication-depth/#fold).
 For instance, `<<Fold> {[a,x]:a+x}> [0,[1,2,3]]` needs depth 1. The step
 runs three times, passing the running sum forward once each time.
 

@@ -33,9 +33,23 @@ possible rows. The two signs of zero can coincide in this upper bound. [`fact_or
 
 Each round reads the existing facts and applies the rules to the syntax and the demanded calls. [RuleTime](RuleTime.lean) bounds the number of loop visits and candidate facts, including repeated and discarded candidates. Tuple binding filters a table at each pattern child. It avoids enumerating the paths that reach that child. The source-derived width limit bounds `Map`, `Filter` and `Fold`. A filter checks the possible output lengths, reuses the callback rules for its tests and propagates [each feasible survivor position](../README.md#filter) into the corresponding output row. The scan for these moves uses three loops bounded by the input width.
 
-For [folds](../README.md#fold), the generator adds the seed to the return port. Each step reads this port into the accumulator slot of a fresh pair and sends the result back to the same port. Repeating these rules until the table stops growing gives a loop invariant. The finite cover includes tags for `Fold` and its partial application. Pairs use existing array tags.
+For [folds](../README.md#fold), the generator adds the seed to the
+return port. All positions of the same fold use a common abstract pair.
+Its first slot reads the return port. Its second receives every possible
+item, and the step result flows back to the return port. This gives a
+loop invariant when the table stops growing. For two or more positions
+the pair and callback use one shared copy stamp, `-1`. Every input
+position still contributes a separate flow obligation. Maps and filters
+retain their per-position stamps.
 
-[Generate](Generate.lean) scans the wrapped program for `Fold` and multiplication. In a multiplication-free program with a fold, it emits ordinary scalar calls for binary sums and differences. [The width proof](README.md#additive-updates) lets these results take the operator's copy depth. The gate independently scans the native syntax before accepting that representation.
+[Generate](Generate.lean) scans the wrapped program for `Fold`. If present,
+the generator treats sums, differences and divisions as fresh scalar
+calls. Equality and inequality use scalar calls for all programs because
+they also compare structured values. Multiplication always keeps the
+larger operand depth. [The width proof](README.md#mixed-arithmetic)
+explains how the checker limits products involving fresh results.
+The mark uses the existing scalar width field and stays within the finite
+tag domain.
 
 [ConvertSize](ConvertSize.lean) bounds the named tree, key list, positions and annotations obtained from the native parse. The converter reserves four bits per decimal integer digit. [PackSize](PackSize.lean) bounds the resulting evidence in the checker's own size measure. This includes the history entries, integer widths and every occurrence in a result list. These bounds distinguish a generated proposal from an arbitrary supplied certificate, which may contain unlimited padding.
 

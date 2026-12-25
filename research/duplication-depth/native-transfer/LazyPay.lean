@@ -51,27 +51,22 @@ theorem choosePay {z} {go : Next (.fn "If") (arr [x,y,z])}
       (by omega) (widen u.2 l)) ?_) (by omega) (by omega)
     rintro ⟨_,_⟩ _ _ k;exact ret k
 
-theorem literal {k s j} (h : sc w ∈ p) (pos : 0 < j) (sz : L.light = false → Small (chunk L*j) (k,s)) :
+theorem literal {k s j mark} (h : Depth.scalar w mark ∈ p) (pos : 0 < j) (sz : mark = 0 → Small (chunk L*j) (k,s)) :
     At (Val L c) p (.lit k s) (W c w*j) := by
-  have a : L.light = false → k.utf8ByteSize ≤ 5 := fun l => (sz l).1
+  have a : mark = 0 → k.utf8ByteSize ≤ 5 := fun l => (sz l).1
   have := floorChunk L
-  exact ⟨_,h,by simpa only [Depth.sc_len] using (V.pack (L:=L) (c:=c)
-    (.lit (k:=k) (s:=s) (t:=sc w) rfl pos (fun l => Nat.le_trans (a l) (by omega)) (fun l => (sz l).2)))⟩
+  exact ⟨_,h,by simpa only [Depth.scalar_len] using (V.pack (L:=L) (c:=c)
+    (.lit (k:=k) (s:=s) (t:=Depth.scalar w mark) rfl pos (fun l => Nat.le_trans (a l) (by omega)) (fun l => (sz l).2)))⟩
 
-theorem testResult {k s op a} (h : sc w ∈ p) (b : Builtin L op)
-    (e : scalarEval op a = .ok (k,s)) :
+theorem testResult {k s op a} (h : Depth.fresh w ∈ p) (_b : Builtin op)
+    (_e : scalarEval op a = .ok (k,s)) :
     At (Val L c) p (.lit k s) (W c w) := by
-  simpa only [Nat.mul_one] using literal (L:=L) (c:=c) (k:=k) (s:=s) (j:=1) h (by decide) (by
-    intro strict
-    rw [Nat.mul_one]
-    apply scalarBound _ _ e
-    · have := floorChunk L;omega
-    simp [Builtin,strict] at b
-    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Supports,maths])
+  simpa only [Nat.mul_one] using literal (L:=L) (c:=c) (k:=k) (s:=s) (j:=1)
+    (mark:=1) h (by decide) (by simp)
 
 theorem logicPay {o} {go : Next (.fn o) (arr [x,y])}
     (hop : o ∈ ["And","Or"]) (ih : NextOK L c B go)
-    (k : sc w ∈ p) (le : m ≤ B) (s : Tasks L c a id 0 [x,y] m) :
+    (k : Depth.fresh w ∈ p) (le : m ≤ B) (s : Tasks L c a id 0 [x,y] m) :
     paid L c (rate L B) (W c w+m) (8*m) (logic o hop x y go) p := by
   cases s with | @cons _ _ i _ j g s =>
   cases s with | @cons _ _ j _ _ u s =>

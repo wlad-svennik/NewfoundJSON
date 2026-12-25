@@ -45,7 +45,7 @@ theorem fixed_depth (F d : Nat) :
   unfold total linkPrice eventBound eventPrice dispatchPrice dataPrice betaPrice
     bindPrice scopePrice canonPrice sortPrice price scalarPrice bothPrice fetchPrice readPrice
     parsePrice scalePrice decimalPrice productPrice outPrice intPrice digitPrice roundPrice
-    window word calls byteBound ceiling treeBound volume Depth.budget Depth.envelope allowanceFor
+    window word calls byteBound ceiling factorLimit treeBound volume Depth.budget Depth.envelope allowanceFor
   prove_poly
 
 /-- Counted work bounded by a single polynomial for all accepted inputs

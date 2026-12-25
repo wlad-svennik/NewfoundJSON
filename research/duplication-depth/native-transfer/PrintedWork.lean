@@ -44,7 +44,7 @@ theorem output_ok {src ans c m d} (pretty : Bool) (eq : evalText src = ans)
 
 theorem render_poly (d) :
     Polynomial (fun p => renderPrice (byteBound (allowanceFor p) d)) := by
-  unfold renderPrice printBound byteBound ceiling treeBound volume Depth.budget Depth.envelope allowanceFor
+  unfold renderPrice printBound byteBound ceiling factorLimit treeBound volume Depth.budget Depth.envelope allowanceFor
   prove_poly
 
 /-- A single polynomial in parsed size, independent of layout and input.

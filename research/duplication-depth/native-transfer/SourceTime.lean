@@ -127,7 +127,7 @@ theorem source_polynomial (fee : Bridge.Num.Q → Nat) (d : Nat) :
   obtain ⟨F,h⟩ := Bit.format_bound fee
   obtain ⟨K,k⟩ := Work.combined_order F d
   obtain ⟨P,hp,c⟩ := certification_polynomial fee d
-  have l : Polynomial (fun n => K*(parsedLimit n+1)^(69+28*d)) := by
+  have l : Polynomial (fun n => K*(parsedLimit n+1)^(89+36*d)) := by
     unfold parsedLimit atomRate limit
     prove_poly
   refine ⟨_,Polynomial.add hp l,?_⟩

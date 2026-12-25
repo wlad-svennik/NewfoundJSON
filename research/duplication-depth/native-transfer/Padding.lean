@@ -44,7 +44,7 @@ theorem padding (m : Nat) :
       have r := (List.mem_replicate.mp k).2
       subst v;rfl
     · rw [Has,Good]
-      simp [Expr.lower,Expr.skeleton,E.label,valid,sc,T.atH,padded,Evidence.table,fits]
+      simp [Expr.lower,Expr.skeleton,E.label,valid,sc,scalar,T.atH,padded,Evidence.table,fits]
   · let a := (padded m).table
     have h := all_lower a.calls (fun z => call (Expr.atom 0 0).lower.program (padded m) z.1 z.2)
     have l : a.calls.length = m := by simp [a,padded,Evidence.table]

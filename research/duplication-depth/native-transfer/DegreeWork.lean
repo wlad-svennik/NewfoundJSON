@@ -86,8 +86,8 @@ theorem call_order (d) : Order (fun p => calls (allowanceFor p) d+1) (9+4*d) := 
   prove_order
   simp <;> omega
 
-theorem size_order (d) : Order (fun p => byteBound (allowanceFor p) d) (15+6*d) := by
-  unfold byteBound ceiling treeBound volume Depth.budget Depth.envelope allowanceFor
+theorem size_order (d) : Order (fun p => byteBound (allowanceFor p) d) (20+8*d) := by
+  unfold byteBound ceiling factorLimit treeBound volume Depth.budget Depth.envelope allowanceFor
   prove_order
   simp <;> omega
 
@@ -98,7 +98,7 @@ theorem driver_order : Order (fun p => (linkPrice p+2)*p+1) 3 := by
 
 theorem combined_order (F d : Nat) :
     ∃ K, ∀ p, total F p (allowanceFor p) d + renderPrice (byteBound (allowanceFor p) d)
-      ≤ K*(p+1)^(69+28*d) := by
+      ≤ K*(p+1)^(89+36*d) := by
   obtain ⟨A,a⟩ := (event_order F).comp (size_order d)
   obtain ⟨B,b⟩ := rendering_order.comp (size_order d)
   let C := calls (allowanceFor 1) d+1
@@ -108,7 +108,7 @@ theorem combined_order (F d : Nat) :
   refine Nat.add_le_add (Nat.add_le_add (driver_order.weaken (by omega) p) ?_) ?_
   · have t := Nat.mul_le_mul (call_order d p) (a p)
     rw [Nat.mul_mul_mul_comm,← Nat.pow_add] at t
-    rw [show 9+4*d+(15+6*d)*4 = 69+28*d by omega] at t
+    rw [show 9+4*d+(20+8*d)*4 = 89+36*d by omega] at t
     exact t
   · exact Nat.le_trans (b p) (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega)))
 
@@ -119,7 +119,7 @@ theorem degree_bound (fee : Num.Q → Nat) (d : Nat) :
       ∃ ds x, Text.parse r.text = .ok (ds,x) ∧ evalText r.text = answer ∧
         ∀ pretty, (output pretty answer).1 = process r.text false pretty ∧
           schedule fee ds x (countedText r.text) + (output pretty answer).2 ≤
-            K*(parsedSize ds x+1)^(69+28*d) := by
+            K*(parsedSize ds x+1)^(89+36*d) := by
   obtain ⟨F,f⟩ := Bit.format_bound fee
   obtain ⟨K,k⟩ := combined_order F d
   refine ⟨K,?_⟩

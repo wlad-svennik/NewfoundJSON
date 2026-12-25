@@ -31,6 +31,8 @@ Checking Size
 'Depth.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Recurrences
 'Depth.Fibonacci.width' depends on axioms: [propext, Quot.sound]
+'Depth.Affine.width' depends on axioms: [propext, Quot.sound]
+'Depth.Scaled.width' depends on axioms: [propext, Quot.sound]
 'Depth.Squaring.width' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Squaring.rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Certified
@@ -50,19 +52,21 @@ Checking Examples
 'Depth.Product.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Fibonacci.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Scaled.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Scaled.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Witness
 'Depth.Witness.product_trace' does not depend on any axioms
 'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms
 ----------------------------------------------------------------------
-Ran 29 tests in 0.762s
+Ran 30 tests in 0.672s
 
 OK
 failover: VERIFIED d=2 size=108
 four: VERIFIED d=3 size=33
 grid: VERIFIED d=3 size=61
-overlay: VERIFIED d=2 size=289
+overlay: VERIFIED d=2 size=304
 73 repository inputs, 35 additional checks, 4 examples passed
 Depths: [(0, 66), (1, 19), (2, 16), (3, 8), (4, 1), (6, 2)]
 27 invalid proposals rejected: no calls, missing root, missing copies, missing free slots, bad callback, merge omission, insufficient width, inflated width, depth mismatch, depth overflow, false zero-depth claim, hidden capture, missing fold copy reducer, missing fold copy lam, missing fold call, missing fold seed, missing fold result, missing fold feedback, missing filter split, missing predicate call, missing mask, missing empty result, missing survivor move, changed binding, false array width, bad site, more uses

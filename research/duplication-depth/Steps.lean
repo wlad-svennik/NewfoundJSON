@@ -39,7 +39,7 @@ theorem arith_cost (c : C) {x y z : Nat} {a b : T} {fs gs} (h : H) (zle : z ≤ 
   have hb : w ≤ W c b.h.length := Wanti c (by omega)
   have ma := Nat.mul_le_mul_left (1+a.pad+x) ha
   have mb := Nat.mul_le_mul_left (1+b.pad+y) hb
-  simp only [μ,numTag,sc_len,show ∀ i, (sc i).pad = 0 from fun _ => rfl,Nat.add_zero]
+  simp only [μ,numTag,scalar_len,show ∀ i j, (scalar i j).pad = 0 from fun _ _ => rfl,Nat.add_zero]
   dsimp [w] at *
   omega
 
@@ -112,8 +112,8 @@ theorem Step.preserve (ck : Checks P c) (s : Step P u v) {z}
       have la := g.1.2.1.2.1
       have lb := g.2.1.2.1
       have lc := arith_cost (a:=a) (b:=b) (fs:=fs) (gs:=gs) c h hz
-      refine ⟨node_ok.mpr ⟨⟨el,⟨?_, by simp [numTag,sc]⟩⟩,rfl⟩,by simp only [μ] at lc ⊢; omega⟩
-      simp only [numTag,sc_len]
+      refine ⟨node_ok.mpr ⟨⟨el.2,⟨?_, by simp [numTag,scalar]⟩⟩,rfl⟩,by simp only [μ] at lc ⊢; omega⟩
+      simp only [numTag,scalar_len]
       omega
 
 end Depth

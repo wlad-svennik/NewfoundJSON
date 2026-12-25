@@ -13,25 +13,27 @@ import NewfoundJSON as nf  # noqa: E402
 
 
 DEFAULT_DEPTH = 6
-BUILTINS = nf.BUILTINS | {"+", "-"}
+TEST_OPS = {"==", "!="}
+FOLD_OPS = {"+", "-", "/"}
+BUILTINS = nf.BUILTINS | TEST_OPS | FOLD_OPS
 
 
 def structural_program(program):
     """Match the native projection. Keep the original AST for evaluation.
 
-    Each sum/difference uses its operands normally and returns a fresh
-    scalar. The native gate checks the absence of multiplication itself.
+    Equality can compare arrays. In a program with a fold, also treat
+    sums, differences and divisions as fresh scalar calls. Products
+    propagate the mark on either operand.
     """
-    fold = product = False
+    fold = light = False
 
     def visit(e):
-        nonlocal fold, product
+        nonlocal fold
         if isinstance(e, nf.Var):
             fold |= e.is_global and e.name == "Fold"
         elif isinstance(e, nf.BinOp):
-            product |= e.op == "*"
             x, y = visit(e.left), visit(e.right)
-            if e.op in {"+", "-"}:
+            if e.op in TEST_OPS or (light and e.op in FOLD_OPS):
                 return nf.App(nf.Var(e.op, is_global=True), nf.Array((x, y)))
             return nf.BinOp(e.op, x, y)
         elif isinstance(e, nf.UnaryOp):
@@ -41,16 +43,22 @@ def structural_program(program):
         elif isinstance(e, nf.App):
             return nf.App(visit(e.fn), visit(e.arg))
         elif isinstance(e, nf.Array):
-            return nf.Array(tuple(map(visit, e.items)))
+            return nf.Array(tuple(visit(x) for x in e.items))
         elif isinstance(e, nf.Obj):
             fb = e.fallback
             return nf.Obj(tuple((k, visit(v)) for k, v in e.pairs),
                           None if fb is None else (fb[0], visit(fb[1])))
         return e
 
-    defs = tuple((z, visit(e), ts) for z, e, ts in program.defs)
-    body = visit(program.expr)
-    return nf.Program(defs, body, program.expr_tokens) if fold and not product else program
+    def project():
+        defs = tuple((z, visit(e), ts) for z, e, ts in program.defs)
+        return nf.Program(defs, visit(program.expr), program.expr_tokens)
+
+    result = project()
+    if fold:
+        light = True
+        return project()
+    return result
 
 
 def add_depth_argument(parser):
@@ -78,8 +86,8 @@ class Tag:
         return self._hash
 
 
-def scalar(rank):
-    return Tag("S", 0, (0,) * rank)
+def scalar(rank, mark=0):
+    return Tag("S", 0, (0,) * rank, mark)
 
 
 def names(p):
@@ -221,7 +229,7 @@ class Analysis:
         # element). Count the copy itself even if no child is ever emitted.
         self.peak = max(self.peak, len(v.h) + 1)
         if v.kind == "S":
-            return scalar(len(v.h) + 1)
+            return scalar(len(v.h) + 1, v.width)
         w = Tag(v.kind, v.site, v.h + (stamp,), v.width)
         if self.once("copy", v, stamp):
             if v.kind == "L":
@@ -290,10 +298,13 @@ class Analysis:
                        lambda f, a: self.flow(self.call(f, a), dst))
         elif isinstance(e, nf.UnaryOp):
             self.watch(self.enter(e.operand, h),
-                       lambda a: self.emit(dst, scalar(max(len(h), len(a.h)))))
+                       lambda a: self.emit(dst, scalar(max(len(h), len(a.h)), a.width)))
         elif isinstance(e, nf.BinOp):
-            self.pairs(self.enter(e.left, h), self.enter(e.right, h),
-                       lambda a, b: self.emit(dst, scalar(max(len(h), len(a.h), len(b.h)))))
+            def arithmetic(a, b):
+                if a.width and b.width:
+                    raise DepthError("two additive dependencies in arithmetic")
+                self.emit(dst, scalar(max(len(h), len(a.h), len(b.h)), max(a.width, b.width)))
+            self.pairs(self.enter(e.left, h), self.enter(e.right, h), arithmetic)
         else:
             raise TypeError(e)
 
@@ -335,8 +346,8 @@ class Analysis:
                             self.emit(dst, o)
                     self.pairs((a, 0), (a, 1), root)
             else:
-                assert op in {"Not", "And", "Or", "+", "-"} | nf.CMP_GLOBALS
-                self.emit(dst, scalar(len(f.h)))  # fresh scalar
+                assert op in BUILTINS
+                self.emit(dst, scalar(len(f.h), 1))  # fresh scalar
         elif f.kind == "P" and a.kind == "A":
             out = Tag("A", f.site, f.h, a.width)
             self.emit(dst, out)
@@ -349,14 +360,17 @@ class Analysis:
             def start(g, t):
                 if t.kind != "A":
                     return
+                if not t.width:
+                    return
+                # One abstract turn, charged once per element in the proof.
+                part, step = f, g
+                if t.width > 1:
+                    part, step = self.copy(f, -1), self.copy(g, -1)
+                arg = Tag("A", part.site, part.h, 2)
+                self.flow(dst, (arg, 0))
+                self.flow(self.call(step, arg), dst)
                 for i in range(t.width):
-                    part, step = f, g
-                    if t.width > 1:
-                        part, step = self.copy(f, -i-1), self.copy(g, -i-1)
-                    arg = Tag("A", part.site, part.h, 2)
-                    self.flow(dst, (arg, 0))
                     self.flow((t, i), (arg, 1))
-                    self.flow(self.call(step, arg), dst)
             self.pairs((f, "callback"), (a, 1), start)
         elif f.kind == "F" and a.kind == "A":
             # Abstract all ordered sublists without enumerating Boolean masks.

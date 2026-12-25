@@ -110,6 +110,20 @@ class CheckerTests(unittest.TestCase):
         self.peak("<Fold> {[a,x]:a*a}", 0)
         self.peak("<<Fold> {[a,x]:a*a}> [2,[]]", 0)
 
+    def test_mixed_arithmetic(self):
+        self.peak("(6/2)*(8/4)", 0)
+        self.peak("M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]", 2)
+        self.peak("<<Fold> {[[a,b],x]:[b,a+b*2]}> [[0,1],[0,0]]", 2)
+        self.peak("<<Fold> {[a,x]:a*x+1}> [2,[3,4]]", 1)
+        self.peak("(s=1;for x in [2,3,4] (s:=s*x+1);s)", 1)
+        for src in ["<<Fold> {[a,x]:a*a+1}> [2,[0,0]]",
+                    "<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]",
+                    "<<Fold> {[a,x]:(a+1)*(a+1)}> [2,[1,2]]",
+                    "S={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[1,2]]",
+                    "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]"]:
+            with self.assertRaisesRegex(DepthError, "additive dependencies", msg=src):
+                check(src, 6)
+
     def test_fold_feedback(self):
         for src in ["F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]",
                     "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]",
@@ -117,7 +131,6 @@ class CheckerTests(unittest.TestCase):
                     "<<Fold> {[a,x]:<If> [x,a,a]}> [0,[true]]",
                     "<<Fold> {[a,x]:a*a}> [2,[0,0]]",
                     "S={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]",
-                    "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
                     "(s=2;for x in [0,0] (s:=s*s);s)"]:
             with self.assertRaisesRegex(DepthError, "copy", msg=src):
                 check(src, 6)

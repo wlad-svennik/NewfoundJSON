@@ -8,7 +8,7 @@ Consider the multiplication `81 * 9`. The earlier proof bounds the sizes of the 
 
 $$
 T_{\mathrm{evaluation}}+T_{\mathrm{rendering}}
-  \le K_d (p+1)^{69+28d}.
+  \le K_d (p+1)^{89+36d}.
 $$
 
 Here $p$ is [parsedSize](SizeLimit.lean), the sum of constructor counts and UTF-8 payload sizes in the native parse, including definition names. The constant can depend on the formatter cost. It is independent of the program, the certificate, the result and the choice of compact or pretty output. This is a loose upper bound. A runtime error retains the evaluation work through the failing operation and skips rendering a value.
@@ -65,10 +65,11 @@ $$
 |---|---:|---|
 | Linking and cache setup | $3$ | $p+1$ |
 | Evaluator events plus one | $9+4d$ | $p+1$ |
-| Individual term size $D$ | $15+6d$ | $p+1$ |
+| Maximum token width $W$ | $15+6d$ | $p+1$ |
+| Individual term size $D$ | $20+8d$ | $p+1$ |
 | One event, or the complete rendering | $4$ | $D+1$ |
 
-Multiplying the event count by the cost per event gives $(9+4d)+4(15+6d)=69+28d$. The other summands fit within this bound. The proof makes no claim of optimality.
+Multiplying the event count by the cost per event gives $(9+4d)+4(20+8d)=89+36d$. The other summands fit within this bound. The proof makes no claim of optimality.
 
 ## Boundary of the result
 

@@ -19,7 +19,7 @@ def programMatch (L : Layout) (ds : Bindings) (x : E) (u : Expr) : Proof (Same L
 
 def matchesTree (keys : List String) (ds : Bindings) (x : E) (e : Expr) :
     Proof (Aligned ds x e) := do
-  let L : Layout := ⟨additiveProgram ds x,e.lower.program,inputSize ds x e,fun z => keys.idxOf z+1,
+  let L : Layout := ⟨e.lower.program,inputSize ds x e,fun z => keys.idxOf z+1,
     fun _ => Nat.succ_ne_zero _⟩
   let ⟨_,s⟩ ← programMatch L ds x e
   return ⟨(),L.key,L.pos,s⟩

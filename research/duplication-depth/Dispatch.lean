@@ -29,7 +29,7 @@ def audit (P : Program) (c : C) (f a : T) : Bool :=
   | .select => decide (a.k = K.arr → FilterOK c f a)
   | .cond => decide (IfOK c f a)
   | .merge => decide (a.k = K.arr → a.w = 2 → mergeCall c f a)
-  | .test => decide (sc f.h.length ∈ c.ret f a)
+  | .test => decide (fresh f.h.length ∈ c.ret f a)
   | _ => true
 
 abbrev Checks (P : Program) (c : C) :=
@@ -46,7 +46,7 @@ inductive Call (P : Program) : T → Nat → E → T → Nat → E → E → Pro
   | field : f.k = K.obj → i ≠ 0 → Take i fs z rest → Call P f x fs a y xs z
   | fallback : f.k = K.obj → Take 0 fs (.node g b gs) rest →
       Call P f x fs a y xs (.invoke g a (.node g b gs) (.node a y xs))
-  | test : f.k = K.test → Call P f x fs a y xs (.node (sc f.h.length) 0 .nil)
+  | test : f.k = K.test → Call P f x fs a y xs (.node (fresh f.h.length) 0 .nil)
   | branch : f.k = K.cond → a.k = K.arr → a.w = 3 → (i = 1 ∨ i = 2) →
       Take i xs z rest → Call P f x fs a y xs z
   | start : f.k = K.map →
@@ -108,9 +108,9 @@ theorem Call.sound {f x fs a y xs z} (ck : Checks P c)
   | test hf =>
     simp only [audit,hf,decide_eq_true_eq] at ok
     have fw := ff.1
-    refine ⟨node_ok.mpr ⟨⟨ok, ⟨by simpa using fw, by simp [sc]⟩⟩,rfl⟩,?_⟩
+    refine ⟨node_ok.mpr ⟨⟨ok, ⟨by simpa using fw, by simp [fresh,scalar]⟩⟩,rfl⟩,?_⟩
     have m := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
-    simp only [μ,sc_len, show (sc f.h.length).pad = 0 by rfl,Nat.add_zero,Nat.one_mul]
+    simp only [μ,fresh_len, show (fresh f.h.length).pad = 0 by rfl,Nat.add_zero,Nat.one_mul]
     omega
   | branch hf ha hw hi tk =>
     simp only [audit,hf,decide_eq_true_eq] at ok

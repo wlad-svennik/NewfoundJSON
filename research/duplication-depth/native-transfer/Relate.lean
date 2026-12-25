@@ -77,7 +77,7 @@ def relate (L : Layout) (s : Scope) (m : Mode) (u : Expr) (x : E) : Proof (Rel L
   | .atom _ _,.tm,.lit k v =>
     if h : width (.lit k v) ≤ L.cap then some ⟨(),fun _ => .atom h⟩ else none
   | .prim _ k,.tm,.fn op =>
-    if h : Builtin L op ∧ k = cat op then some ⟨(),by rw [h.2];exact fun _ => .prim h.1⟩ else none
+    if h : Builtin op ∧ k = cat op then some ⟨(),by rw [h.2];exact fun _ => .prim h.1⟩ else none
   | .lam i q b,.tm,.lam p r => do
     if h : (names p).Nodup ∧ L.prog i = code q b ∧ q.size+b.size ≤ L.cap ∧ patternWidth p ≤ L.cap then
       let ⟨_,hp⟩ ← patt q p

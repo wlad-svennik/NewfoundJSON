@@ -90,7 +90,7 @@ theorem walk_time (h : Bound ev n) (g e r) :
       have e := ih (.one x);have q := ik (.one y)
       have u : (each x (fun f => each y (fun a => link ev.table f a p))).ticks ≤ loop n (loop n (chain n)) :=
         each_le (h.res _ _) (fun _ _ => each_le (h.res _ _) (fun _ _ => link_time h _ _ _))
-      have v : (each x (fun f => each y (fun a => one (decide (numTag hist f a ∈ p))))).ticks ≤
+      have v : (each x (fun f => each y (fun a => one (decide (Factor f a ∧ numTag hist f a ∈ p))))).ticks ≤
           loop n (loop n 1) := each_le (h.res _ _) (fun _ _ => each_le (h.res _ _) (fun _ _ => Nat.le_refl _))
       simp only [walk,both,one,cells,Nat.mul_add,Nat.mul_one]
       simp only [x,y,one] at e q u v;unfold walkRate at *;omega

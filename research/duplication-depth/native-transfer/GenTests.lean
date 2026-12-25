@@ -11,6 +11,8 @@ def examples : IO Unit := do
     ("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]",1),
     ("<<Fold> {[[a,b],x]:[b,a+b]}> [[0,1],[0,0]]",2),
     ("<<Fold> {[a,x]:a+a}> [1,[0,0]]",2),
+    ("<<Fold> {[[a,b],x]:[b,a+b*2]}> [[0,1],[0,0]]",2),
+    ("<<Fold> {[a,x]:a*x+1}> [2,[3,4]]",1),
     ("<<Fold> {[a,x]:[a,x]}> [0,[1,2]]",1),
     ("<<Filter> Not> []",0), ("F=Filter; <<F> Not> [false,true]",1),
     ("<<Map> <Filter> Not> [[true,false],[false]]",2),
@@ -26,7 +28,9 @@ def examples : IO Unit := do
     let f := rules r.source.lower m
     let db := dataBase d y
     unless step m d f db == db do throw (IO.userError "unstable result")
-  let bad := [("<<Fold> {[a,x]:a*a}> [2,[1,2]]",3),
+  let bad := [("<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]",6),
+              ("<<Fold> {[a,x]:a*a+1}> [2,[1,2]]",6),
+              ("<<Fold> {[a,x]:a*a}> [2,[1,2]]",3),
               ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",0), ("<Fold> {z:z}",1),
               ("DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]",2),
               ("let x=3 in [x,x]",0), ("<<Map> {x:x}> [1,2]",0),
