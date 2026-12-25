@@ -1,0 +1,40 @@
+{
+  "type": "array",
+  "maxItems": 20,
+  "items": {
+    "type": "object",
+    "properties": {
+      "ref": {
+        "type": "string",
+        "x-maxEncodedBytes": 34
+      },
+      "carrier": {
+        "type": "string",
+        "x-maxEncodedBytes": 24
+      },
+      "parcels": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "properties": {
+            "barcode": {
+              "type": "string",
+              "x-maxEncodedBytes": 64
+            }
+          },
+          "required": [
+            "barcode"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "ref",
+      "carrier",
+      "parcels"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,7 @@
+PAYMENT = <<INPUT> "data"> "payment";
+{
+  "event_id": <INPUT> "event",
+  "charge_id": <PAYMENT> "id",
+  "amount_minor": <PAYMENT> "amount",
+  "currency": <PAYMENT> "currency"
+}

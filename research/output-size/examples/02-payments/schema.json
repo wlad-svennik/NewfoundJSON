@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "type": "string",
+      "x-maxEncodedBytes": 48
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "payment": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "x-maxEncodedBytes": 48
+            },
+            "amount": {
+              "type": "integer",
+              "x-maxEncodedBytes": 10
+            },
+            "currency": {
+              "type": "string",
+              "x-maxEncodedBytes": 5
+            },
+            "billing": {
+              "type": "object",
+              "x-maxEncodedBytes": 512
+            },
+            "token": {
+              "type": "string",
+              "x-maxEncodedBytes": 300
+            }
+          },
+          "required": [
+            "id",
+            "amount",
+            "currency",
+            "billing",
+            "token"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "payment"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "event",
+    "data"
+  ],
+  "additionalProperties": false
+}

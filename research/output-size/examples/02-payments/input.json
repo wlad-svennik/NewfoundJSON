@@ -1,0 +1,14 @@
+{
+  "event": "evt_01",
+  "data": {
+    "payment": {
+      "id": "ch_965",
+      "amount": 1299,
+      "currency": "GBP",
+      "billing": {
+        "city": "Leeds"
+      },
+      "token": "sample-only"
+    }
+  }
+}

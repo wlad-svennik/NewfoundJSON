@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "ticket": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "x-maxEncodedBytes": 26
+        },
+        "note": {
+          "type": "string",
+          "x-maxEncodedBytes": 1800
+        }
+      },
+      "required": [
+        "status",
+        "note"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "ticket"
+  ],
+  "additionalProperties": false
+}

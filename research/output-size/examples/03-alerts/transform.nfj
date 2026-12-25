@@ -1,0 +1,6 @@
+{
+  "channel": <If> [<INPUT> "failed", "#build-on-call", "#builds"],
+  "build": <INPUT> "run",
+  "repository": <INPUT> "repo",
+  "url": <INPUT> "link"
+}

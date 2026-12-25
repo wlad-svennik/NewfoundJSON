@@ -1,0 +1,8 @@
+{
+  "employee": {
+    "email": "mei@example.org",
+    "enabled": true,
+    "first": "Mei",
+    "last": "Chen"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "returns": [
+    {
+      "reason": "damaged",
+      "id": "R1",
+      "photo": "https://img.example/R1"
+    },
+    {
+      "reason": "size",
+      "id": "R2",
+      "photo": ""
+    }
+  ]
+}

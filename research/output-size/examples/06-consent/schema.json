@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "type": "string",
+      "x-maxEncodedBytes": 80
+    },
+    "consent": {
+      "type": "boolean"
+    },
+    "profile": {
+      "type": "object",
+      "x-maxEncodedBytes": 4000
+    }
+  },
+  "required": [
+    "event",
+    "consent",
+    "profile"
+  ],
+  "additionalProperties": false
+}

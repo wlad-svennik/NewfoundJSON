@@ -1,0 +1,6 @@
+{
+  "channel": "#build-on-call",
+  "build": 488,
+  "repository": "team/api",
+  "url": "https://ci.example/runs/488"
+}

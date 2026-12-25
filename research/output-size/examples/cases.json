@@ -1,0 +1,52 @@
+[
+  {
+    "case": "01-orders",
+    "description": "Attach shared order metadata to every line item",
+    "limit": 262144
+  },
+  {
+    "case": "02-payments",
+    "description": "Project a payment event without the billing address or token",
+    "limit": 256
+  },
+  {
+    "case": "03-alerts",
+    "description": "Route failed builds to on-call and all others to the project feed",
+    "limit": 1024
+  },
+  {
+    "case": "04-stock",
+    "description": "Export warehouse stock levels while omitting supplier costs",
+    "limit": 16384
+  },
+  {
+    "case": "05-shipments",
+    "description": "Group parcel tracking events by shipment and carrier",
+    "limit": 32768
+  },
+  {
+    "case": "06-consent",
+    "description": "Redact customer details unless consent is present",
+    "limit": 4096
+  },
+  {
+    "case": "07-sensors",
+    "description": "Reuse a higher-order batch formatter for two sensor feeds",
+    "limit": 8192
+  },
+  {
+    "case": "08-tickets",
+    "description": "Create a JSON Patch for a support ticket with a Unicode note",
+    "limit": 2048
+  },
+  {
+    "case": "09-accounts",
+    "description": "Build an account provisioning request from an HR event",
+    "limit": 3072
+  },
+  {
+    "case": "10-returns",
+    "description": "Split return records into refund or inspection instructions",
+    "limit": 8192
+  }
+]

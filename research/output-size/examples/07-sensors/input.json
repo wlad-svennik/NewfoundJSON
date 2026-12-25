@@ -1,0 +1,14 @@
+{
+  "inside": [
+    {
+      "timestamp": 1731000100,
+      "value": 22
+    }
+  ],
+  "outside": [
+    {
+      "timestamp": 1731000100,
+      "value": -7
+    }
+  ]
+}

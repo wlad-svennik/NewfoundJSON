@@ -1,0 +1,15 @@
+{
+  "userName": "mei@example.org",
+  "active": true,
+  "name": {
+    "givenName": "Mei",
+    "familyName": "Chen"
+  },
+  "emails": [
+    {
+      "type": "work",
+      "value": "mei@example.org",
+      "primary": true
+    }
+  ]
+}

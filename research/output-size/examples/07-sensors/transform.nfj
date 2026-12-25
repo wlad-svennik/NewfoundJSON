@@ -1,0 +1,7 @@
+BATCH = {$format: {rows: <<Map> $format> rows}};
+READING = {r: [<r> "timestamp", <r> "value"]};
+SERIES = <BATCH> READING;
+{
+  "indoor": <SERIES> <INPUT> "inside",
+  "outdoor": <SERIES> <INPUT> "outside"
+}

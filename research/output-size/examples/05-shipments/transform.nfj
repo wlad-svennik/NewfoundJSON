@@ -1,0 +1,8 @@
+SHIPMENT = {s: {
+  "reference": <s> "ref",
+  "tracking": <<Map> {p: {
+    "carrier": <s> "carrier",
+    "code": <p> "barcode"
+  }}> <s> "parcels"
+}};
+<<Map> SHIPMENT> INPUT

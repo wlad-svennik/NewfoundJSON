@@ -1,0 +1,8 @@
+EMPLOYEE = <INPUT> "employee";
+ADDRESS = <EMPLOYEE> "email";
+{
+  "userName": ADDRESS,
+  "active": <EMPLOYEE> "enabled",
+  "name": {"givenName": <EMPLOYEE> "first", "familyName": <EMPLOYEE> "last"},
+  "emails": [{"type": "work", "value": ADDRESS, "primary": true}]
+}

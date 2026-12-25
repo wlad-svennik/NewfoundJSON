@@ -1,0 +1,15 @@
+{
+  "warehouse": "BRS",
+  "stock": [
+    {
+      "product": "ABC",
+      "count": 40,
+      "cost": 250
+    },
+    {
+      "product": "M8",
+      "count": 0,
+      "cost": 35
+    }
+  ]
+}

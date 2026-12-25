@@ -368,6 +368,24 @@ and Damiano Mazza’s *Linear Logic by Levels and Bounded Time Complexity*.
 They show that the levels in a connected proof net are unique up to a uniform
 shift. In `<ID> ID`, we can shift the levels of each copy of `ID` independently.
 
+## How many bytes can a transformation return?
+
+The [experimental output-size checker](research/output-size/) takes a program
+and a bounded input schema. It infers a formula for the maximum compact JSON
+payload size before receiving any data. In the order export, 84 items fit
+a 256 KiB budget. An 85-item request can exceed it.
+
+```bash
+cd research/output-size
+./build.sh
+python3 demo.py
+```
+
+The [Lean proof](research/output-size/GateSize.lean) covers every successful
+payload returned by an admitted plan. See the [ten worked examples](research/output-size/DEMOS.md)
+for the supported fragment, exact bounds and requests that attain them.
+This check is separate from duplication depth and gives no CPU or memory limit.
+
 ## Checks and limits
 
 The [Lean proof](lean/NewfoundJSON.lean) establishes **strong normalisation** for the

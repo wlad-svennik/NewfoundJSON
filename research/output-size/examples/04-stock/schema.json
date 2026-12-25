@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "warehouse": {
+      "type": "string",
+      "x-maxEncodedBytes": 18
+    },
+    "stock": {
+      "type": "array",
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "x-maxEncodedBytes": 50
+          },
+          "count": {
+            "type": "integer",
+            "x-maxEncodedBytes": 8
+          },
+          "cost": {
+            "type": "integer",
+            "x-maxEncodedBytes": 8
+          }
+        },
+        "required": [
+          "product",
+          "count",
+          "cost"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "warehouse",
+    "stock"
+  ],
+  "additionalProperties": false
+}

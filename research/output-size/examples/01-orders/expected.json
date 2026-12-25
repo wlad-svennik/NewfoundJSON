@@ -1,0 +1,22 @@
+[
+  {
+    "order": {
+      "id": "PO-872",
+      "store": "LHR"
+    },
+    "item": {
+      "sku": "USB-C",
+      "units": 3
+    }
+  },
+  {
+    "order": {
+      "id": "PO-872",
+      "store": "LHR"
+    },
+    "item": {
+      "sku": "RJ45",
+      "units": 12
+    }
+  }
+]

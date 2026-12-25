@@ -1,0 +1,19 @@
+[
+  {
+    "reference": "SH-1",
+    "tracking": [
+      {
+        "carrier": "DHL",
+        "code": "BX1"
+      },
+      {
+        "carrier": "DHL",
+        "code": "BX2"
+      }
+    ]
+  },
+  {
+    "reference": "SH-2",
+    "tracking": []
+  }
+]

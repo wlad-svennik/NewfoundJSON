@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "employee": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "x-maxEncodedBytes": 320
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "first": {
+          "type": "string",
+          "x-maxEncodedBytes": 250
+        },
+        "last": {
+          "type": "string",
+          "x-maxEncodedBytes": 250
+        }
+      },
+      "required": [
+        "email",
+        "enabled",
+        "first",
+        "last"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "employee"
+  ],
+  "additionalProperties": false
+}

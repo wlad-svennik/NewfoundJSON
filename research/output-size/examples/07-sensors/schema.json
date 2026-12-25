@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "inside": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "integer",
+            "x-maxEncodedBytes": 13
+          },
+          "value": {
+            "type": "integer",
+            "x-maxEncodedBytes": 7
+          }
+        },
+        "required": [
+          "timestamp",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outside": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "integer",
+            "x-maxEncodedBytes": 13
+          },
+          "value": {
+            "type": "integer",
+            "x-maxEncodedBytes": 7
+          }
+        },
+        "required": [
+          "timestamp",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "inside",
+    "outside"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,128 @@
+Checking NewfoundJSON
+'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_SN' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.checked_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Objects
+Checking Scalar
+Checking Correspondence
+'Bridge.named_beta' depends on axioms: [propext, Quot.sound]
+'Bridge.deep_merge_sound' depends on axioms: [propext]
+'Bridge.forward' depends on axioms: [propext, Quot.sound]
+'Bridge.correspondence' depends on axioms: [propext, Quot.sound]
+'Bridge.result_normalises' depends on axioms: [propext, Quot.sound]
+Checking Calls
+'Bridge.no_infinite_calls' depends on axioms: [propext, Quot.sound]
+Checking Checker
+'Bridge.typical_ambiguity' depends on axioms: [propext, Quot.sound]
+'Bridge.program_checked' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_calls' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_result' depends on axioms: [propext, Quot.sound]
+Checking MergeDepth
+'Bridge.merge_stable' depends on axioms: [propext, Quot.sound]
+Checking Link
+'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
+Checking Engine
+'Native.evaluate' depends on axioms: [propext, Quot.sound]
+'Native.run_sound' depends on axioms: [propext, Quot.sound]
+Checking Laws
+'Native.add_exact' depends on axioms: [propext, Quot.sound]
+'Native.sub_exact' depends on axioms: [propext, Quot.sound]
+'Native.mul_exact' depends on axioms: [propext, Quot.sound]
+'Native.last_key_wins' depends on axioms: [propext]
+Checking Lexer
+Checking Parser
+Checking Purity
+Checking Main
+'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
+Checking Wire
+Checking Bounds
+Checking Symbolic
+Checking Routing
+Checking Analyse
+'Wire.infer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking GateSize
+'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
+'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Driver
+Checking NewfoundJSON
+'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_SN' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.checked_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Objects
+Checking Scalar
+Checking Correspondence
+'Bridge.named_beta' depends on axioms: [propext, Quot.sound]
+'Bridge.deep_merge_sound' depends on axioms: [propext]
+'Bridge.forward' depends on axioms: [propext, Quot.sound]
+'Bridge.correspondence' depends on axioms: [propext, Quot.sound]
+'Bridge.result_normalises' depends on axioms: [propext, Quot.sound]
+Checking Calls
+'Bridge.no_infinite_calls' depends on axioms: [propext, Quot.sound]
+Checking Checker
+'Bridge.typical_ambiguity' depends on axioms: [propext, Quot.sound]
+'Bridge.program_checked' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_calls' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_result' depends on axioms: [propext, Quot.sound]
+Checking MergeDepth
+'Bridge.merge_stable' depends on axioms: [propext, Quot.sound]
+Checking Link
+'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
+Checking Engine
+'Native.evaluate' depends on axioms: [propext, Quot.sound]
+'Native.run_sound' depends on axioms: [propext, Quot.sound]
+Checking Laws
+'Native.add_exact' depends on axioms: [propext, Quot.sound]
+'Native.sub_exact' depends on axioms: [propext, Quot.sound]
+'Native.mul_exact' depends on axioms: [propext, Quot.sound]
+'Native.last_key_wins' depends on axioms: [propext]
+Checking Lexer
+Checking Parser
+Checking Purity
+Checking Main
+'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
+'Wire.infer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
+'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+test_cli (test_size.SizeTests.test_cli) ... ok
+test_empty_and_escapes (test_size.SizeTests.test_empty_and_escapes) ... ok
+test_fail_closed_schema (test_size.SizeTests.test_fail_closed_schema) ... ok
+test_higher_order (test_size.SizeTests.test_higher_order) ... ok
+test_lazy_branch_and_language_error (test_size.SizeTests.test_lazy_branch_and_language_error) ... ok
+test_native_input_guard (test_size.SizeTests.test_native_input_guard) ... ok
+test_orders_threshold (test_size.SizeTests.test_orders_threshold) ... ok
+test_pessimistic_branch (test_size.SizeTests.test_pessimistic_branch) ... ok
+test_random_arrays (test_size.SizeTests.test_random_arrays) ... ok
+test_refusals (test_size.SizeTests.test_refusals) ... ok
+test_shadow_and_last_key (test_size.SizeTests.test_shadow_and_last_key) ... ok
+test_string_and_key_width (test_size.SizeTests.test_string_and_key_width) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 3.028s
+
+OK
+Case                  Sample      Bound    Witness      Quota   Decision
+01-orders                166    309,500    309,500    262,144   over
+02-payments               86        172        172        256   fits
+03-alerts                107        877        877      1,024   fits
+04-stock                  94     13,440     13,440     16,384   fits
+05-shipments             146     28,420     28,420     32,768   fits
+06-consent                39      4,105      4,105      4,096   over
+07-sensors                61      5,225      5,225      8,192   fits
+08-tickets               138      1,921      1,921      2,048   fits
+09-accounts              174      1,270      1,270      3,072   fits
+10-returns               103      9,425      9,425      8,192   over
+10 matching outputs and tight bounds.
+20 byte-for-byte comparisons with the ordinary native CLI passed.
+Documentation matches the live reports.

@@ -1,0 +1,11 @@
+[
+  {
+    "task": "inspect",
+    "id": "R1",
+    "evidence": "https://img.example/R1"
+  },
+  {
+    "task": "refund",
+    "id": "R2"
+  }
+]

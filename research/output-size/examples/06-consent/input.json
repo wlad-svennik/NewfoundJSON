@@ -1,0 +1,7 @@
+{
+  "event": "checkout",
+  "consent": false,
+  "profile": {
+    "email": "alice@example.org"
+  }
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "sku": "ABC",
+    "available": 40,
+    "site": "BRS"
+  },
+  {
+    "sku": "M8",
+    "available": 0,
+    "site": "BRS"
+  }
+]

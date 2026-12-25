@@ -1,0 +1,19 @@
+[
+  {
+    "ref": "SH-1",
+    "carrier": "DHL",
+    "parcels": [
+      {
+        "barcode": "BX1"
+      },
+      {
+        "barcode": "BX2"
+      }
+    ]
+  },
+  {
+    "ref": "SH-2",
+    "carrier": "UPS",
+    "parcels": []
+  }
+]

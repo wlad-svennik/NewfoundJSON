@@ -1,0 +1,4 @@
+{
+  "event": <INPUT> "event",
+  "customer": <If> [<INPUT> "consent", <INPUT> "profile", null]
+}

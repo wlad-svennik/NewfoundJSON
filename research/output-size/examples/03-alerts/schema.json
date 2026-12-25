@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "failed": {
+      "type": "boolean"
+    },
+    "run": {
+      "type": "integer",
+      "x-maxEncodedBytes": 12
+    },
+    "repo": {
+      "type": "string",
+      "x-maxEncodedBytes": 160
+    },
+    "link": {
+      "type": "string",
+      "x-maxEncodedBytes": 640
+    }
+  },
+  "required": [
+    "failed",
+    "run",
+    "repo",
+    "link"
+  ],
+  "additionalProperties": false
+}

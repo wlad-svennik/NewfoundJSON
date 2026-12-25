@@ -1,0 +1,12 @@
+[
+  {
+    "op": "replace",
+    "path": "/status",
+    "value": "resolved"
+  },
+  {
+    "op": "add",
+    "path": "/notes/-",
+    "value": "Fixed \"sync\"\nZoë ✅"
+  }
+]

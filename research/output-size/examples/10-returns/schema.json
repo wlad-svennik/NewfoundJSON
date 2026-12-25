@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "returns": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "x-maxEncodedBytes": 60
+          },
+          "id": {
+            "type": "string",
+            "x-maxEncodedBytes": 34
+          },
+          "photo": {
+            "type": "string",
+            "x-maxEncodedBytes": 300
+          }
+        },
+        "required": [
+          "reason",
+          "id",
+          "photo"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "returns"
+  ],
+  "additionalProperties": false
+}
