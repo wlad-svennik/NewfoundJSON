@@ -1,0 +1,437 @@
+Clean Lean 4.19.0 build and executable tests on Linux x86-64
+bash verify.sh --keep
+--trust=0 -DwarningAsError=true, leanc -O3
+
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+Checking NewfoundJSON
+'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_SN' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.checked_no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.checked_normalisation' depends on axioms: [propext, Quot.sound]
+'NewfoundJSON.Language.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Named
+Checking Objects
+Checking Scalar
+Checking Correspondence
+'Bridge.named_beta' depends on axioms: [propext, Quot.sound]
+'Bridge.deep_merge_sound' depends on axioms: [propext]
+'Bridge.forward' depends on axioms: [propext, Quot.sound]
+'Bridge.correspondence' depends on axioms: [propext, Quot.sound]
+'Bridge.result_normalises' depends on axioms: [propext, Quot.sound]
+Checking Calls
+'Bridge.no_infinite_calls' depends on axioms: [propext, Quot.sound]
+Checking Checker
+'Bridge.typical_ambiguity' depends on axioms: [propext, Quot.sound]
+'Bridge.program_checked' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_calls' depends on axioms: [propext, Quot.sound]
+'Bridge.checked_result' depends on axioms: [propext, Quot.sound]
+Checking MergeDepth
+'Bridge.merge_stable' depends on axioms: [propext, Quot.sound]
+Checking Link
+'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
+Checking Engine
+'Native.evaluate' depends on axioms: [propext, Quot.sound]
+'Native.run_sound' depends on axioms: [propext, Quot.sound]
+Checking Laws
+'Native.add_exact' depends on axioms: [propext, Quot.sound]
+'Native.sub_exact' depends on axioms: [propext, Quot.sound]
+'Native.mul_exact' depends on axioms: [propext, Quot.sound]
+'Native.last_key_wins' depends on axioms: [propext]
+Checking Lexer
+Checking Parser
+Checking Purity
+Checking Main
+'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
+Checking Accounting
+'Duplication.bound' depends on axioms: [propext, Quot.sound]
+Checking Model
+Checking Copy
+Checking Fill
+Checking Binding
+Checking Mapping
+Checking Merge
+Checking Dispatch
+Checking Steps
+Checking Theorem
+'Depth.sound' depends on axioms: [propext, Quot.sound]
+Checking Integers
+'Depth.integer_step' depends on axioms: [propext, Quot.sound]
+Checking Wire
+'Depth.verified' depends on axioms: [propext, Quot.sound]
+Checking Meter
+'Depth.full_soundness' depends on axioms: [propext, Quot.sound]
+Checking Queries
+Checking PatternAudit
+Checking Audit
+'Depth.Fast.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DepthNamed
+Checking DepthSize
+'Depth.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DepthExamples
+'Depth.Four.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Four.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Clock
+Checking Decimal
+Checking FloatRange
+Checking Growth
+Checking Tokens
+Checking Shape
+Checking Mass
+Checking Clone
+Checking Args
+Checking Match
+Checking Compile
+Checking Beta
+Checking Tables
+Checking Extent
+Checking Tree
+Checking Span
+Checking Cost
+Checking Loops
+Checking DataEval
+Checking MapEval
+Checking LazyPay
+Checking DispatchPay
+Checking CallsPay
+Checking AppPay
+Checking ArithPay
+Checking Direct
+Checking Evaluator
+Checking Globals
+Checking Top
+Checking Transfer
+Checking Erase
+Checking EraseCalls
+Checking EraseEngine
+Checking NativeBound
+'Carry.native_transfer' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.native_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.native_output' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.text_transfer' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Payload
+'Carry.native_bytes' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking SizeLimit
+Checking Relate
+Checking Gate
+'Carry.checked_transfer' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Widths
+Checking BitMeter
+'Carry.intermediates' depends on axioms: [propext, Quot.sound]
+'Carry.native_bit_bill' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.checked_bit_bill' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Escapes
+Checking Print
+'Carry.printed_transfer' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Request
+'Carry.replay_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Complete
+'Carry.checked_program' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Instances
+4   72 events   951 total nodes   1922 total bytes
+[[2, 3], [4, 5]]   84 events   631 total nodes   1388 total bytes
+'Carry.Demo.four_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Demo.cells_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+Failure and lazy selection passed. All 195 comment cases took one event.
+Checking DictWork
+Checking MergeWork
+'Carry.Work.merge_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking SortWork
+Checking CompareWork
+'Carry.Work.equal_correct' depends on axioms: [propext, Quot.sound]
+Checking ScopeWork
+Checking BindWork
+'Carry.Work.beta_correct' depends on axioms: [propext, Quot.sound]
+Checking Operations
+'Carry.Work.dispatch_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking LinkWork
+'Carry.Work.link_correct' depends on axioms: [propext, Quot.sound]
+Checking Ripple
+'Carry.Bit.times_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Divide
+'Carry.Bit.divide_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.powTen_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DecimalLoop
+'Carry.Bit.parse_eq' depends on axioms: [propext, Quot.sound]
+'Carry.Bit.scaling' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DigitsWork
+'Carry.Bit.print_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.read_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Rounding
+'Carry.Bit.binary_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FloatWork
+'Carry.Bit.parse_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking ReadWork
+'Carry.Bit.readInt_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking SignedWork
+'Carry.Bit.mul_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.sum_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.number_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking NumericWork
+'Carry.Bit.products_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.out_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking ScalarWork
+'Carry.Bit.scalar_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking TextWork
+'Carry.Work.compare_ok' depends on axioms: [propext, Quot.sound]
+Checking Monotonicity
+Checking PrimitiveCost
+'Carry.Work.native_primitives' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Work.checked_primitives' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking OutputWork
+'Carry.Bit.calculate_matches' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Bit.scalar_implementation' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking PolynomialWork
+'Carry.Work.fixed_depth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Work.uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Work.primitive_transfer' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking PrimitiveTests
+Bit algorithms passed 1024 input pairs, signed and decimal tests, scalar selection, rounding and exponent guards.
+Nested merges, repeated keys, equality, shadowing, failed patterns, linking and 49 string pairs passed.
+Checking BufferWork
+'Carry.Work.escaped_ok' depends on axioms: [propext, Quot.sound]
+Checking RenderWork
+'Carry.Work.build_ok' depends on axioms: [propext, Quot.sound]
+Checking PrintedWork
+'Carry.Work.evaluation_and_rendering' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking DegreeWork
+'Carry.Work.degree_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking RenderTests
+32 renderer checks passed, including nested objects, binders, operators and Unicode.
+Checking FrontSize
+Checking GroupTime
+Checking CheckTime
+'Depth.Fast.check_time' depends on axioms: [propext, Quot.sound]
+Checking Preparation
+'Depth.Fast.prepare_time' depends on axioms: [propext, Quot.sound]
+Checking ScanTime
+'Native.Text.lexer' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking StackTime
+Checking ParseTime
+'Native.Text.progress' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Text.parser' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FrontBill
+'Carry.Front.syntax_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Front.bounded_decimal_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Front.parse_order' depends on axioms: [propext, Quot.sound]
+'Carry.Front.parser_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking TokenTime
+'Native.Text.lex_exact' depends on axioms: [propext, Quot.sound]
+'Native.Text.parse_exact' depends on axioms: [propext, Quot.sound]
+'Carry.Front.per_literal' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FrontCheck
+'Carry.Front.checker_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Front.check_order' depends on axioms: [propext, Quot.sound]
+Checking Padding
+'Depth.Fast.padding' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Branching
+'Depth.Fast.Branching.accepted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fast.Branching.fork' depends on axioms: [propext, Quot.sound]
+Checking MatchTime
+Checking GateTime
+'Carry.Front.front_end' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking WholeCost
+'Carry.Front.combined_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FrontTests
+Verified nested tuple depth 48 in 1565 query steps, huge widths, empty premises and padding.
+17 valid programs parsed, 20 malformed inputs rejected.
+Checking FactSpace
+'Carry.Gen.Valid.size' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Saturate
+'Carry.Gen.saturated' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Propagate
+Checking RuleTime
+'Carry.Gen.inference' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Generate
+Checking PackSize
+'Carry.Gen.packed' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking ConvertSize
+'Carry.Gen.converted' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking GenBound
+'Carry.Gen.generated' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking SourceTime
+'Carry.Gen.fact_order' depends on axioms: [propext, Quot.sound]
+'Carry.Gen.generation_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.certification_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.certificate_sound' depends on axioms: [propext, Quot.sound]
+'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking GenTests
+Checked 11 generated certificates and fixed points, 5 refusals.
+Checked linear syntax accounting on long single tokens, comments and operator chains.
+Checking FactIndex
+'Carry.Gen.Indexed.install_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Indexed.restricted_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking IndexedRules
+'Carry.Gen.Indexed.rules_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking IndexedGenerate
+'Carry.Gen.Indexed.tree_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Indexed.generate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Indexed.run_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Indexed.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking IndexWork
+'Carry.Gen.Indexed.port_work' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Indexed.group_work' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking IndexedTests
+Checked duplicate rows, projection order, missing ports, history limits and insertion.
+Checked indexed and list fixed points and counters, depth boundaries and syntax failure.
+Checking BenchInference
+Checking FastCheck
+'Carry.FastCheck.check_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.FastCheck.validate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Dependencies
+Checking TrackedRules
+'Carry.Gen.Incremental.jobs_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Worklist
+Checking Incremental
+'Carry.Gen.Incremental.drive_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Incremental.generate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Incremental.run_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Sweep
+'Carry.Gen.Incremental.infer_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FastPath
+'Carry.Quick.propose_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.generate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.run_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking FastTests
+Checked incremental table order and depth boundaries for 27 runs, plus invalid syntax.
+Compared 12 evidence variants including shadowed rows and missing keys.
+Checking FastCLI
+98 checked runs matched, 9 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 13 targeted cases.
+104 streaming results and five check-only decisions matched.
+Lean generator matched 98 checked runs and rejected 6 negative cases.
+Native transfer verification passed.
+
+Additional theorem audit
+Carry.Quick.generate_eq (src : String) (d : Nat) : Quick.generate src d = Gen.generate src d
+Carry.Quick.propose_eq (src : String) (d : Nat) : Quick.propose src d = Gen.propose src d
+Carry.Quick.execute_eq (r : Request) : Quick.execute r = runChecked r.keys r.text r.source r.depth r.evidence
+Carry.Quick.run_eq (src : String) (d : Nat) : Quick.run src d = Gen.run src d
+Carry.Quick.replay_eq (line : String) : Quick.replay line = replay line
+Carry.FastCheck.check_eq (e : Depth.Expr) (d : Nat) (ev : Depth.Evidence) : FastCheck.check e d ev = Depth.check e d ev
+Carry.FastCheck.validate_eq (r : Request) : FastCheck.validate r = Front.validate r
+'Carry.Gen.Incremental.mask_hit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Incremental.wake_ready' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Incremental.propagate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.Incremental.saturate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.FastCheck.table_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.FastCheck.sparseCopies_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.FastCheck.sparseMerges_eq' depends on axioms: [propext, Quot.sound]
+'Carry.FastCheck.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.generate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.run_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Quick.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+python3 checked.py --lean -d DEPTH (each listed source on stdin)
+PASS 3 'TWICE = {$f: {$x: <$f> <$f> $x}};\nINC = {x: x+1};\nFOUR = <TWICE> TWICE;\n<<FOUR> INC> 0\n' exit 0 4
+PASS 2 'TWICE = {$f: {$x: <$f> <$f> $x}};\nINC = {x: x+1};\nFOUR = <TWICE> TWICE;\n<<FOUR> INC> 0\n' exit 1 Rejected by the Lean checker
+PASS 1 '<<Map> {x:x+1}> [1,2,3]' exit 0 [2, 3, 4]
+PASS 2 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]' exit 0 [[2, 3], [4, 5]]
+PASS 0 'let x=1 in [x,x]' exit 1 Rejected by the Lean checker
+PASS 1 'let x=1 in [x,x]' exit 0 [1, 1]
+PASS 0 '--comment\r1' exit 0 1
+PASS 0 '42.0' exit 0 42.0
+PASS 3 '1+' exit 1 Rejected by the Lean checker
+PASS 0 '<3> 4' exit 1 NewfoundJSON: expected a function or object
+
+python3 benchmark.py --all
+Compiled previous version
+case depth inference_ms validation_ms combined_ms p95_ms max_ms below_10ms
+42 3 2.547 0.536 3.107 3.590 3.590 11/11
+43 3 4.553 0.820 5.403 6.949 6.949 11/11
+44 6 70.752 9.314 80.260 113.042 113.042 0/11
+45 6 61.185 28.938 98.597 173.793 173.793 0/11
+65 2 8.738 18.022 27.728 32.661 32.661 0/11
+66 2 8.952 152.630 161.582 246.678 246.678 0/11
+Under 10 ms at median 2/6, at p95 2/6
+Compiled incremental version
+case depth inference_ms validation_ms combined_ms p95_ms max_ms below_10ms
+42 3 0.571 0.131 0.707 0.951 0.976 51/51
+43 3 1.176 0.192 1.384 1.886 3.053 51/51
+44 6 6.887 1.127 8.075 9.904 11.689 49/51
+45 6 3.871 0.915 4.855 5.937 7.090 51/51
+65 2 3.404 0.948 4.448 9.963 10.427 49/51
+66 2 4.071 1.180 5.325 6.334 6.941 51/51
+0 6 0.049 0.018 0.066 0.200 0.239 51/51
+1 6 0.042 0.015 0.057 0.141 0.205 51/51
+2 6 0.011 0.005 0.016 0.060 0.206 51/51
+3 6 0.019 0.012 0.031 0.098 0.157 51/51
+4 6 0.022 0.013 0.036 0.085 0.196 51/51
+5 6 0.007 0.006 0.013 0.071 0.210 51/51
+6 6 0.004 0.002 0.006 0.007 0.040 51/51
+7 6 0.019 0.008 0.027 0.056 0.119 51/51
+8 6 0.140 0.045 0.198 0.368 0.381 51/51
+9 6 0.132 0.039 0.170 0.756 2.296 51/51
+10 6 0.061 0.017 0.079 0.660 1.043 51/51
+11 6 0.087 0.023 0.110 0.200 1.964 51/51
+12 6 0.033 0.014 0.046 0.095 2.178 51/51
+13 6 0.035 0.016 0.051 0.106 1.638 51/51
+14 6 0.030 0.012 0.042 0.483 1.938 51/51
+15 6 0.036 0.015 0.051 0.376 0.783 51/51
+16 6 0.029 0.012 0.041 0.118 0.270 51/51
+17 6 0.028 0.012 0.040 0.093 0.174 51/51
+18 6 0.016 0.006 0.022 0.099 0.172 51/51
+19 6 0.042 0.018 0.064 0.250 0.357 51/51
+20 6 0.023 0.011 0.034 0.131 0.181 51/51
+21 6 0.150 0.044 0.199 0.318 0.319 51/51
+22 6 0.151 0.044 0.207 0.406 1.516 51/51
+23 6 0.039 0.014 0.053 0.148 0.323 51/51
+24 6 0.070 0.036 0.109 0.220 0.289 51/51
+25 6 0.024 0.015 0.039 0.167 0.272 51/51
+26 6 0.023 0.015 0.038 0.091 0.121 51/51
+27 6 0.033 0.022 0.056 0.113 0.194 51/51
+28 6 0.036 0.023 0.062 0.208 0.255 51/51
+29 6 0.022 0.013 0.038 0.166 0.386 51/51
+30 6 0.019 0.012 0.031 0.132 0.156 51/51
+31 6 0.028 0.017 0.047 0.228 0.275 51/51
+32 6 0.027 0.017 0.044 0.173 0.400 51/51
+33 6 0.025 0.015 0.043 0.212 0.744 51/51
+34 6 0.023 0.015 0.038 0.116 0.509 51/51
+35 6 0.017 0.010 0.027 0.125 0.272 51/51
+36 6 0.017 0.010 0.027 0.127 0.303 51/51
+37 6 0.022 0.014 0.036 0.158 0.757 51/51
+38 6 0.021 0.014 0.036 0.078 0.140 51/51
+39 6 0.010 0.007 0.018 0.027 0.162 51/51
+40 6 0.149 0.063 0.230 0.627 2.320 51/51
+41 6 0.205 0.068 0.276 0.924 2.397 51/51
+46 6 0.505 0.091 0.606 0.845 2.134 51/51
+47 6 1.264 0.357 1.639 2.188 2.514 51/51
+48 6 0.755 0.152 0.948 1.825 2.332 51/51
+49 6 0.007 0.006 0.014 0.027 0.141 51/51
+50 6 0.039 0.012 0.051 0.157 1.037 51/51
+51 6 0.141 0.050 0.205 0.409 0.455 51/51
+52 6 0.043 0.030 0.072 0.162 0.263 51/51
+53 6 0.047 0.015 0.062 0.145 0.349 51/51
+54 6 0.037 0.015 0.052 0.305 0.566 51/51
+55 6 0.063 0.022 0.085 0.246 0.851 51/51
+56 6 0.098 0.029 0.128 0.227 0.858 51/51
+57 6 0.160 0.056 0.222 0.449 0.581 51/51
+58 6 0.172 0.060 0.239 0.431 2.201 51/51
+59 6 0.163 0.055 0.219 0.251 0.264 51/51
+60 6 0.485 0.089 0.574 0.629 0.696 51/51
+61 6 0.065 0.029 0.094 0.223 0.268 51/51
+62 6 0.022 0.009 0.030 0.053 0.118 51/51
+63 6 0.030 0.016 0.046 0.085 0.129 51/51
+64 6 0.075 0.043 0.119 0.286 1.312 51/51
+67 6 0.129 0.057 0.186 0.300 0.721 51/51
+68 6 0.038 0.019 0.057 0.079 0.087 51/51
+69 6 0.102 0.042 0.145 0.180 0.319 51/51
+70 6 0.035 0.011 0.046 0.077 0.125 51/51
+71 6 0.077 0.025 0.102 0.145 0.332 51/51
+72 6 0.095 0.043 0.138 0.173 0.318 51/51
+Under 10 ms at median 73/73, at p95 73/73
+
+Separate process launch and streaming measurements
+21 fresh processes, empty stream, launch through exit, median 34.728 ms, p95 46.689 ms
+42 check-only stream, 51 round trips after two warmups, median 0.799 ms, p95 2.759 ms
+43 check-only stream, 51 round trips after two warmups, median 1.593 ms, p95 2.361 ms
+44 check-only stream, 51 round trips after two warmups, median 8.594 ms, p95 11.742 ms
+45 check-only stream, 51 round trips after two warmups, median 4.433 ms, p95 6.417 ms
+65 check-only stream, 51 round trips after two warmups, median 4.277 ms, p95 7.214 ms
+66 check-only stream, 51 round trips after two warmups, median 5.285 ms, p95 6.846 ms

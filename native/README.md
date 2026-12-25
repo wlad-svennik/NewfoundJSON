@@ -26,6 +26,7 @@ The evaluator in [Engine.lean](Engine.lean) returns a value together with a proo
 
 * **Termination.** `Native.evaluate` uses well-founded recursion with no fuel argument. [Calls.lean](Calls.lean) derives accessibility of recursive calls from strong normalisation, descent to subterms, and a size decrease on transparent global references. The signed-level checker and treatment of top-level definitions are in [Checker.lean](Checker.lean).
 * **Soundness.** For any definitions and expression, if `Native.run ds t = .ok v`, then the level check succeeded and the value has a derivation under `Native.Exec`. After erasure, the fully expanded source reaches the result in zero or more reductions of the original model, and the result is strongly normalising. This is `Native.run_sound`. No successful derivation is assumed as input.
+* **Parsing.** The [lexer](Lexer.lean) reads one character at a time. The [parser](Parser.lean) uses an explicit stack of pending grammar tasks. [Lean proves](../research/duplication-depth/native-transfer/ParseTime.lean) that its step budget always suffices. The [cost proof](../research/duplication-depth/native-transfer/FRONTEND.md) includes malformed inputs.
 * **Text interface.** `Native.evalText_sound` in [Main.lean](Main.lean) establishes that a successful text evaluation came from a parsed program that passed the static check for finitary arguments and satisfies the preceding theorem. The syntax tree returned by the parser determines the meaning of the input for this theorem.
 * **Concrete operations.** [Correspondence.lean](Correspondence.lean) defines the named rules, including low-binder restrictions, short-circuiting, key lookup, fallbacks, map and deep merge. [Laws.lean](Laws.lean) proves that the last occurrence of a key wins and that addition, subtraction and multiplication of successfully decoded integer operands produce the corresponding Lean integer strings. [Link.lean](Link.lean) proves the compiler's optimised global linking traversal equal to the direct definition.
 * **Trust boundary.** The build imports the original [strong normalisation proof](../lean/NewfoundJSON.lean) directly. Its reduction relation abstracts scalar payloads and key names. The named rules use [Scalar.lean](Scalar.lean) as their executable scalar specification. There is no independent proof of IEEE-754 compatibility, full equivalence to CPython, rejection completeness, the text grammar, the static check for finitary arguments or output formatting. The native build relies on Lean's compiler and runtime and the host toolchain.
@@ -34,7 +35,7 @@ The three entry points `Native.evaluate`, `Native.run_sound` and `Native.evalTex
 
 ## Performance
 
-Median time per complete request on one Linux x86-64 machine with an AMD EPYC 9V74 CPU and Python 3.12.16. Each timed request includes input, parsing, static checks, evaluation, formatting and output. The persistent measurements reuse a process for each language. The one-shot measurements start a new process for each program.
+These measurements predate the change to the explicit parser stack. Median time per complete request on one Linux x86-64 machine with an AMD EPYC 9V74 CPU and Python 3.12.16. Each timed request includes input, parsing, static checks, evaluation, formatting and output. The persistent measurements reuse a process for each language. The one-shot measurements start a new process for each program.
 
 | Program | Persistent Python | Persistent native | Speedup | One-shot speedup |
 |---|---:|---:|---:|---:|
@@ -58,6 +59,6 @@ python3 wide.py           # large arrays and floating-point cases
 python3 benchmark.py      # one-shot and persistent timings
 ```
 
-`./verify.sh` combines the build and both test commands. The suite includes 52 Python tests and 272 native comparisons covering 146 values, 28 successful static checks and 98 rejections. The comparisons include sequential and simultaneous local bindings, shadowing, nested patterns, malformed input and level clashes. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals and all 200,000 results of an integer map. These tests are empirical checks of compatibility.
+`./verify.sh` combines the build and both test commands. The suite includes 54 Python tests and 277 native comparisons covering 151 values, 28 successful static checks and 98 rejections. The comparisons include sequential and simultaneous local bindings, shadowing, nested patterns, malformed input and level clashes. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals and all 200,000 results of an integer map. These tests are empirical checks of compatibility.
 
 NewfoundJSON is distributed under the [BSD 3-Clause licence](../LICENSE), copyright 2026 R. Gutin.

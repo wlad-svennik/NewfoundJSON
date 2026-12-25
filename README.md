@@ -183,7 +183,7 @@ The first command outputs:
 }
 ```
 
-Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings.
+Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
 
 ## Local bindings
 
@@ -314,6 +314,32 @@ program at depth 3 and rejects it at depth 2. At any fixed duplication depth, th
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
 also accepts `<TWICE> TWICE` and nested uses of `Map`.
+
+The [checked native interpreter](research/duplication-depth/native-transfer/)
+checks a certificate against the same Lean syntax tree it evaluates. At
+fixed duplication depth, [one polynomial](research/duplication-depth/native-transfer/DegreeWork.lean)
+bounds evaluation and rendering for all accepted programs in the
+[source cost model](research/duplication-depth/native-transfer/PRIMITIVES.md).
+This includes arithmetic on binary digits, substitution, object lookup,
+merging and equality, even on error paths.
+
+[Parsing and checking a certificate](research/duplication-depth/native-transfer/FRONTEND.md)
+also take polynomial work in this model, even on rejected inputs. The
+bound includes the size of the supplied certificate. A one-literal program
+can have arbitrarily many unused certificate rows.
+
+The [Lean generator](research/duplication-depth/native-transfer/GENERATION.md)
+builds a certificate of polynomial size at fixed depth.
+[Incremental inference](research/duplication-depth/native-transfer/INCREMENTAL.md)
+needs no annotations. Lean proves it returns exactly the same certificate
+or refusal as the reference generator for every input and depth. The
+compiled checker can process a stream of programs in one session.
+[One theorem](research/duplication-depth/native-transfer/SourceTime.lean) bounds
+generation, verification, evaluation and rendering in the source length alone.
+Lexing and grammar processing take linear work. Exact conversion of a decimal
+floating-point literal adds at most quadratic work in that literal’s length.
+The separate stratification and finitary checks and compiled runtime costs
+remain outside the proof.
 
 One aim of *implicit computational complexity* is to design language rules
 that guarantee bounds on running time. For example, Kazushige Terui’s

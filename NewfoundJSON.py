@@ -62,7 +62,7 @@ class Token:
 TOKEN_SPEC = re.compile(
     r"""
     (?P<WS>      \s+ )
-  | (?P<COMMENT> --[^\n]* )
+  | (?P<COMMENT> --[^\r\n]* )
   | (?P<STRING>  "(?:\\.|[^"\\])*" )
   | (?P<NUM>     (?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)? )
   | (?P<OP>      ==|!=|[+\-*/] )

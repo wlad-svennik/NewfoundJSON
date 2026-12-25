@@ -35,6 +35,6 @@ def diagnose (r : Request) : String := Id.run do
   if !decide (copiesOK c) then return "copy obligations"
   if !decide (mergesOK c) then return "merge obligations"
   for (f,a) in c.calls do
-    if !audit s.program c f a then return s!"invalid call {repr f} on {repr a}"
+    if !(Fast.call s.program r.evidence f a).ok then return s!"invalid call {repr f} on {repr a}"
   return "entry expression"
 end Depth

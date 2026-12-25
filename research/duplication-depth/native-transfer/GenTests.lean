@@ -1,0 +1,40 @@
+import SourceTime
+namespace Carry.Gen.Tests
+
+def examples : IO Unit := do
+  let good := [("42",0), ("{}",0), ("{[x,[$y,z]]:x}",0),
+    ("let [a,[b,c]]=[1,[2,3]] in a+b+c",0),
+    ("A=1; B={x:A}; [B,B]",1), ("<{\"x\":true,z:z}> \"absent\"",0),
+    ("<<Map> {x:x+1}> [1,2,3]",1), ("<<Map> {x:x}> []",0),
+    ("<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]",2),
+    ("<3> 4",0), ("1/0",0)]
+  for (s,d) in good do
+    let some r := generate s d | throw (IO.userError s!"failed to generate {s}")
+    unless r.text == s && r.depth == d && Depth.check r.source d r.evidence do
+      throw (IO.userError "bad proposal")
+    let .ok (ds,x) := Native.Text.parse s | throw (IO.userError "missing syntax")
+    let y := wrap ds x
+    let m := domain (bytes y)
+    let f := rules r.source.lower m
+    let db := dataBase d y
+    unless step m d f db == db do throw (IO.userError "unstable result")
+  let bad := [("let x=3 in [x,x]",0), ("<<Map> {x:x}> [1,2]",0),
+              ("let x=2; x=x*x; x=x*x in x",1), ("x",1),("1+",3)]
+  for (s,d) in bad do
+    if (generate s d).isSome then throw (IO.userError s!"unexpected certificate {s}")
+  IO.println s!"Checked {good.length} generated certificates and fixed points, {bad.length} refusals."
+
+def lexical : IO Unit := do
+  for n in [1,5,20,200,2000] do
+    let t := String.mk (List.replicate n '2')
+    for src in [t,"--"++t,"<"++t,"{\""++t++"\":1}",t++".0", t++"e-1000000",
+                String.intercalate "+" (List.replicate n "1")] do
+      if Front.syntaxCost src > Front.syntaxPrice src.utf8ByteSize then
+        throw (IO.userError "syntax cost")
+      if let .ok ts := Native.Text.lex src then
+        unless Native.Text.volume ts ≤ 8*src.utf8ByteSize do throw (IO.userError "token volume")
+  IO.println "Checked linear syntax accounting on long single tokens, comments and operator chains."
+
+#eval examples
+#eval lexical
+end Carry.Gen.Tests

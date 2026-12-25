@@ -1,0 +1,143 @@
+import FactIndex
+namespace Carry.Gen.Indexed
+open Depth
+/- Only the read side changes. A round sees a single immutable snapshot.
+   Joins always write into the same destinations as the list rules. -/
+def send (s : Store) (p q : Dest) := loop (port s p) fun z => emit (q z)
+def invoke (s : Store) (f a : T) (p : Dest) :=
+  emit (call f a) <+> send s (reply f a) p
+
+/-- Interpret each constructor once, including inactive capture slots.
+    Lambda bodies are separate code, activated by a call fact. -/
+def walk (s : Store) (h : H) : E → Dest → T → Batch
+  | .nil,_,_ => skip
+  | .hole i,p,_ => send s (result i h) p
+  | .node t _ fs,p,_ =>
+    let z := t.atH h
+    let caps := if t.k = .lam then loop fs.keys fun i => emit (capture t.site i) else skip
+    emit (p z) <+> caps <+> walk s h fs p z
+  | .pair i a b,p,t => walk s h a (field t i) t <+> walk s h b p t
+  | .app i j _ a b,p,t =>
+    let l := result i h
+    let r := result j h
+    let act := loop (port s l) fun f => loop (port s r) fun x => invoke s f x p
+    act <+> walk s h a l t <+> walk s h b r t
+  | .arith i j _ a b,p,t =>
+    let l := result i h
+    let r := result j h
+    let act := loop (port s l) fun x => loop (port s r) fun y => emit (p (numTag h x y))
+    act <+> walk s h a l t <+> walk s h b r t
+  | .invoke ..,_,_ => skip  -- runtime only
+
+def distribute (s : Store) (f : T) : Pat → Port → Batch
+  | .bind is,xs => loop xs fun a => loop is (dispatchUse f a (1 < is.length))
+  | .endp,_ => skip
+  | .tuple w p,xs =>
+    skip <+> distribute s f p (xs.filter fun a => a.k == .arr && a.w == w)
+  | .next i p ps,xs =>
+    distribute s f p (project s xs i) <+> distribute s f ps xs
+
+@[simp] theorem distribute_eq (xs f p ts) :
+    distribute (build xs) f p ts = Gen.distribute xs f p ts := by
+  induction p generalizing ts <;> simp only [distribute,Gen.distribute,project_eq, *]
+
+def copyRow (s : Store) (t : T) (j : Int) :=
+  let out := t.up j
+  let push := fun (r : Fact) i => emit (duplicate r.z j) <+> emit (field out i (r.z.up j))
+  if t.k = .lam then
+    restricted s (.results t.h) fun r =>
+      if s.seen.contains (capture t.site r.x.site) then push r r.x.site else skip
+  else restricted s (.children t) fun r => push r r.index.natAbs
+
+def mergeRow (s : Store) (a b : T) :=
+  restricted s (.children b) fun r =>
+    let p := field a r.index.natAbs
+    emit (p r.z) <+> loop (port s p) fun x =>
+      if x.k = K.obj ∧ r.z.k = K.obj then emit (collision x r.z) else skip
+
+def lookupRow (s : Store) (f a : T) :=
+  restricted s (.children f) fun r =>
+    if r.index = 0 then invoke s r.z a (reply f a) else emit (reply f a r.z)
+
+def mapRow (s : Store) (m : Nat) (f a : T) :=
+  let out := f.array a.w
+  emit (reply f a out) <+> loop (port s (field f 0)) fun g =>
+    loop (List.range (min a.w m)) fun i =>
+      let cp := if 1 < a.w then emit (duplicate g (-(i:Int)-1)) else skip
+      cp <+> loop (port s (field a i)) fun x => invoke s (a.cb g i) x (field out i)
+
+def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
+  let p := reply f a
+  match f.k with
+  | .lam =>
+    let b := P f.site
+    let r := result b.out f.h
+    distribute s f b.pat [a] <+> walk s f.h b.body r f <+> send s r p
+  | .obj => lookupRow s f a
+  | .map => emit (p f.part) <+> emit (field f.part 0 a)
+  | .part => if a.k = K.arr then mapRow s m f a else skip
+  | .cond => if a.k = K.arr ∧ a.w = 3 then send s (field a 1) p <+> send s (field a 2) p else skip
+  | .merge =>
+    if a.k = K.arr ∧ a.w = 2 then
+      loop (port s (field a 0)) fun x => loop (port s (field a 1)) fun y =>
+        if x.k = K.obj ∧ y.k = K.obj then emit (collision x y) <+> emit (p x) else skip
+    else skip
+  | .test => emit (p (sc f.h.length))
+  | _ => skip
+
+def fire (P : Program) (m : Nat) (s : Store) (r : Fact) :=
+  match r.rel with
+  | .copy => copyRow s r.x r.index
+  | .merge => mergeRow s r.x r.y
+  | .call => applyRow P m s r.x r.y
+  | _ => skip
+
+def rules (e : Source) (m : Nat) (s : Store) :=
+  walk s [] e.expr (result 0 []) (sc 0) <+> restricted s .active (fire e.program m s)
+variable (xs : DB)
+
+@[simp] theorem invoke_eq (f a p) : invoke (build xs) f a p = Gen.invoke xs f a p := by
+  simp only [invoke,Gen.invoke,send,Gen.send,reply_port]
+
+@[simp] theorem walk_eq (h b p t) : walk (build xs) h b p t = Gen.walk xs h b p t := by
+  induction b generalizing p t <;>
+    simp only [walk,Gen.walk,send,Gen.send,invoke_eq,result_port, *]
+
+theorem is_child (r : Fact) (t : T) : group r = .children t ↔ r.rel = .kid ∧ r.x = t := by
+  unfold group;cases r.rel <;> simp
+theorem is_res (r : Fact) (h : H) : group r = .results h ↔ r.rel = .res ∧ r.x.h = h := by
+  unfold group;cases r.rel <;> simp
+
+@[simp] theorem copy_eq (t j) : copyRow (build xs) t j = Gen.copyRow xs t j := by
+  by_cases lam : t.k = .lam
+  · simp only [copyRow,Gen.copyRow,if_pos lam,restricted_eq,seen_build,List.contains_iff_mem]
+    congr 1
+    funext r
+    simp only [is_res]
+    by_cases u : r.rel = .res <;> by_cases v : r.x.h = t.h <;> simp [u,v]
+  · simp only [copyRow,Gen.copyRow,if_neg lam,restricted_eq,is_child]
+
+@[simp] theorem merge_eq (a b) : mergeRow (build xs) a b = Gen.mergeRow xs a b := by
+  simp only [mergeRow,Gen.mergeRow,restricted_eq,is_child,field_port]
+
+@[simp] theorem lookup_eq (f a) : lookupRow (build xs) f a = Gen.lookupRow xs f a := by
+  simp only [lookupRow,Gen.lookupRow,restricted_eq,is_child,invoke_eq]
+
+@[simp] theorem map_eq (m f a) : mapRow (build xs) m f a = Gen.mapRow xs m f a := by
+  simp only [mapRow,Gen.mapRow,field_port,invoke_eq]
+
+@[simp] theorem apply_eq (P m f a) :
+    applyRow P m (build xs) f a = Gen.applyRow P m xs f a := by
+  simp only [applyRow,Gen.applyRow,distribute_eq,walk_eq,lookup_eq,map_eq,
+    send,Gen.send,result_port,field_port]
+  cases f.k <;> rfl
+
+@[simp] theorem rules_eq (e m) : rules e m (build xs) = Gen.rules e m xs := by
+  simp only [rules,Gen.rules,walk_eq,restricted_eq]
+  congr 2
+  funext r
+  unfold group fire Gen.fire
+  cases r.rel <;> simp [copy_eq,merge_eq,apply_eq]
+
+#print axioms rules_eq
+end Carry.Gen.Indexed

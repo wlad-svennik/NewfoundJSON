@@ -8,7 +8,22 @@ on duplication for every accepted program. At fixed depth, the number of
 reduction steps and the sizes of intermediate values are polynomial in
 the input size, even for computations that end in an error.
 
-The design uses **certificate checking**. The existing Python worklist proposes a set of possible values and calls. Lean checks that this set contains the initial states and is closed under all relevant rules. The proof works for *any* producer of candidate sets. A producer error can cause a rejection. It cannot make Lean certify an unsafe execution of the given named tree.
+The [native transfer theorem](native-transfer/) extends the bound to the
+Lean evaluator. The [checked runner](native-transfer/checked.py) validates
+the certificate against Lean’s own parse and runs that same tree.
+[The primitive cost proof](native-transfer/PRIMITIVES.md) gives a uniform
+polynomial in parsed size at fixed depth. It includes cached definitions,
+evaluated function arguments, error paths, string scans, binary arithmetic and output rendering.
+
+[Parsing and certificate checking](native-transfer/FRONTEND.md) have a separate
+polynomial bound in the combined size of source and decoded proposal. The
+checker groups repeated tuple alternatives and bounds iterations over
+untrusted widths. [Lean proves](Audit.lean) that these changes preserve the
+original decision on every input.
+
+The design uses **certificate checking**. The Python worklist or the [Lean generator](native-transfer/GENERATION.md) proposes a set of possible values and calls. Lean proves that generation and verification together cost polynomial work in source length at fixed depth in the reference cost model. Lean checks that this set contains the initial states and is closed under all relevant rules. The proof works for *any* producer of candidate sets. A producer error can cause a rejection. It cannot make Lean certify an unsafe execution of the given named tree.
+
+Both producers infer the required copy information from ordinary source. The [compiled incremental algorithm](native-transfer/INCREMENTAL.md) returns exactly the same certificate or refusal as the original list algorithm at every depth. The Python worklist watches actual object fields, including those added by later merges.
 
 ## Try it
 
@@ -77,6 +92,7 @@ Thus both the step count and cumulative cost under every fixed-degree polynomial
 5. [Mapping.lean](Mapping.lean) charges each input once and proves the bound for all callback invocations together. [Merge.lean](Merge.lean) permits nested collisions, transfer, dropping and reordering of fields. When combining two fields, it removes both before reinserting the result.
 6. [Dispatch.lean](Dispatch.lean) checks every demanded function/argument pair. [Steps.lean](Steps.lean) proves the central one-step result. Each possible transition preserves its inferred port and **strictly decreases** potential. The transition relation cannot inspect the certificate or a depth limit.
 7. [Integers.lean](Integers.lean) proves that exact signed addition, subtraction, multiplication and negation fit the bit-width rule. [Theorem.lean](Theorem.lean) derives accessibility and the prefix bounds. [Certified.lean](Certified.lean) quantifies over any producer. [Replay.lean](Replay.lean) relates successful replay to the decoded named tree.
+8. [Queries.lean](Queries.lean), [PatternAudit.lean](PatternAudit.lean) and [Audit.lean](Audit.lean) implement the counted verification decision. [CheckTime](native-transfer/CheckTime.lean) bounds the nested loops. [Branching](native-transfer/Branching.lean) exhibits the exponential expansion in the earlier tuple check.
 
 ## Concrete checks
 
@@ -93,9 +109,9 @@ The replay tests cover 73 repository inputs, 18 additional cases, four examples 
 
 ## Exact boundary
 
-- The verified input is the named, site-labelled tree `Depth.Expr`. The external Python front end parses text, checks the original stratification and finitary conditions, expands local bindings and infix operators, turns top-level definitions into nested applications, numbers sites, interns keys and replaces literals by sizes. Checking an already supplied JSON request certifies the tree it contains. The translation from source text to that tree has no Lean refinement proof here.
+- The verified input is the named, site-labelled tree `Depth.Expr`. The external Python front end parses text, checks the original stratification and finitary conditions, expands local bindings and infix operators, turns top-level definitions into nested applications, numbers sites, interns keys and replaces literals by sizes. Checking an already supplied JSON request certifies the tree it contains. For source text, [the checked runner](native-transfer/) also requires Lean to verify the structural correspondence with the native parse.
 - The verified execution relation works with sizes and possible control flows. It covers either conditional branch, short-circuiting, object lookup and fallbacks, both evaluation orders, curried maps, captured callbacks and recursive merge. It abstracts concrete scalar answers. Function bodies open on invocation. Errors can stop a run. Certification does not imply successful output or bound a future unchecked call.
-- The bound concerns this explicit reduction and cost model. Relating the deployed Python or native Lean evaluator, low-level bit operations, or wall-clock time to that model is separate work. No theorem claims that Python's original stand-alone `depth.check` is correct on its own, that inference is complete, or that its running time has been mechanised. Use `certified.py` to require Lean's approval.
+- The bound concerns this explicit reduction and cost model. The [native result](native-transfer/Complete.lean) supplies a separate cost model and bounds rendered output. The [primitive theorem](native-transfer/PolynomialWork.lean) covers explicit Lean algorithms. Python evaluation, the external runtime and wall-clock time remain outside these proofs. No theorem claims that Python's original stand-alone `depth.check` is correct on its own, that inference is complete, or that its running time has been mechanised. Use `certified.py` to require Lean's approval.
 - [Accounting.lean](Accounting.lean) contains the earlier abstract accounting result. The main proof uses its weights directly. It does not assume that an execution projects to an accounting trace. The checked proof uses only the ordinary Lean dependencies listed in the log. The two concrete run proofs report no axioms.
 
 ## Shared files

@@ -1,4 +1,4 @@
-import Meter
+import Audit
 
 /- The named, parsed syntax. Every name use has a source position.
    A global definition is an application of a synthetic, binding lambda
@@ -107,9 +107,9 @@ def Expr.wf : Expr → Bool
 /-- Resolve binders ourselves, checking site identity rather than trusting
     a list of formal occurrences or captured values from the producer. -/
 def check (e : Expr) (d : Nat) (ev : Evidence) : Bool :=
-  e.uses.isEmpty && decide e.positions.Nodup && e.wf && verify e.lower d ev
+  e.uses.isEmpty && decide e.positions.Nodup && e.wf && (Fast.verify e.lower d ev).ok
 
 theorem extract {e d ev} (h : check e d ev = true) : verify e.lower d ev = true :=
-  (Bool.and_eq_true_iff.mp h).2
+  by rw [← Fast.verify_eq];exact (Bool.and_eq_true_iff.mp h).2
 
 end Depth

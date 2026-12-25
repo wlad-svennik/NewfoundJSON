@@ -34,15 +34,16 @@ Checking Laws
 'Native.sub_exact' depends on axioms: [propext, Quot.sound]
 'Native.mul_exact' depends on axioms: [propext, Quot.sound]
 'Native.last_key_wins' depends on axioms: [propext]
+Checking Lexer
 Checking Parser
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
-....................................................
+......................................................
 ----------------------------------------------------------------------
-Ran 52 tests in 1.237s
+Ran 54 tests in 1.716s
 
 OK
-272/272 matched, 146 values, 28 successful checks, 98 matched rejections
+277/277 matched, 151 values, 28 successful checks, 98 matched rejections
 Matched 26287 float literals
 Matched Map over 200000 integers

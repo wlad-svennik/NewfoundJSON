@@ -31,6 +31,17 @@ class LexerAndParserTests(unittest.TestCase):
         for t in tokens:
             self.assertEqual(src[t.pos:t.pos + len(t.text)], t.text)
 
+    def test_comment_line_endings(self):
+        # Reading a file in Python can already have converted CR to LF.
+        for end in ("\n", "\r", "\r\n"):
+            with self.subTest(end=end):
+                self.assertEqual(render('1 + -- ignored' + end + '2'), 3)
+        self.assertEqual(render('"--\\r"'), "--\r")
+
+    def test_checker_and_evaluator_see_same_lambda(self):
+        src = '--\r{z:\n<{$x:[$x,$x]}>0\n--\r}\n'
+        self.assertIsInstance(nj.run(src), nj.Lam)
+
     def test_json_round_trip(self):
         src = r'{"data":[-3,2.5e-4,null,true,false,[],{}],"k\"y":"\u2603\n--"}'
         self.assertEqual(render(src), json.loads(src))

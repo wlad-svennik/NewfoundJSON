@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import sys
 
@@ -22,6 +22,14 @@ class Tag:
     site: int
     h: tuple[int, ...]
     width: int = 0
+    _hash: int = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        # Tags are immutable and occur in many ports and dependency keys.
+        object.__setattr__(self, "_hash", hash((self.kind, self.site, self.h, self.width)))
+
+    def __hash__(self):
+        return self._hash
 
 
 def scalar(rank):
@@ -56,6 +64,8 @@ class Analysis:
         self.index(program.expr, {})
         self.facts = defaultdict(set)
         self.readers = defaultdict(list)
+        self.object_keys = defaultdict(list)
+        self.field_readers = defaultdict(list)
         self.queue = deque()
         self.done = set()
 
@@ -100,28 +110,51 @@ class Analysis:
         return fv
 
     def once(self, *key):
-        if key in self.done:
-            return False
+        size = len(self.done)
         self.done.add(key)
-        return True
+        return len(self.done) != size
 
     def emit(self, port, v):
-        if v not in self.facts[port]:
-            self.peak = max(self.peak, len(v.h))
-            self.facts[port].add(v)
-            self.queue.extend((fn, v) for fn in self.readers[port])
+        values = self.facts[port]
+        size = len(values)
+        values.add(v)
+        if size == len(values):
+            return
+        if isinstance(port[0], Tag) and port[0].kind == "O":
+            obj, key = port
+            if not size:
+                self.object_keys[obj].append(key)
+            for fn in self.field_readers.get(obj, ()):
+                self.queue.append((fn, (key, v)))
+        self.peak = max(self.peak, len(v.h))
+        for fn in self.readers.get(port, ()):
+            self.queue.append((fn, v))
 
     def watch(self, port, fn):
         self.readers[port].append(fn)
-        self.queue.extend((fn, v) for v in self.facts[port])
+        for v in self.facts[port]:
+            self.queue.append((fn, v))
+
+    def fields(self, obj, fn):
+        """Deliver each (key, value) once, including later additions by Merge."""
+        self.field_readers[obj].append(fn)
+        for key in self.object_keys.get(obj, ()):
+            for v in self.facts[obj, key]:
+                self.queue.append((fn, (key, v)))
 
     def pairs(self, left, right, fn):
+        # Whichever notification runs second emits the pair. Newly added
+        # facts go through the queue, so neither loop mutates its input.
+        left_seen, right_seen = [], []
+
         def see_left(v):
-            for w in tuple(self.facts[right]):
+            left_seen.append(v)
+            for w in right_seen:
                 fn(v, w)
 
         def see_right(w):
-            for v in tuple(self.facts[left]):
+            right_seen.append(w)
+            for v in left_seen:
                 fn(v, w)
         self.watch(left, see_left)
         self.watch(right, see_right)
@@ -150,8 +183,10 @@ class Analysis:
                 for j in range(v.width):
                     self.flow((v, j), (w, j), stamp)
             if v.kind == "O":
-                for key in self.keys | {None}:    # None is the fallback closure
-                    self.flow((v, key), (w, key), stamp)
+                def clone(item):
+                    key, child = item
+                    self.emit((w, key), self.copy(child, stamp))
+                self.fields(v, clone)
             if v.kind == "P":
                 self.flow((v, "callback"), (w, "callback"), stamp)
         return w
@@ -221,9 +256,13 @@ class Analysis:
             self.bind(f, lam.pat, a)
             self.flow(self.enter(lam.body, f.h), dst)
         elif f.kind == "O":
-            for key in self.keys:
-                self.flow((f, key), dst)
-            self.watch((f, None), lambda g: self.flow(self.call(g, a), dst))
+            def lookup(item):
+                key, value = item
+                if key is None:
+                    self.flow(self.call(value, a), dst)
+                else:
+                    self.emit(dst, value)
+            self.fields(f, lookup)
         elif f.kind == "B":
             op = self.sites[f.site].name
             if op == "Map":
@@ -256,10 +295,12 @@ class Analysis:
 
     def merge(self, left, right):
         if left.kind == right.kind == "O" and self.once("merge", left, right):
-            for key in self.keys:
-                self.flow((right, key), (left, key))
-                self.pairs((left, key), (right, key), self.merge)
-            self.flow((right, None), (left, None))
+            def transfer(item):
+                key, value = item
+                self.emit((left, key), value)
+                if key is not None and self.once("overlap", left, right, key):
+                    self.pairs((left, key), (right, key), self.merge)
+            self.fields(right, transfer)
 
     def run(self):
         for name, e, _ in self.program.defs:

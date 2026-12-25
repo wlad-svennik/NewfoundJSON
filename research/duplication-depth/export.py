@@ -179,7 +179,10 @@ class Compiler:
                 elif t.kind == 'O':
                     k = self.key[k]
                 kids.append([[self.encode(t),k],self.many(vals)])
-        for key in sorted(a.done,key=repr):
+        # Only calls, merges and unary operands give rise to evidence here.
+        entries = (k for k in a.done if k[0] in ('call', 'merge') or
+                   (k[0] == 'enter' and k[1] in self.unaries))
+        for key in sorted(entries, key=repr):
             if key[0] in ('call','merge'):
                 pair = [self.encode(key[1]),self.encode(key[2])]
                 if key[0] == 'call':

@@ -1,130 +1,8 @@
-/- Text front end for the native CLI. Only the resulting syntax tree
-   is consumed by the verified evaluator. -/
-import Engine
+import Lexer
 namespace Native.Text
 open Bridge
-
-abbrev It := String.Iterator
-def hex4 (it : It) : Except String (Nat × It) := do
-  let mut v := 0
-  let mut i := it
-  for _ in [:4] do
-    if !i.hasNext then throw "incomplete Unicode escape"
-    let c := i.curr.toLower
-    if c.isDigit then v := v*16 + (c.toNat - 48)
-    else if c >= 'a' && c <= 'f' then v := v*16 + (c.toNat - 87)
-    else throw "expected four hexadecimal digits after \\u"
-    i := i.next
-  return (v,i)
-
-/-- A string token starts with a quote followed by the decoded content. -/
-def stringToken (it : It) : Except String (String × It) := do
-  let mut i := it.next
-  let mut s := "\""
-  while i.hasNext do
-    let c := i.curr
-    i := i.next
-    if c == '"' then return (s,i)
-    if c.toNat < 32 then throw "unescaped control character"
-    if c != '\\' then
-      s := s.push c
-      continue
-    let escape := i.curr
-    if !i.hasNext then throw "missing escape"
-    i := i.next
-    match escape with
-    | '"' | '\\' | '/' => s := s.push escape
-    | 'n' => s := s.push '\n'
-    | 'r' => s := s.push '\r'
-    | 't' => s := s.push '\t'
-    | 'b' => s := s.push '\x08'
-    | 'f' => s := s.push '\x0c'
-    | 'u' =>
-      let (a,tail) ← hex4 i
-      i := tail
-      if 0xd800 <= a && a <= 0xdbff then
-        if i.curr != '\\' || i.next.curr != 'u' then throw "missing low surrogate"
-        let (b,tail) ← hex4 i.next.next
-        if b < 0xdc00 || b > 0xdfff then throw "bad surrogate pair"
-        s := s.push (Char.ofNat (0x10000 + (a - 0xd800)*1024 + (b - 0xdc00)))
-        i := tail
-      else if 0xdc00 <= a && a <= 0xdfff then throw "unpaired low surrogate"
-      else s := s.push (Char.ofNat a)
-    | _ => throw "invalid JSON escape"
-  throw "unterminated string"
-
-def numberEnd (it : It) : Except String It := do
-  let mut i := it.next
-  if it.curr != '0' then
-    while i.hasNext && i.curr.isDigit do i := i.next
-  if i.curr == '.' then
-    i := i.next
-    if !i.curr.isDigit then throw "missing fractional part"
-    while i.hasNext && i.curr.isDigit do i := i.next
-  if i.curr == 'e' || i.curr == 'E' then
-    i := i.next
-    if i.curr == '-' || i.curr == '+' then i := i.next
-    if !i.curr.isDigit then throw "missing exponent"
-    while i.hasNext && i.curr.isDigit do i := i.next
-  return i
-
-def localStart (c : Char) := c.isLower || c == '_'
-def lex (src : String) : Except String (List String) := do
-  let mut i := src.mkIterator
-  let mut ts := []
-  while i.hasNext do
-    let c := i.curr
-    if c.isWhitespace then
-      i := i.next
-      continue
-    if c == '-' && i.next.curr == '-' then
-      while i.hasNext && i.curr != '\n' do i := i.next
-      continue
-    if c == '"' then
-      let (t,tail) ← stringToken i
-      ts := t :: ts
-      i := tail
-      continue
-    let start := i
-    if c.isDigit then
-      i ← numberEnd i
-    else if c.isAlpha || c == '_' || c == '$' then
-      if c == '$' && !localStart i.next.curr then throw "invalid high variable"
-      i := i.next
-      while i.hasNext && (i.curr.isAlphanum || i.curr == '_') do i := i.next
-    else if (c == '=' || c == '!') && i.next.curr == '=' then i := i.next.next
-    else if "{}()<>[]:,;=+-*/".contains c then i := i.next
-    else throw s!"unexpected character '{c}' at byte {i.pos.byteIdx}"
-    ts := (start.extract i) :: ts
-  return ts.reverse
-
 def builtins := ["Map","Merge","If","And","Or","Not","LT","GT","LE","GE"]
 def isVar (s : String) := localStart s.front && !["true","false","null"].contains s
-
-abbrev Parse := StateT (List String) (Except String)
-
-def peek : Parse String := do return (← get).headD ""
-def pop : Parse String := do
-  let t::ts ← get | throw "unexpected end of input"
-  set ts
-  return t
-
-def eat (s : String) : Parse Unit := do
-  let t ← pop
-  if t != s then throw s!"expected '{s}', found '{t}'"
-
-partial def patternP : Parse P := do
-  let t ← pop
-  if t == "[" then
-    let mut ps := [← patternP]
-    while (← peek) == "," do
-      eat ","
-      ps := (← patternP)::ps
-    eat "]"
-    return ps.foldl (fun tail p => .cons p tail) .nil
-  if isVar t then return .lo t
-  if t.startsWith "$" then return .hi t
-  throw s!"expected binder, found '{t}'"
 
 def precedence : List String → Nat
   | "<"::"Or"::">"::_ => 1
@@ -142,108 +20,177 @@ def startsBinding : List String → Bool
   | name::"="::_ => isVar name || name.startsWith "$"
   | _ => false
 
-mutual
-partial def expr (minPrec : Nat := 1) : Parse E := do
-  let mut left ← atom
-  let mut compared := false
-  repeat
-    let p := precedence (← get)
-    if p < minPrec then break
-    if p == 3 && compared then throw "parenthesize chained comparisons"
-    if p == 3 then compared := true
-    let op ← pop
-    let mut f := E.fn op
-    if op == "<" then
-      f ← expr 1
-      eat ">"
-    let right ← expr (p+1)
-    left := .ap f (arr [left,right])
-  return left
+def literal (t : String) : Except String E := do
+  if t == "true" || t == "false" then return .lit "bool" t
+  if t == "null" then return .lit "null" t
+  if t.startsWith "\"" then return .lit "str" (t.drop 1)
+  if t.front.isDigit then
+    if t.contains '.' || t.contains 'e' || t.contains 'E' then
+      match Num.parse t with
+      | .ok v => return .lit "float" (Num.render v)
+      | .error msg => throw msg
+    return .lit "int" t
+  if t.front.isUpper then return if builtins.contains t then .fn t else .g t
+  if isVar t || t.startsWith "$" then return .v t
+  throw s!"unexpected token '{t}'"
 
-partial def atom : Parse E := do
-  let t ← pop
-  if t == "let" && startsBinding (← get) then
-    -- Collect in reverse so each earlier binder encloses the later RHSs.
-    let mut bindings : List (P × E) := []
-    repeat
-      let p ← patternP
-      eat "="
-      let rhs ← expr 1
-      bindings := (p,rhs)::bindings
-      if (← peek) != ";" then break
-      eat ";"
-    eat "in"
-    let body ← expr 1
-    return bindings.foldl (fun b (p,rhs) => .ap (.lam p b) rhs) body
-  match t with
-  | "<" =>
-    let f ← expr 1
-    eat ">"
-    return .ap f (← atom)
-  | "-" => return .ap (.fn "neg") (← atom)
-  | "(" =>
-    let e ← expr 1
-    eat ")"
-    return e
-  | "[" =>
-    let mut xs := []
-    if (← peek) != "]" then
-      xs := [← expr 1]
-      while (← peek) == "," do
-        eat ","
-        xs := (← expr 1)::xs
-    eat "]"
-    return xs.foldl (fun tail x => .cell none x tail) .nil
-  | "{" =>
-    if (← peek) == "}" then
-      eat "}"
-      return .obj .nil
-    let mut ps : Fields := []
-    repeat
-      if (← peek).startsWith "\"" then
-        let key := (← pop).drop 1
-        eat ":"
-        ps := (key,← expr 1)::ps
-        if (← peek) != "," then break
-        eat ","
-      else
-        let p ← patternP
-        eat ":"
-        let b ← expr 1
-        eat "}"
-        if ps.isEmpty then return .lam p b
-        return table ps.reverse (some (p,b))
-    eat "}"
-    return table ps.reverse none
-  | "true" | "false" => return .lit "bool" t
-  | "null" => return .lit "null" t
-  | _ =>
-    if t.startsWith "\"" then return .lit "str" (t.drop 1)
-    if t.front.isDigit then
-      if t.contains '.' || t.contains 'e' || t.contains 'E' then
-        match Num.parse t with
-        | .ok v => return .lit "float" (Num.render v)
-        | .error msg => throw msg
-      return .lit "int" t
-    if t.front.isUpper then return if builtins.contains t then .fn t else .g t
-    if isVar t || t.startsWith "$" then return .v t
-    throw s!"unexpected token '{t}'"
-end
+inductive Val where
+  | tm (x : E)
+  | pat (p : P)
+  | name (x : String)
+abbrev Stack := List Val × Bindings
 
-def program : Parse (Bindings × E) := do
-  let mut defs := []
-  repeat
-    let name::"="::_ ← get | break
-    if !name.front.isUpper || builtins.contains name then throw s!"invalid definition '{name}'"
-    eat name
-    eat "="
-    let rhs ← expr
-    eat ";"
-    defs := (name,rhs)::defs
-  let t ← expr
-  if !(← get).isEmpty then throw s!"trailing token '{← peek}'"
-  return (defs.reverse,t)
+inductive Op where
+  | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | letOp | defn
+  | empty | emptyObj | firstField | field | last | cons | pLast | pCons
 
-def parse (src : String) : Except String (Bindings × E) := do
-  return (← program.run (← lex src)).1
+def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
+  let bad := Except.error "invalid syntax stack"
+  match op,s.1 with
+  | .nop,_ => .ok s
+  | .name,vs => .ok (.name t::vs,s.2)
+  | .key,vs => .ok (.name (t.drop 1)::vs,s.2)
+  | .builtin,vs => .ok (.tm (.fn t)::vs,s.2)
+  | .value,vs => (literal t).map (fun x => (.tm x::vs,s.2))
+  | .binder,vs =>
+    if isVar t then .ok (.pat (.lo t)::vs,s.2)
+    else if t.startsWith "$" then .ok (.pat (.hi t)::vs,s.2)
+    else .error s!"expected binder, found '{t}'"
+  | .neg,.tm x::vs => .ok (.tm (.ap (.fn "neg") x)::vs,s.2)
+  | .app,.tm x::.tm f::vs => .ok (.tm (.ap f x)::vs,s.2)
+  | .infixOp,.tm y::.tm f::.tm x::vs =>
+    .ok (.tm (.ap f (.cell none x (.cell none y .nil)))::vs,s.2)
+  | .lam,.tm x::.pat p::vs => .ok (.tm (.lam p x)::vs,s.2)
+  | .letOp,.tm x::.tm rhs::.pat p::vs => .ok (.tm (.ap (.lam p x) rhs)::vs,s.2)
+  | .defn,.tm x::.name k::vs => .ok (vs,(k,x)::s.2)
+  | .empty,vs => .ok (.tm .nil::vs,s.2)
+  | .emptyObj,vs => .ok (.tm (.obj .nil)::vs,s.2)
+  | .last,.tm x::vs => .ok (.tm (.cell none x .nil)::vs,s.2)
+  | .cons,.tm xs::.tm x::vs => .ok (.tm (.cell none x xs)::vs,s.2)
+  | .pLast,.pat x::vs => .ok (.pat (.cons x .nil)::vs,s.2)
+  | .pCons,.pat xs::.pat x::vs => .ok (.pat (.cons x xs)::vs,s.2)
+  | .firstField,.tm x::.name k::vs => .ok (.tm (.obj (.cell (some k) x .nil))::vs,s.2)
+  | .field,.tm (.obj fs)::.tm x::.name k::vs =>
+    .ok (.tm (.obj (.cell (some k) x fs))::vs,s.2)
+  | .field,.tm (.lam p b)::.tm x::.name k::vs =>
+    .ok (.tm (.cell none (.obj (.cell (some k) x .nil)) (.lam p b))::vs,s.2)
+  | .field,.tm (.cell none (.obj fs) fb)::.tm x::.name k::vs =>
+    .ok (.tm (.cell none (.obj (.cell (some k) x fs)) fb)::vs,s.2)
+  | _,_ => bad
+
+inductive Task where
+  | top | expr (minPrec : Nat) | atom | more (minPrec : Nat) (compared : Bool)
+  | eat (token : String) | act (op : Op)
+  | pat | pTail | binding | afterBind | array | aTail | object (first : Bool) | oTail
+
+def rank : Task → Nat
+  | .top | .array => 6
+  | .expr _ => 3
+  | .binding | .object _ => 9
+  | _ => 1
+def weight : List Task → Nat
+  | [] => 0
+  | k::ks => rank k + weight ks
+
+/-- A shift consumes a token and can expose only bounded work. An
+    expansion consumes no input and strictly decreases pending work. -/
+inductive Move (task : Task) where
+  | shift (op : Op) (todo : List Task) (bound : weight todo ≤ 24)
+  | expand (op : Op) (todo : List Task) (smaller : weight todo < rank task)
+  | fail (msg : String)
+
+def plan (ts : List String) (task : Task) : Move task :=
+  let t := ts.headD ""
+  let rest := ts.tail
+  match task with
+  | .top =>
+    if rest.headD "" == "=" then
+      if !t.front.isUpper || builtins.contains t then .fail s!"invalid definition '{t}'"
+      else .shift .name [.eat "=", .expr 1, .eat ";", .act .defn, .top] (by decide)
+    else .expand .nop [.expr 1] (by decide)
+  | .expr k => .expand .nop [.atom,.more k false] (by simp [weight,rank])
+  | .atom =>
+    if t == "let" && startsBinding rest then .shift .nop [.binding] (by decide)
+    else match t with
+      | "<" => .shift .nop [.expr 1,.eat ">",.atom,.act .app] (by decide)
+      | "-" => .shift .nop [.atom,.act .neg] (by decide)
+      | "(" => .shift .nop [.expr 1,.eat ")"] (by decide)
+      | "[" => .shift .nop [.array] (by decide)
+      | "{" => .shift .nop [.object true] (by decide)
+      | _ => .shift .value [] (by decide)
+  | .more k seen =>
+    let p := precedence ts
+    if p < k then .expand .nop [] (by simp [weight,rank])
+    else if p == 3 && seen then .fail "parenthesize chained comparisons"
+    else
+      let ops := [Task.expr (p+1), .act .infixOp, .more k (seen || p == 3)]
+      if t == "<" then .shift .nop (.expr 1::.eat ">"::ops) (by simp [ops,weight,rank])
+      else .shift .builtin ops (by simp [ops,weight,rank])
+  | .eat expected =>
+    if t == expected then .shift .nop [] (by decide)
+    else .fail s!"expected '{expected}', found '{t}'"
+  | .act op => .expand op [] (by simp [weight,rank])
+  | .pat =>
+    if t == "[" then .shift .nop [.pat,.pTail] (by decide)
+    else .shift .binder [] (by decide)
+  | .pTail =>
+    if t == "," then .shift .nop [.pat,.pTail,.act .pCons] (by decide)
+    else if t == "]" then .shift .pLast [] (by decide)
+    else .fail s!"expected ']', found '{t}'"
+  | .binding => .expand .nop [.pat,.eat "=",.expr 1,.afterBind] (by decide)
+  | .afterBind =>
+    if t == ";" then .shift .nop [.binding,.act .letOp] (by decide)
+    else if t == "in" then .shift .nop [.expr 1,.act .letOp] (by decide)
+    else .fail s!"expected 'in', found '{t}'"
+  | .array =>
+    if t == "]" then .shift .empty [] (by decide)
+    else .expand .nop [.expr 1,.aTail] (by decide)
+  | .aTail =>
+    if t == "," then .shift .nop [.expr 1,.aTail,.act .cons] (by decide)
+    else if t == "]" then .shift .last [] (by decide)
+    else .fail s!"expected ']', found '{t}'"
+  | .object first =>
+    if first && t == "}" then .shift .emptyObj [] (by decide)
+    else if t.startsWith "\"" then .shift .key [.eat ":",.expr 1,.oTail] (by decide)
+    else .expand .nop [.pat,.eat ":",.expr 1,.eat "}",.act .lam] (by simp [rank,weight])
+  | .oTail =>
+    if t == "," then .shift .nop [.object false,.act .field] (by decide)
+    else if t == "}" then .shift .firstField [] (by decide)
+    else .fail s!"expected '}', found '{t}'"
+
+abbrev Answer := Except String (Bindings × E)
+def done : List String → Stack → Answer
+  | [], ([.tm x],ds) => .ok (ds.reverse,x)
+  | [], _ => .error "invalid final syntax stack"
+  | t::_, _ => .error s!"trailing token '{t}'"
+
+/-- The outer Option distinguishes an exhausted budget from a syntax error. -/
+def drive : Nat → List Task → List String → Stack → Option (Answer × Nat)
+  | 0,_,_,_ => none
+  | n+1,[],ts,s => some (done ts s,n)
+  | n+1,k::ks,ts,s =>
+    match plan ts k with
+    | .fail msg => some (.error msg,n)
+    | .expand op todo _ =>
+      match reduce "" op s with
+      | .error msg => some (.error msg,n)
+      | .ok z => drive n (todo++ks) ts z
+    | .shift op todo _ =>
+      match ts with
+      | [] => some (.error "unexpected end of input",n)
+      | t::us =>
+        match reduce t op s with
+        | .error msg => some (.error msg,n)
+        | .ok z => drive n (todo++ks) us z
+
+def budget (ts : List String) := 25*ts.length+7
+def program (ts : List String) : Answer × Nat :=
+  let gas := budget ts
+  match drive gas [.top] ts ([],[]) with
+  | none => (.error "parser budget exhausted",gas)
+  | some (a,b) => (a,gas-b)
+
+def parse (src : String) : Answer := do
+  let ts ← lex src
+  (program ts).1
 end Native.Text

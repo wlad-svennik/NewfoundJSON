@@ -1,0 +1,78 @@
+import Erase
+namespace Clock
+open Bridge
+open Count (erase)
+variable {x y : E}
+theorem eraseProject {xs fb} {go : Next (table xs fb) x}
+    {ng : Native.Next (table xs fb) x} (ih : pairN go ng) :
+    erase (project xs fb x go) = Native.project xs fb x ng := by
+  unfold project Native.project
+  split
+  · rename_i e
+    split <;> rename_i f <;> rw [e] at f <;> cases f;rfl
+  · rename_i e
+    cases fb with
+    | none => dsimp only;split <;> rename_i f <;> rw [e] at f <;> cases f;rfl
+    | some q =>
+      obtain ⟨p,b⟩ := q
+      dsimp only
+      split <;> rename_i he <;> split <;> rename_i f <;> rw [e] at f <;> cases f
+      all_goals split <;> rename_i hf <;> rw [he] at hf <;> cases hf
+      · rfl
+      · rw [erase_bind,ih];rfl
+
+theorem eraseCombine : erase (combine x y) = Native.combine x y := by
+  unfold combine Native.combine
+  cases Native.asTable x with
+  | none => rfl
+  | some a =>
+    obtain ⟨⟨_,_⟩,_⟩ := a
+    cases Native.asTable y with
+    | none => rfl
+    | some b => obtain ⟨⟨_,_⟩,_⟩ := b; rfl
+
+theorem erasePrim {o} {go : Next (.fn o) x} {ng : Native.Next (.fn o) x} (ih : pairN go ng) :
+    erase (primitive o x go) = Native.primitive o x ng := by
+  unfold primitive
+  split
+  · exact eraseChoose ih
+  · exact eraseLogic ih
+  · exact eraseLogic ih
+  · exact eraseCombine
+  · rw [Native.primitive.eq_5];split <;> rfl
+  · rw [Native.primitive.eq_6]
+    · split
+      · split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf <;> rfl
+      · rfl
+    all_goals
+      intros;subst_vars;first | contradiction | (exfalso; solve_by_elim [rfl,HEq.rfl])
+
+theorem eraseDispatch {go : Next x y} {ng : Native.Next x y} (ih : pairN go ng) :
+    erase (dispatch x y go) = Native.dispatch x y ng := by
+  unfold dispatch
+  split
+  · rw [Native.dispatch.eq_1]
+    split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf
+    · rfl
+    · rw [erase_bind,ih];rfl
+  · exact erasePrim ih
+  · rw [Native.dispatch.eq_3]
+    rename_i g _
+    cases Native.asArray y with
+    | none => rfl
+    | some a =>
+      obtain ⟨xs,e⟩ := a
+      subst y
+      dsimp only
+      rw [erase_bind,eraseItems (f:=E.ap g) (ng:=fun z h => ng _ (.item h))
+           (fun _ h => ih _ (.item h))]
+      rfl
+  · rw [Native.dispatch.eq_4]
+    · cases Native.asTable x with
+      | none => rfl
+      | some a =>
+        obtain ⟨⟨xs,fb⟩,e⟩ := a
+        subst x
+        exact eraseProject ih
+    all_goals intros;subst_vars;first | contradiction | (exfalso; solve_by_elim [rfl,HEq.rfl])
+end Clock
