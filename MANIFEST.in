@@ -6,7 +6,7 @@ include research/duplication-depth/*.lean research/duplication-depth/lean-toolch
 include research/duplication-depth/native-transfer/*.lean
 include research/duplication-depth/native-transfer/verify.sh
 include research/duplication-depth/native-transfer/instrument.py
-include NewfoundJSON.py examples/*.nfj
+include NewfoundJSON.py examples/*.nfj examples/*.nfjt
 include tests/check_wheel.sh
 include lean/*.md lean/*.sh lean/*.py lean/Certificates.lean lean/lean-toolchain
 include native/*.md native/*.sh native/*.py native/*.json

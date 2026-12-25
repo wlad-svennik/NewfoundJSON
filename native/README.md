@@ -9,6 +9,8 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 ```sh
 ./build.sh
 ./nfj --pretty ../examples/failover.nfj
+./nfj --pretty ../examples/failover.nfjt
+./nfj --check-only ../examples/fibonacci.nfjt
 ./nfj --pretty ../examples/overlay.nfj
 ./nfj --pretty ../examples/baskets.nfj
 ./nfj -e 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
@@ -18,6 +20,10 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 The [local bindings](../README.md#local-bindings) example prints `[4, 3]`. The parser translates each binding into a lambda application before checking levels and the requirement that low variables receive [finitary values](../README.md#the-stratification-rule). A tuple binds all its names at once. The last command prints `4`.
 
 Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it.
+
+The [tab reader](TABS.md) recognises `.nfjt` or `--tabs`. The command-line
+entry point is in [CLI.lean](CLI.lean). [Main.lean](Main.lean) provides
+ordinary parsing and rendering for the package and its checkers.
 
 Use the native CLI on trusted inputs. The Python prototype retains the original `--sandbox` options and resource budgets. A termination proof gives no bound on practical runtime, memory consumption or stack usage. An invalid call can still produce an evaluation error.
 
@@ -29,6 +35,7 @@ The evaluator in [Engine.lean](Engine.lean) returns a value together with a proo
 * **Soundness.** For any definitions and expression, if `Native.run ds t = .ok v`, then the level check succeeded and the value has a derivation under `Native.Exec`. After erasure, the fully expanded source reaches the result in zero or more reductions of the original model, and the result is strongly normalising. This is `Native.run_sound`. No successful derivation is assumed as input.
 * **Parsing.** The [lexer](Lexer.lean) reads one character at a time. The [parser](Parser.lean) uses an explicit stack of pending grammar tasks. [Lean proves](../research/duplication-depth/native-transfer/ParseTime.lean) that its step budget always suffices. The [cost proof](../research/duplication-depth/native-transfer/FRONTEND.md) includes malformed inputs.
 * **Text interface.** `Native.evalText_sound` in [Main.lean](Main.lean) establishes that a successful text evaluation came from a parsed program that passed the static check for finitary arguments and satisfies the preceding theorem. The syntax tree returned by the parser determines the meaning of the input for this theorem.
+* **Tab layout.** [Layout.lean](Layout.lean) proves uniqueness of the expansion and syntax tree under the layout grammar. [LayoutProof.lean](LayoutProof.lean) proves strong normalisation from scope. The grammar uses the existing precedence parser as the specification for ordinary syntax.
 * **Concrete operations.** [Correspondence.lean](Correspondence.lean) defines the named rules, including low-binder restrictions, short-circuiting, key lookup, fallbacks, Map, Filter, Fold and deep merge. [Laws.lean](Laws.lean) proves that the last occurrence of a key wins and that addition, subtraction and multiplication of successfully decoded integer operands produce the corresponding Lean integer strings. [Link.lean](Link.lean) proves the compiler's optimised global linking traversal equal to the direct definition.
 * **Callback results and selection.** The parser expands `{e}` into a singleton object and a projection through a private low binder. `bindArgs` checks the complete value at runtime. `Filter` uses the same callback traversal as `Map`, then `selectLoop` keeps exactly the items with true flags. [Select.sublist and Select.complete](Correspondence.lean) prove the order property and completeness of selection. [Promotion.lean](../research/level-span/Promotion.lean) proves the expansion's result and interval laws.
 * **Local updates.** [Parser.lean](Parser.lean) records steps in reverse order. `restore` wraps the final expression in sequential bindings. `closeLoop` passes writes to enclosing locals through a single `Fold`. [Blocks.lean](../research/level-span/Blocks.lean) proves the interval laws for these generated terms.

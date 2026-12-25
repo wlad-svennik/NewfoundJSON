@@ -11,7 +11,7 @@ from . import _checker as _c
 from . import _depth
 
 __all__ = [
-    "evaluate", "infer_depth", "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
+    "evaluate", "from_tabs", "infer_depth", "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
     "NewfoundJSONError", "Uncertified", "BudgetExceeded", "EvaluationError", "InputError",
 ]
 
@@ -94,6 +94,18 @@ def infer_depth(program: str, *, max_depth: int = 6) -> int:
     if type(depth) is not int or not 0 <= depth <= max_depth:
         raise RuntimeError("invalid nfj-depth minimum")
     return depth
+
+
+def from_tabs(source: str) -> str:
+    """Translate tab layout to ordinary source, without evaluation or name resolution.
+
+    Use the result with evaluate, infer_depth or compile. An external INPUT
+    can be supplied later by the schema checker.
+    """
+    proc = subprocess.run([_c.NATIVE, "--to-nfj"], input=source.encode(), capture_output=True)
+    if proc.returncode:
+        raise NewfoundJSONError(proc.stderr.decode().strip() or f"nfj exited with {proc.returncode}")
+    return proc.stdout.decode().removesuffix("\n")
 
 
 def evaluate(program: str, *, max_depth: int | None = None) -> Any:

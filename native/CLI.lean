@@ -1,0 +1,122 @@
+import Main
+import LayoutProof
+
+namespace Native.Layout
+open Bridge NewfoundJSON.Language
+
+def evalTabs (src : String) : Except String E :=
+  match checkSource src with
+  | .error msg => .error msg
+  | .ok (_,ds,t) =>
+    match Purity.check ds t with
+    | .error msg => .error msg
+    | .ok () => Native.run ds t
+
+theorem evalTabs_sound {src v} (h : evalTabs src = .ok v) :
+    ∃ ds t, WellScoped src ds t ∧ Exec emptyDefs ds t v ∧
+      Steps (erase nilEnv (expand emptyDefs ds t)) (erase nilEnv v) ∧
+      Terminates (erase nilEnv v) := by
+  unfold evalTabs at h
+  split at h
+  · contradiction
+  · rename_i ts ds t ok
+    split at h
+    · contradiction
+    · have hScope := checkSource_iff.mp ok
+      exact ⟨ds, t, ⟨⟨ts,hScope.1⟩,hScope.2⟩, (Native.run_sound h).2⟩
+
+/-- Export before name resolution so a host can supply INPUT. Verify the
+    spelling against the ordinary lexer, including decoded JSON escapes. -/
+def exportTokens (ts : Tokens) : Except String String := do
+  let s := String.intercalate " " (ts.map fun t =>
+    if t.startsWith "\"" then quote (t.drop 1) else t)
+  let check ← Text.lex s
+  if check != ts then throw "layout expansion did not round-trip"
+  return s
+
+def translate (src : String) : Except String String := do
+  let (ts,_,_) ← readProgram src
+  exportTokens ts
+
+/-- Preview even an unfinished file. Preserve real tab characters when the
+    reader copies code out of the page, and never interpret source as HTML. -/
+def preview (src : String) : String :=
+  let rows := ((src.replace "\r\n" "\n").replace "\r" "\n").splitOn "\n"
+  let showRow := fun (s : String) =>
+    let n := (s.toList.takeWhile (· == '\t')).length
+    let escaped := (((s.drop n).replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;"
+    String.join (List.replicate n "<span>\t</span>") ++ escaped
+  "<!doctype html><meta charset=\"utf-8\"><title>NewfoundJSON</title>" ++
+    "<style>:root{color-scheme:light dark}pre{tab-size:4;font:16px/1.55 monospace;margin:2em}" ++
+    "span{display:inline-block;width:4ch;background:rgb(70 150 245 / 16%)}" ++
+    "span+span{box-shadow:inset 1px 0 rgb(70 150 245 / 24%)}</style>" ++
+    "<pre><code>" ++ String.intercalate "\n" (rows.map showRow) ++ "</code></pre>"
+
+def processTabs (src : String) (checkOnly pretty : Bool) : Except String String := do
+  if checkOnly then
+    let (_,ds,t) ← checkSource src
+    Purity.check ds t
+    return "OK"
+  let v ← evalTabs src
+  return render v (pretty && pureJSON v)
+
+#print axioms evalTabs_sound
+end Native.Layout
+
+def report (src : String) (checkOnly pretty tabs toNFJ html : Bool) : IO UInt32 := do
+  let result := if html then .ok (Native.Layout.preview src)
+    else if toNFJ then Native.Layout.translate src
+    else if tabs then Native.Layout.processTabs src checkOnly pretty
+    else Native.process src checkOnly pretty
+  match result with
+  | .ok s => IO.println s; return 0
+  | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
+
+def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --to-nfj | --tabs-html] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--tabs-html prints an HTML preview with highlighted tabs."
+
+def main (args : List String) : IO UInt32 := do
+  try
+    let mut flags := args
+    let mut pretty := false
+    let mut checkOnly := false
+    let mut tabs := false
+    let mut toNFJ := false
+    let mut html := false
+    repeat
+      match flags with
+      | "--pretty"::xs => pretty := true; flags := xs
+      | "--check-only"::xs => checkOnly := true; flags := xs
+      | "--tabs"::xs => tabs := true; flags := xs
+      | "--to-nfj"::xs => toNFJ := true; tabs := true; flags := xs
+      | "--tabs-html"::xs => html := true; tabs := true; flags := xs
+      | _ => break
+    if (toNFJ && html) || ((toNFJ || html) && (checkOnly || pretty)) then
+      IO.eprintln usage; return 2
+    match flags with
+    | ["--help"] | ["-h"] => IO.println usage; return 0
+    | ["--batch"] =>
+      if tabs then IO.eprintln "tab layout requires a complete program"; return 2
+      let stream ← IO.getStdin
+      repeat
+        let line ← stream.getLine
+        if line.isEmpty then break
+        let status ← report line checkOnly pretty false false false
+        (← IO.getStdout).flush
+        if status != 0 then return status
+      return 0
+    | ["-e",src] | ["--expr",src] => report src checkOnly pretty tabs toNFJ html
+    | [] | ["-"] =>
+      let stream ← IO.getStdin
+      let mut input := ""
+      repeat
+        let line ← stream.getLine
+        if line.isEmpty then break
+        input := input ++ line
+      report input checkOnly pretty tabs toNFJ html
+    | [path] =>
+      if path.startsWith "-" then IO.eprintln usage; return 2
+      report (← IO.FS.readFile path) checkOnly pretty (tabs || path.endsWith ".nfjt") toNFJ html
+    | _ => IO.eprintln usage; return 2
+  catch err =>
+    IO.eprintln (toString err)
+    return 1

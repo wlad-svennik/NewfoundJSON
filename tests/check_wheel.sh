@@ -15,12 +15,30 @@ python3 -m venv env
 env/bin/python -m pip install --no-index --no-deps "$wheel"
 env/bin/python -m pip check
 
-# Limit the runtime PATH to this environment. In particular neither command
+# Limit the runtime PATH to this environment. In particular no command
 # can find a separate Lean installation or a system-wide NewfoundJSON CLI.
 (
     export PATH="$tmp/env/bin"
     python -I "$repo/tests/test_depth_api.py"
     python -I "$repo/research/output-size/test_api.py"
+    [[ $(nfj "$repo/examples/fibonacci.nfjt") == 21 ]]
+    nfj --tabs-html "$repo/examples/fibonacci.nfjt" > fib.html
+    [[ $(<fib.html) == *$'<span>\t</span>    [a, b]'* ]]
+    nfj --to-nfj "$repo/examples/fibonacci.nfjt" > fib.nfj
+    [[ $(nfj-depth --infer fib.nfj) == 2 ]]
+    python -I - "$repo/examples/fibonacci.nfjt" <<'PY'
+import sys
+from pathlib import Path
+import newfoundjson as nfj
+
+program = nfj.from_tabs(Path(sys.argv[1]).read_text())
+assert nfj.evaluate(program, max_depth=2) == 21
+assert nfj.infer_depth(program) == 2
+schema = {"type": "array", "maxItems": 8, "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+with nfj.compile(nfj.from_tabs("Map\n\t{x:x+1}\n\t\tINPUT"), schema,
+                 max_output_bytes=64, max_work=300) as plan:
+    assert plan.run([19, 49]) == [20, 50]
+PY
     [[ $(nfj-depth --infer "$repo/examples/fibonacci.nfj") == 2 ]]
     [[ $(nfj-depth -d 2 "$repo/examples/fibonacci.nfj") == 21 ]]
     orders="$repo/research/output-size/examples/01-orders"

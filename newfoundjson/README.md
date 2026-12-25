@@ -11,6 +11,25 @@ toolchain, then run `python3 -m pip install .` at the repository root.
 The source build checks the Lean proofs. Use `python3 -m pip wheel .` to build
 a wheel for another machine with the same OS, architecture and compatible C runtime.
 
+## Read a tab-indented program
+
+The wheel also installs `nfj`. It selects [tab syntax](../native/TABS.md)
+for filenames ending in `.nfjt` or with `--tabs`. From Python, translate
+once and pass the ordinary source to any of the existing APIs.
+
+```python
+import newfoundjson as nfj
+
+source = "INC =\n\tλx\n\tx + 1\nINC\n\t41"
+program = nfj.from_tabs(source)
+assert nfj.evaluate(program) == 42
+```
+
+`from_tabs` checks syntax and preserves free global names such as `INPUT`
+for a later call to `compile`. It raises `NewfoundJSONError` on a syntax
+error. The published cost bounds concern the expanded source and exclude
+layout translation.
+
 ## Certify a self-contained program
 
 ```python

@@ -3,9 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
 export LEAN_PATH=.build
-# Link the upstream interpreter as a library. Drop only its CLI entry point.
-sed '/^end Native$/q' ../../native/Main.lean > .build/Main.lean
-grep -q '^end Native$' .build/Main.lean
 source proof-modules.sh
 modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main "${proofs[@]}" Driver)
 objs=()
@@ -13,8 +10,7 @@ jobs=()
 for module in "${modules[@]}"; do
   case "$module" in
     NewfoundJSON) dir=../../lean ;;
-    Main) dir=.build ;;
-    Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser|Purity) dir=../../native ;;
+    Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser|Purity|Main) dir=../../native ;;
     *) dir=$(proof_root "$module") ;;
   esac
   echo "Checking $module"

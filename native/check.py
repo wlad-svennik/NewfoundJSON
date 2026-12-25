@@ -24,7 +24,7 @@ def compare():
     original = py.run
     cases = {}
     def collect(src, *args, **kw):
-        if not args and not kw.get("budget") and not kw.get("sandbox"):
+        if not args and not kw.get("budget") and not kw.get("sandbox") and not kw.get("tabs"):
             cases[src,kw.get('check_only',False)] = None
         return original(src,*args,**kw)
     py.run = collect

@@ -27,9 +27,6 @@ for name in "${core[@]}"; do cp "$depth/$name.lean" "$tmp/"; done
 cp "$depth/Named.lean" "$tmp/DepthNamed.lean"
 sed 's/^import Named$/import DepthNamed/' "$depth/Size.lean" > "$tmp/DepthSize.lean"
 sed 's/^import Size$/import DepthSize/' "$depth/Examples.lean" > "$tmp/DepthExamples.lean"
-# Keep the ordinary native command in this build under a different name.
-# The checked executable has its own entry point.
-sed 's/^def main (args/def originalMain (args/' "$native/Main.lean" > "$tmp/Main.lean"
 objects=()
 workers=()
 cd "$tmp"

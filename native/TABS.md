@@ -1,0 +1,160 @@
+# Tab syntax
+
+Run these from the repository root after `./native/build.sh`. If you installed
+the Python wheel, use `nfj` in place of `./native/nfj`.
+
+```sh
+./native/nfj examples/fibonacci.nfjt
+./native/nfj --pretty examples/failover.nfjt
+./native/nfj --check-only examples/failover.nfjt
+./native/nfj --tabs-html examples/failover.nfjt > failover.html
+./native/nfj --to-nfj examples/fibonacci.nfjt > fib.nfj
+printf 'λx\nx + 1\n41\n' | ./native/nfj --tabs
+```
+
+The first command returns `21`. The last returns `42`. Open the HTML in a
+browser to see each tab shaded pale blue. The preview preserves the tabs
+when you copy the code. It also works on unfinished programs.
+
+Use the actual [Fibonacci](../examples/fibonacci.nfjt) and
+[failover](../examples/failover.nfjt) files for editing. In the diagrams
+below, **→ stands for one literal tab**. All other indentation is spaces.
+Set your editor to keep tabs. The displayed width of a tab is immaterial.
+
+## Reading an application
+
+```text
+F
+→x
+```
+
+This reads as `<F> x`. The result lives in the same column as `x`.
+Only the leading tabs determine a column. Adding spaces after them leaves
+all names and applications unchanged.
+
+| First line | Second line | Third line | Ordinary syntax |
+| --- | --- | --- | --- |
+| `F G` | `→x` | | `<F> <G> x` |
+| `F` | `G` | `→x` | `<F> <G> x` |
+| `F` | `→G` | `→→x` | `<<F> G> x` |
+
+The first two lines of a function can look like this.
+
+```text
+→λ$x
+→$x
+```
+
+The parameter and the body both live in column 1. Completing the body
+produces a function in column 0. Append `→42` to apply that function.
+The parser knows precisely where the body ends, even when the function
+itself is computed.
+
+## Namespaces
+
+In this example the two parameters have the same spelling.
+
+```text
+APPLY =
+→λ$x
+→→λ$x
+→$x
+→→$x
+
+APPLY
+→{n: n + 1}
+→→41
+```
+
+The first occurrence in the body resolves to the outer parameter and
+the second to the inner parameter. The result is `42`. The reader qualifies
+each high name by column before handing the expression to the ordinary
+parser. You can see these names (such as `$t1_x` and `$t2_x`) in
+`--to-nfj` output and rendered closures. Shadowing within a column is lexical.
+
+A low name such as `x` is visible at every column in its scope. It can
+only receive finitary JSON at runtime. An earlier global definition can
+start at a different column at each use.
+
+## Program layout
+
+- A line starts with zero or more tabs, then optional spaces. A tab
+  interleaved with the code or after a leading space is an error.
+  Blank lines and `--` comments are ignored. Strings use JSON escapes.
+- A definition starts with `NAME =`. A semicolon ends it explicitly.
+  Otherwise the first new line at column zero after a complete RHS layout
+  begins the next definition or the result. Indent a whole RHS by an extra
+  tab if its continuation would start at such a boundary. Each closed
+  definition infers its own root column.
+- `λ` takes one name or tuple pattern on the same line. Its body can start
+  immediately or on the next line. Each application places the function
+  one column to the left of its argument. Several successive heads in the
+  same column can share a line.
+- Commas, field labels, assignments and block separators delimit expression
+  slots. A field key labels the first line of its value. A complete **value**
+  in an object is one column inside the opening brace. Its first function
+  can therefore be level with the brace, as in `PROXY`.
+- Parentheses and arrays preserve the column. So do `for` bodies. Use
+  spaces for the extra visual indent inside a loop. A closing delimiter
+  on a fresh line must align with its opener in tabs.
+- Inline brackets supply the ordinary shifts. Braces increase the column
+  by one and angle brackets decrease it by one. A fresh line supplies
+  its own **absolute** tab count. An inline arithmetic expression such as
+  `x + 1` stays together. Use the ordinary explicit syntax for infix calls
+  and parentheses to delimit more complex operands.
+- The filename suffix `.nfjt` selects the reader. Use `--tabs` with
+  standard input, `-e` or a file of another name. The line-oriented
+  `--batch` protocol is reserved for ordinary source.
+
+## Using existing tools
+
+`--to-nfj` translates without evaluating or requiring a closed program.
+Use it before passing a layout file to the existing cost and depth checkers.
+Those bounds concern the translated source. The cost of the layout reader
+is outside the bounds.
+
+```python
+from pathlib import Path
+import newfoundjson as nfj
+
+ordinary = nfj.from_tabs(Path("examples/fibonacci.nfjt").read_text())
+assert nfj.infer_depth(ordinary) == 2
+assert nfj.evaluate(ordinary, max_depth=2) == 21
+```
+
+The Python prototype also accepts `python3 NewfoundJSON.py examples/fibonacci.nfjt`
+and `run(source, tabs=True)`. These modes call the built Lean reader.
+Ordinary Python mode remains standalone. Use trusted layout source.
+The Python sandbox budget applies only after translation.
+
+## Proofs
+
+Build with Lean 4.19.0. `./native/verify.sh` rechecks the proofs with
+`--trust=0` and runs the interpreter comparisons and layout tests.
+
+1. [TabGrammar.lean](TabGrammar.lean) defines an independent printing grammar.
+   Application concatenates two streams. It introduces no opening or closing
+   marker. `parse_iff` proves that the stack reader succeeds exactly for an
+   emitted stream, recovering both tree and column. `unique_boundary` also
+   proves uniqueness of a subterm and its remaining input at a known column.
+2. [Layout.lean](Layout.lean) uses a grammar request at every implicit
+   expression boundary, including nested groups. `Derives.read` permits
+   **any** tree emitting the required stream. `source_unambiguous` proves
+   that each source has at most one expansion and one named program.
+   `read_iff` connects those derivations to the executable reader.
+   Lexing, punctuation, declaration priority and ordinary precedence use
+   their deterministic Lean definitions as the specification.
+3. [LayoutProof.lean](LayoutProof.lean) gives lexical scope rules for the
+   expanded syntax. `checkSource_iff` relates the executable check to those
+   rules. `strong_normalisation` covers every linked definition, including
+   unused ones, and the expanded result. `no_infinite_reduction` excludes
+   every infinite reduction sequence under the [formal semantics](../lean/README.md).
+   Neither theorem assumes static purity, a successful run or a cost certificate.
+4. [CLI.lean](CLI.lean) proves `evalTabs_sound` for successful runs.
+   [LayoutExport.lean](LayoutExport.lean) proves that every successful
+   `--to-nfj` export parses back to the very same named program.
+
+The reduction relation permits reduction under lambdas. Low pattern matching
+still requires data and `Fold` visits a finite array. A stuck term can be
+a normal form. The interpreter retains its additional static purity checks
+and may report errors. The model abstracts scalar payloads and object keys.

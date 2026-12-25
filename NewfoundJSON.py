@@ -1415,7 +1415,17 @@ def run(
     sandbox: bool = False,
     budget: Budget | None = None,
     check_only: bool = False,
+    tabs: bool = False,
 ) -> Expr | None:
+    if tabs:
+        # Use the very same layout grammar as the Lean executable.
+        from newfoundjson import from_tabs, NewfoundJSONError
+        try:
+            src = from_tabs(src)
+        except FileNotFoundError as exc:
+            raise SyntaxErr("tab syntax needs the native reader; run ./native/build.sh") from exc
+        except NewfoundJSONError as exc:
+            raise SyntaxErr(str(exc)) from exc
     active_budget = budget if budget is not None else (Budget() if sandbox else None)
     try:
         return _run(src, globals_env, sandbox, active_budget, check_only)
@@ -1540,6 +1550,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-e", "--expr", help="Evaluate expression directly from the command line")
     ap.add_argument("--sandbox", action="store_true", help="Forbid $-variables and enforce resource budgets")
     ap.add_argument("--check-only", action="store_true", help="Check scope, stratification and finitary arguments without evaluating")
+    ap.add_argument("--tabs", action="store_true", help="Use the native tab reader (automatic for .nfjt files)")
     ap.add_argument("--pretty", action="store_true", help="Pretty-print finitary JSON output")
     ap.add_argument("--max-steps", type=int, default=5_000, help="Step budget in --sandbox mode (default: 5000)")
     ap.add_argument("--max-output", type=int, default=2_000, help="Output node budget in --sandbox mode (default: 2000)")
@@ -1562,7 +1573,8 @@ def main(argv: list[str] | None = None) -> int:
         budget = None
         if args.sandbox:
             budget = Budget(max_steps=args.max_steps, max_output_nodes=args.max_output)
-        res = run(src, sandbox=args.sandbox, budget=budget, check_only=args.check_only)
+        tabs = args.tabs or (args.expr is None and bool(args.file and args.file.endswith(".nfjt")))
+        res = run(src, sandbox=args.sandbox, budget=budget, check_only=args.check_only, tabs=tabs)
         if args.check_only:
             print("OK")
         else:

@@ -6,7 +6,7 @@ seeing the data**. The checker takes a program and an input schema.
 Lean proves the work bound even on evaluation errors and the byte bound
 for every successful result.
 
-[Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
+[Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [Tab syntax](native/TABS.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
 
 ## How fast can a loop’s result grow?
 
@@ -284,6 +284,25 @@ The first command outputs:
 ```
 
 Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
+
+## Tab syntax
+
+You can also write a program with **leading tabs for stratification and
+spaces for ordinary indentation**. In [Fibonacci](examples/fibonacci.nfjt)
+the loop body moves two spaces to the right and stays at the same level.
+In [failover](examples/failover.nfjt) the two functions in `PROXY THEN`
+share a level and their argument is one tab further in.
+
+```sh
+./native/nfj examples/fibonacci.nfjt                  # 21
+./native/nfj --pretty examples/failover.nfjt
+./native/nfj --tabs-html examples/failover.nfjt > failover.html
+```
+
+Use `--tabs` for standard input, or `--to-nfj` to inspect the ordinary
+NewfoundJSON expansion. [Syntax and Lean proofs](native/TABS.md) cover
+unique parsing and strong normalisation of every well-scoped expansion.
+Ordinary `.nfj` files retain their existing whitespace rules.
 
 ## Callback results
 

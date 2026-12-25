@@ -12,6 +12,7 @@ license = "BSD-3-Clause"
 readme = "newfoundjson/README.md"
 
 [project.scripts]
+nfj = "newfoundjson._cli:main"
 nfj-size = "newfoundjson._checker:main"
 nfj-depth = "newfoundjson._depth:main"
 
