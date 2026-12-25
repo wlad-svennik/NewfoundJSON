@@ -309,8 +309,8 @@ works with `{x: [x, x]}`.
 
 The experimental [duplication-depth checker](research/duplication-depth/)
 tracks how often a value or a function has been copied along each path.
-Each call to `DUP` above adds one to the depth, so the checker accepts this
-program at depth 3 and rejects it at depth 2. At any fixed duplication depth, the
+The checker infers a duplication depth of 3 because the original zero
+undergoes three successive rounds of copying. At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
 also accepts `<TWICE> TWICE` and nested uses of `Map`.
