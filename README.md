@@ -4,7 +4,47 @@ NewfoundJSON extends JSON with higher-order functions. It uses **stratification*
 
 [Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
 
-[Prove a work and output budget before execution](research/output-size/README.md#execution-cost) · [14 measured examples](research/output-size/WORK.md)
+## How many bytes can a transformation return?
+
+The [output-size checker](research/output-size/) computes a worst-case bound
+from a program and its input schema before it sees any data. For the
+[order export](research/output-size/examples/01-orders/), **84 items fit
+in 256 KiB**. An 85-item order can exceed that limit. Lean proves the
+[byte guarantee](research/output-size/GateSize.lean) for every successful
+payload returned by an admitted plan.
+
+Install the [Python package](newfoundjson/README.md) with
+`python3 -m pip install .` from this checkout using Lean 4.19.0, or install
+a compatible wheel. The following plan adds one cent to each price.
+
+```python
+import newfoundjson as nfj
+
+prices = {"type": "array", "maxItems": 8,
+          "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+
+with nfj.compile("<<Map> {price: price + 1}> INPUT", prices,
+                 max_output_bytes=64, max_work=300) as plan:
+    print(plan.bounds.output_bytes, plan.bounds.work)  # 56 274
+    print(plan.run([19, 49]))                         # [20, 50]
+```
+
+## How much work will a transformation take?
+
+The [cost checker](research/output-size/README.md#execution-cost) accounts
+for the program itself. Moving one warehouse lookup outside a loop changes
+which version of the same stock export fits a 12,000-unit quota.
+
+| Stock export | Work bound for up to n rows | At 120 rows | Output bound |
+| --- | ---: | ---: | ---: |
+| [Original](research/output-size/examples/04-stock/transform.nfj) | 18n² + 103n + 27 | 271,587 | 13,440 bytes |
+| [Cached lookup](research/output-size/examples/04-stock/cached.nfj) | 95n + 39 | 11,439 | 13,440 bytes |
+
+The same input attains both work bounds. The [Lean proof](research/output-size/ExecutionCost.lean)
+covers success and evaluation errors. Work units count evaluator operations.
+CPU time, memory, parsing and rendering are outside the guarantee.
+
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Bounded Fold](research/output-size/README.md#bounded-left-fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -369,51 +409,6 @@ For a close parallel to [level polymorphism](#level-polymorphism), see
 and Damiano Mazza’s *Linear Logic by Levels and Bounded Time Complexity*.
 They show that the levels in a connected proof net are unique up to a uniform
 shift. In `<ID> ID`, we can shift the levels of each copy of `ID` independently.
-
-## How much work will a transformation take?
-
-Given a program and a bounded input schema, the
-[execution-cost checker](research/output-size/README.md#execution-cost)
-infers an upper bound in deterministic work units. In the stock export,
-moving one warehouse lookup outside the loop changes the work bound from
-`18n² + 103n + 27` to `95n + 39`. With at most 120 rows, the original costs
-up to 271,587 units and the revised version up to 11,439. The same input
-reaches both bounds.
-
-```bash
-cd research/output-size
-./build.sh
-d=examples/04-stock
-python3 size.py "$d/cached.nfj" "$d/schema.json" --work-limit 12000 --limit 16384
-python3 work_demo.py
-```
-
-The [Lean theorem](research/output-size/ExecutionCost.lean) bounds charges
-on success and on evaluation errors. A [second theorem](research/output-size/NativeWork.lean)
-proves agreement on successful original native evaluations. These units
-count language operations with explicit charges for primitives. CPU time,
-memory, parsing and rendering costs are outside the work guarantee.
-
-## How many bytes can a transformation return?
-
-The [experimental output-size checker](research/output-size/) takes a program
-and a bounded input schema. It infers an upper bound on the compact JSON
-payload size before receiving any data. In the order export, 84 items fit
-a 256 KiB budget. An 85-item request can exceed it.
-
-```bash
-cd research/output-size
-./build.sh
-python3 demo.py
-```
-
-The [Lean proof](research/output-size/GateSize.lean) covers every successful
-payload returned by an admitted plan. See the [ten worked examples](research/output-size/DEMOS.md)
-for exact bounds and requests that attain them. The checker also handles
-[arithmetic, dynamic lookups with fallbacks and recursive object overlays](research/output-size/README.md#arithmetic-dynamic-keys-and-recursive-merge).
-The [tenant gateway](research/output-size/examples/14-tenant-gateway/) combines
-these operations and has a 59-byte upper bound.
-This check is separate from duplication depth and gives no CPU or memory limit.
 
 ## Checks and limits
 

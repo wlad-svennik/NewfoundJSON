@@ -10,7 +10,7 @@ ITEMS = <INPUT> "items";
 <<Map> {item: {"order": ORDER, "item": item}}> ITEMS
 ```
 
-[Execution cost](#execution-cost) · [14 work examples](WORK.md) · [Ten tight byte bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
+[Python API](../../newfoundjson/README.md) · [Bounded Fold](#bounded-left-fold) · [Execution cost](#execution-cost) · [14 work examples](WORK.md) · [Ten tight byte bounds](DEMOS.md) · [Four more examples](#arithmetic-dynamic-keys-and-recursive-merge) · [Lean theorem](GateSize.lean) · [Reproduction log](VERIFY.txt)
 
 ## Run the checker
 
@@ -96,8 +96,8 @@ Use `--work` to infer a formula without imposing a work quota. Combine
 `--work-limit` and `--limit` to enforce both constraints. Each limit applies
 per input. With `--jsonl`, one analysis covers all the records. The
 `--json` report includes the unsimplified formula, bound, separate admission
-decisions and a list of measured charges. The default byte-only mode still
-uses the original interpreter.
+decisions and a list of measured charges. Ordinary byte-only plans use the original
+interpreter. Fold always uses the checked loop.
 
 ```python
 from size import check
@@ -182,6 +182,69 @@ schema calls for running the checker on the new contract.
 See [all fourteen work formulas and measurements](WORK.md). Run
 `python3 work_demo.py` to regenerate the table, or add `--compare-native`
 after building the ordinary interpreter.
+
+## Bounded left fold
+
+The [invoice example](examples/11-line-totals/invoice.nfj) reduces the same
+line items as the line-totals transformation to one number, in cents.
+
+```text
+<Fold> [{total: {line:
+  total + ((<line> "units") * (<line> "unitCents") - (<line> "discountCents"))
+}}, 0, INPUT]
+```
+
+```bash
+d=examples/11-line-totals
+python3 size.py "$d/invoice.nfj" "$d/schema.json" --limit 256 --work-limit 31000 --input "$d/input.json"
+```
+
+The two lines contribute 1,688 and 5,000 cents. The result is `6688` in
+four bytes and 360 work units. The 100-line contract allows at most 212
+bytes and 30,790 units. These estimates are conservative. Repeated addition
+can gain fewer digits than the bound permits.
+
+### What is supported
+
+The form `<Fold> [{acc: {item: body}}, seed, INPUT]` is a whole program
+in the checked frontend and the [Python API](../../newfoundjson/README.md).
+The callback is closed, with two curried low binders. The seed is literal
+JSON. Each successful call must return JSON data. An empty array returns
+the seed, and an error stops the loop. Ordinary programs defining their
+own global called `Fold` retain their old meaning. Nested folds and folds
+over computed arrays are outside this fragment. No new reduction rule
+is assumed in the core normalisation proof.
+
+### How the bounds are calculated
+
+A finite accumulator can still grow exponentially. Starting at `0`,
+the update `[acc, acc]` takes a payload of b bytes to 2b + 4 bytes. After
+eight iterations the result occupies 1,276 bytes. A 1,275-byte quota
+refuses that program before the first request.
+
+1. Start with the actual size of the literal seed.
+2. For each possible position up to `maxItems`, apply the existing work
+   analysis to the callback with the current accumulator shape and one
+   abstract item. Record the new size and the cost of that call. Keep
+   scalar and integer information and replace composite accumulator trees
+   with byte caps to avoid duplicating their symbolic structure.
+3. Take the largest size across **all** prefixes including the empty one.
+   A step can shrink its input. Add the callback charges plus one unit per
+   list cell and one for the end of the list. A shorter run or early error
+   pays only for the operations it reaches.
+
+This produces numerical bounds at the given schema limits. Planning runs
+one abstract callback per position. The frontend accepts up to 4,096
+positions and refuses any step whose output bound or charge reaches
+2²⁵⁶. These are implementation limits. Recheck after changing the schema.
+Set both quotas to suit your application, especially for duplicating steps.
+
+[Fold.lean](Fold.lean) proves that the executable loop obeys both limits.
+`Wire.Fold.Plan.sound` accounts for errors and rules out exhaustion.
+`Plan.success` proves the payload bound and relates the result to a
+left-to-right sequence of ordinary native evaluations. `Plan.admitted`
+transfers the guarantees to any larger pair of quotas. Input parsing,
+validation, seed preparation and serialization are outside the work meter.
 
 ## Arithmetic, dynamic keys and recursive Merge
 
@@ -382,5 +445,6 @@ compare the four additional examples and numeric and lookup boundary cases
 byte for byte with the native CLI. The [work tests](test_work.py) also
 cover early errors, lazy branches, higher-order substitution, combined
 quotas, exact formulas, the stock rewrite and 200 random mapped arrays.
-The verification script runs both sets of demonstrations, checks both
+The [Python API tests](test_api.py) cover all fourteen examples, session reuse,
+concurrent calls, error recovery and bounded folds. The verification script runs both sets of demonstrations, checks both
 generated reports for drift and compares stress tests with the native CLI.

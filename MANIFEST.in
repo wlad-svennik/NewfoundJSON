@@ -1,0 +1,12 @@
+include lean/NewfoundJSON.lean
+include native/*.lean native/lean-toolchain native/build.sh
+include research/output-size/*.lean research/output-size/lean-toolchain
+include research/output-size/build.sh research/output-size/proof-modules.sh
+include research/duplication-depth/native-transfer/Decimal.lean
+include research/duplication-depth/native-transfer/FloatRange.lean
+include research/duplication-depth/native-transfer/Growth.lean
+include NewfoundJSON.py examples/*.nfj
+include lean/*.md lean/*.sh lean/*.py lean/Certificates.lean lean/lean-toolchain
+include native/*.md native/*.sh native/*.py native/*.json
+include research/output-size/*.py research/output-size/*.md research/output-size/verify.sh
+recursive-include research/output-size/examples *.nfj *.json

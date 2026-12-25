@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "newfoundjson"
+version = "0.1.0"
+description = "Run NewfoundJSON and check per-program work and output bounds with Lean"
+requires-python = ">=3.10"
+authors = [{name = "R. Gutin"}]
+license = "BSD-3-Clause"
+readme = "newfoundjson/README.md"
+
+[project.scripts]
+nfj-size = "newfoundjson._checker:main"
+
+[tool.setuptools]
+packages = ["newfoundjson"]
+include-package-data = false

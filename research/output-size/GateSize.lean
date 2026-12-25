@@ -60,14 +60,17 @@ structure Plan where
   bound : B
   checked : ∃ m, infer m schema defs term = some bound
 
-def prepare (schema : S) (src : String) (fuel : Nat := 256) : Except String Plan := do
-  let (ds,t) ← Text.parse src
+def prepareParsed (schema : S) (ds : Bindings) (t : E) (fuel : Nat) : Except String Plan := do
   let dummy := ("INPUT",E.nil)::ds
   if !accepts noNames dummy t then throw "level clash, duplicate name or undefined variable"
   Purity.check dummy t
   match h : infer fuel schema ds t with
   | none => throw "uncertified: unsupported result, unknown field or analysis depth exhausted"
   | some b => return ⟨schema,ds,t,b,fuel,h⟩
+
+def prepare (schema : S) (src : String) (fuel : Nat := 256) : Except String Plan := do
+  let (ds,t) ← Text.parse src
+  prepareParsed schema ds t fuel
 
 def Plan.run (p : Plan) (input : E) : Except String String :=
   if validate p.schema input then

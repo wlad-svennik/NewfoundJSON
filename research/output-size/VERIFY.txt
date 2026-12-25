@@ -82,6 +82,10 @@ Checking Replay
 Checking ReplayControl
 Checking NativeWork
 'Wire.Cost.native_work' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Fold
+'Wire.Fold.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Fold.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Fold.Plan.success' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Driver
 Checking NewfoundJSON
 'NewfoundJSON.strong_normalisation' depends on axioms: [propext, Quot.sound]
@@ -140,6 +144,9 @@ Checking Main
 'Wire.Cost.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Cost.Plan.both' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Cost.native_work' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Fold.Plan.admitted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Fold.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.Fold.Plan.success' depends on axioms: [propext, Classical.choice, Quot.sound]
 test_cli (test_size.SizeTests.test_cli) ... ok
 test_empty_and_escapes (test_size.SizeTests.test_empty_and_escapes) ... ok
 test_fail_closed_schema (test_size.SizeTests.test_fail_closed_schema) ... ok
@@ -169,9 +176,21 @@ test_randomized_traces (test_work.WorkTests.test_randomized_traces) ... ok
 test_repeated_higher_order_application (test_work.WorkTests.test_repeated_higher_order_application) ... ok
 test_stock_comparison (test_work.WorkTests.test_stock_comparison) ... ok
 test_symbolic_map (test_work.WorkTests.test_symbolic_map) ... ok
+test_add_empty_and_prefixes (test_api.FoldTests.test_add_empty_and_prefixes) ... ok
+test_amplification (test_api.FoldTests.test_amplification) ... ok
+test_error_then_recovery (test_api.FoldTests.test_error_then_recovery) ... ok
+test_invoice (test_api.FoldTests.test_invoice) ... ok
+test_left_order_and_seed (test_api.FoldTests.test_left_order_and_seed) ... ok
+test_refuse_invalid_forms_and_limits (test_api.FoldTests.test_refuse_invalid_forms_and_limits) ... ok
+test_all_examples (test_api.PythonApiTests.test_all_examples) ... ok
+test_formulas_and_quotas (test_api.PythonApiTests.test_formulas_and_quotas) ... ok
+test_native (test_api.PythonApiTests.test_native) ... ok
+test_session_validation_and_snapshot (test_api.PythonApiTests.test_session_validation_and_snapshot) ... ok
+test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals) ... ok
+test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 29 tests in 11.022s
+Ran 41 tests in 11.249s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

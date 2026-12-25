@@ -6,7 +6,7 @@ sed '/^import DepthSize$/d' "$transfer/Decimal.lean" > .build/Decimal.lean
 proofs=(Decimal FloatRange Growth Wire Bounds Scale FormatSize FloatSize Arithmetic
         Symbolic Lookup MergeCost MergeShape Primitives Routing Analyse GateSize
         Footprint Meter MeterTrace CallBudget Combinators ExecutionCost WorkPlan
-        Replay ReplayControl NativeWork)
+        Replay ReplayControl NativeWork Fold)
 
 proof_root() {
   case "$1" in

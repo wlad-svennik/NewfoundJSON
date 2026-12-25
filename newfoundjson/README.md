@@ -1,0 +1,89 @@
+# NewfoundJSON for Python
+
+Check a JSON transformation before any requests arrive. The package includes
+the native Lean interpreter, the output and work checker and the `nfj-size`
+command. It requires Python 3.10 or later. A matching platform wheel contains
+both executables and needs no Lean installation or Python dependencies at runtime.
+
+To build from a checkout, install Lean 4.19.0 with `leanc`, Bash and a C
+toolchain, then run `python3 -m pip install .` at the repository root.
+The build runs the two Lean build scripts. Use `python3 -m pip wheel .` to build
+a wheel for another machine with the same OS, architecture and compatible C runtime.
+
+## Check once and run many times
+
+```python
+import newfoundjson as nfj
+
+rows = {"type": "array", "maxItems": 8,
+        "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+program = "<<Map> {price: price + 1}> INPUT"
+bounds = nfj.analyze(program, rows, max_output_bytes=50)
+assert bounds.output_bytes == 56 and not bounds.admitted
+
+with nfj.compile(program, rows, max_output_bytes=64, max_work=300) as plan:
+    assert plan.bounds.work == 274
+    assert plan.run([]) == []
+    result = plan.measure([19, 49])
+    assert result.value == [20, 50]
+    assert result.raw == b"[20, 50]"
+    assert (result.output_bytes, result.work) == (8, 74)
+```
+
+The schema uses the [bounded subset of JSON Schema](../research/output-size/README.md#input-contract).
+The three bytes per integer include any minus sign. `INPUT` is a data binding.
+Pass Python lists, dictionaries with string keys, strings, integers, finite
+floats, booleans and `None`. Keep program source separate from input values.
+
+| Function | Result |
+| --- | --- |
+| `nfj.evaluate(source)` | Decoded JSON for a trusted, self-contained native program. No quota checks. |
+| `nfj.check_size(source, schema)` | Upper bound in compact UTF-8 bytes. Works for some programs with no work certificate. |
+| `nfj.analyze(source, schema, **limits)` | `Bounds` with output and work bounds, formulas and separate admission decisions. |
+| `nfj.compile(source, schema, **limits)` | Reusable `Plan` or an exception before any input is submitted. |
+| `plan.run(data)` | Decoded JSON. |
+| `plan.measure(data)` | `Receipt` containing native bytes and measured work. Use `.raw` to preserve the byte guarantee when forwarding. |
+
+`max_output_bytes` and `max_work` are optional nonnegative integers, each
+applied per input. Omitting a quota requests a bound without imposing a
+limit. The optional `fuel=256` controls analysis depth. Charges are
+[deterministic evaluator work units](../research/output-size/README.md#definition-of-a-work-unit).
+Parsing, validation, serialization and analysis itself are outside the work
+bound. A byte quota covers the exact native payload, excluding line framing.
+Reserializing in Python can change the byte count.
+
+Each plan holds one native process. Requests on one plan are serialized,
+including across Python threads. Use a context manager or call `close()`.
+Create a new plan inside each process when using multiprocessing.
+
+## Add up a column
+
+```python
+import newfoundjson as nfj
+
+rows = {"type": "array", "maxItems": 8,
+        "items": {"type": "integer", "x-maxEncodedBytes": 3}}
+total = "<Fold> [{acc: {x: acc + x}}, 0, INPUT]"
+with nfj.compile(total, rows, max_output_bytes=19, max_work=407) as plan:
+    assert plan.run([]) == 0
+    assert plan.run([12, -3, 8]) == 17
+```
+
+[Fold](../research/output-size/README.md#bounded-left-fold) is available
+as a complete checked transformation over an external array of at most 4,096
+items. The seed is literal JSON. The closed callback takes two plain arguments.
+The standalone native interpreter and the Python prototype retain their
+original language.
+
+## Handling errors
+
+- `BudgetExceeded` carries `.bounds`. Inspect `.bytes_admitted` and `.work_admitted` on those bounds to see which limit failed.
+- `Uncertified` covers malformed programs, unsupported schemas and inconclusive analysis. It is the base class of `BudgetExceeded`.
+- `InputError` reports a rejected request. `EvaluationError` covers language errors such as division by zero or a non-JSON result. Either leaves a checked plan usable.
+- All four derive from `NewfoundJSONError`. A broken worker or missing executable raises a separate runtime or OS exception.
+
+The Lean proofs cover the evaluator and resource analyses at their stated
+syntax-tree boundaries. The Python wrapper, process transport and machine
+code are outside the proofs. Set host limits for time, memory and ingress
+size when serving untrusted requests. See the [proofs and 14 measured
+examples](../research/output-size/README.md).
