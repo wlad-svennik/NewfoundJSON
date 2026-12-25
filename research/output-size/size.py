@@ -61,10 +61,13 @@ def lower(s, path="INPUT"):
         return ["fixed", 5 if typ == "boolean" else 4]
     if typ == "string" and keys == {"maxLength"}:
         # At most two JSON UTF-16 escapes per Unicode scalar, plus the quotes.
-        return ["bytes", path + ".bytes", 2 + 12 * natural(s["maxLength"], path)]
+        return ["atom", path + ".bytes", False, 2 + 12 * natural(s["maxLength"], path)]
     if keys == {"x-maxEncodedBytes"} and typ in (
             None, "string", "integer", "number", "object", "array", "boolean", "null"):
-        return ["bytes", path + ".bytes", natural(s["x-maxEncodedBytes"], path)]
+        cap = natural(s["x-maxEncodedBytes"], path)
+        if typ in ("string", "integer", "number", "boolean", "null"):
+            return ["atom", path + ".bytes", typ == "integer", cap]
+        return ["bytes", path + ".bytes", cap]
     raise ValueError(f"{path} has unsupported or missing schema constraints")
 
 

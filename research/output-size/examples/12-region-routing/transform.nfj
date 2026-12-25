@@ -1,0 +1,2 @@
+ROUTES = {"lon": "uk-primary", "fra": "eu-west", code: "global-backup"};
+<<Map> {region: <ROUTES> region}> INPUT

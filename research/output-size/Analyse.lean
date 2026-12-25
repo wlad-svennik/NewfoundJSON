@@ -23,6 +23,21 @@ theorem asList_ok {a p} : asList a = some p ↔ a = some (.data (.many p.1 p.2))
     cases x <;> try simp [asList]
     case data t => cases t <;> simp [asList]
 
+/-- A data cell is packed as one shape. Keep the lambda of a lookup
+    table separate so a miss can be analysed at its actual argument. -/
+def assemble (k : Option String) (a b : A) : Option A :=
+  match k,a,b with
+  | _,.data x,.data y => some (.data (.cell k x y))
+  | none,.data (.obj _),.lam .. => some (.cell none a b)
+  | _,_,_ => none
+
+theorem assemble_ok {k a b c x y} (p : Rep a x) (q : Rep b y)
+    (ok : assemble k a b = some c) : Rep c (.cell k x y) := by
+  unfold assemble at ok
+  split at ok <;> try contradiction
+  · cases ok; apply Rep.data; rw [Fits]; exact ⟨_,_,rfl,p.info,q.info⟩
+  · cases ok; exact .cell p q
+
 /-- Fuel bounds the height of an abstract evaluation. Exhaustion declines
     certification. Data arrays are analysed once, regardless of maxItems. -/
 def analyse : Nat → A → Option A
@@ -31,19 +46,17 @@ def analyse : Nat → A → Option A
     let go := analyse m
     match t with
     | .data s => some (.data s)
+    | .prim op => some (.prim op)
     | .lam p b => some (.lam p b)
     | .ref a => go a
     | .obj f => (asData (go f)).bind fun s => some (.data (.obj s))
-    | .cell k a b => (asData (go a)).bind fun x =>
-        (asData (go b)).bind fun y => some (.data (.cell k x y))
+    | .cell k a b => (go a).bind fun x => (go b).bind (assemble k x)
     | .ap f a => (go f).bind fun fn => (go a).bind (invoke go fn)
     | .map f a => (go f).bind fun fn => (asList (go a)).bind fun p =>
         (asData (go (.ap fn (.data p.2)))).bind fun elt => some (.data (.many p.1 elt))
     | .branch a b => (asData (go a)).bind fun x =>
         (asData (go b)).bind fun y => some (.data (joinShape x y))
     | _ => none
-
-theorem Rep.info {s v} (h : Rep (.data s) v) : Fits s v := by cases h; assumption
 
 theorem analyse_ok (m : Nat) : Sound (analyse m) := by
   induction m with
@@ -54,6 +67,7 @@ theorem analyse_ok (m : Nat) : Sound (analyse m) := by
       Option.some.injEq,reduceCtorEq] at ok
     case data h =>
       subst b; rw [data_id h.pure r]; exact .data h
+    case prim => subst b; cases r; exact .prim
     case lam h =>
       subst b; cases r; exact .lam h
     case ref h => cases r with | global g => exact ih h ok g
@@ -63,10 +77,9 @@ theorem analyse_ok (m : Nat) : Sound (analyse m) := by
       | object hr =>
         apply Rep.data; rw [Fits]; exact ⟨_,rfl,(ih h hs hr).info⟩
     case cell h k =>
-      obtain ⟨s,hs,t,ht,rfl⟩ := ok
+      obtain ⟨_,hs,_,ht,e⟩ := ok
       cases r with
-      | cell x y =>
-        apply Rep.data; rw [Fits]; exact ⟨_,_,rfl,(ih h hs x).info,(ih k ht y).info⟩
+      | cell x y => exact assemble_ok (ih h hs x) (ih k ht y) e
     case ap h k =>
       apply app_ok ih h k _ r
       simpa only [Option.bind_eq_some] using ok
@@ -126,5 +139,11 @@ theorem infer_sound {m schema ds t b input v}
     have fitted := prog_ok h hs he
     exact ⟨fitted.pure,payload fitted⟩
 
+#print axioms FP.rendered
+#print axioms Arith.calc_ok
+#print axioms project_ok
+#print axioms fallback_ok
+#print axioms Overlay.nested_safe
+#print axioms Overlay.deep_ok
 #print axioms infer_sound
 end Wire

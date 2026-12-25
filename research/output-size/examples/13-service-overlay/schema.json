@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "http": {
+      "type": "object",
+      "properties": {
+        "tls": {
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "x-maxEncodedBytes": 5
+            }
+          },
+          "required": [
+            "port"
+          ],
+          "additionalProperties": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "x-maxEncodedBytes": 6
+        }
+      },
+      "required": [
+        "tls",
+        "timeoutMs"
+      ],
+      "additionalProperties": false
+    },
+    "hosts": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "x-maxEncodedBytes": 24
+      }
+    }
+  },
+  "required": [
+    "http",
+    "hosts"
+  ],
+  "additionalProperties": false
+}

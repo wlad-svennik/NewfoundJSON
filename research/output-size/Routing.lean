@@ -1,4 +1,5 @@
-import Symbolic
+import Lookup
+import Primitives
 namespace Wire
 open Bridge Native
 
@@ -6,60 +7,103 @@ open Bridge Native
 def Sound (go : A → Option A) : Prop := ∀ {a b e v},
     Rep a e → go a = some b → Run .eval e v → Rep b v
 
+def joinShape (s t : S) : S :=
+  let b := B.peak (width s) (width t)
+  if Arith.integer s && Arith.integer t then .atom true b else .cap b
+
+theorem either_ok {s t v} (h : Fits s v ∨ Fits t v) : Fits (joinShape s t) v := by
+  have le : measure v ≤ (B.peak (width s) (width t)).val := by
+    cases h with
+    | inl p => exact Nat.le_trans (bounds p false false) (Nat.le_max_left ..)
+    | inr p => exact Nat.le_trans (bounds p false false) (Nat.le_max_right ..)
+  unfold joinShape; dsimp only; split
+  · rename_i i
+    obtain ⟨a,b⟩ := Bool.and_eq_true_iff.mp i
+    exact int_fit (h.elim (fun p => Arith.known p a) (fun p => Arith.known p b)) le
+  · rw [Fits]; exact ⟨h.elim Fits.pure Fits.pure,le⟩
+
+def beta (go : A → Option A) (p : P) (b arg : A) : Option A :=
+  match p with
+  | .lo x | .hi x => go (sub x arg b)
+  | _ => none
+
+theorem beta_ok {go p b arg x e v z bs} (ih : Sound go) (hb : Rep b e) (ha : Rep arg x)
+    (ok : beta go p b arg = some z) (bind : bindArgs p x = some bs)
+    (r : Run .eval (replace (dict bs) e) v) : Rep z v := by
+  cases p <;> try cases ok
+  all_goals
+    rw [bindArgs] at bind
+    split at bind <;> try contradiction
+    cases bind
+    exact ih (subst_ok hb ha _) ok r
+
+def fallback (go : A → Option A) (fs : S) (p : P) (b : A) (a : S) : Option A :=
+  match beta go p b (.data a) with
+  | some (.data t) => some (.data (joinShape (hitShape fs) t))
+  | _ => none
+
+theorem fallback_ok {go fs p b a g x v z} (ih : Sound go)
+    (hf : Rep (.cell none (.data (.obj fs)) (.lam p b)) g) (ha : Rep (.data a) x)
+    (ok : fallback go fs p b a = some z) (r : Run .call (.ap g x) v) : Rep z v := by
+  unfold fallback at ok
+  split at ok <;> try contradiction
+  rename_i t e
+  cases ok
+  cases hf with | cell h₁ h₂ =>
+  have h := h₁.info
+  rw [Fits] at h
+  obtain ⟨u,rfl,hu⟩ := h
+  cases h₂ with | lam hb =>
+  rename_i body
+  generalize eq : E.cell none (.obj u) (.lam p body) = callee at r
+  cases r <;> try contradiction
+  case lookup hl =>
+    unfold table at eq
+    split at eq <;> try contradiction
+    cases eq
+    exact .data (either_ok (.inl (hit_ok hu (find_mem hl))))
+  case fallback _ harg run =>
+    cases eq
+    exact .data (either_ok (.inr (beta_ok ih hb ha e harg run).info))
+
 def invoke (go : A → Option A) (f a : A) : Option A :=
   match f,a with
-  | .lam (.lo x) b, _ | .lam (.hi x) b, _ => go (sub x a b)
-  | .data (.obj fs), .data (.key k) => (field k none fs).map A.data
+  | .lam p b, _ => beta go p b a
+  | .data s, .data x => A.data <$> project s x
+  | .prim op, .data x => A.data <$> primitive op x
+  | .cell none (.data (.obj fs)) (.lam p b), .data x => fallback go fs p b x
   | _,_ => none
 
-theorem no_builtin {go f a b op} (h : invoke go f a = some b) (r : Rep f (.fn op)) : False := by
+theorem no_builtin {go f a b op} (h : invoke go f a = some b)
+    (r : Rep f (.fn op)) (mem : op ∈ ["If","And","Or"]) : False := by
   cases r <;> try cases h
   case data h => cases h.pure
+  case prim =>
+    cases a <;> try cases h
+    simp at mem; rcases mem with rfl|rfl|rfl <;> cases h
 
 theorem invoke_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
     (ok : invoke go f a = some b) (r : Run .call (.ap g x) v) : Rep b v := by
-  cases f <;> try cases ok
-  case lam p body =>
-    cases hf with
-    | lam h =>
+  unfold invoke at ok
+  split at ok <;> try contradiction
+  · cases hf with | lam h =>
       rename_i body'
-      generalize eq : E.lam p body' = callee at r
+      generalize eq : E.lam _ body' = callee at r
       cases r <;> try contradiction
       case lookup =>
         unfold table at eq
         split at eq <;> contradiction
       case beta arg run =>
         cases eq
-        cases p <;> try cases ok
-        all_goals
-          rw [bindArgs] at arg
-          split at arg <;> try contradiction
-          cases arg
-          exact ih (subst_ok h ha _) ok run
-  case data s =>
-    cases s <;> try cases ok
-    case obj fs =>
-      cases a <;> try cases ok
-      case data u =>
-        cases u <;> try cases ok
-        case key k =>
-          have hx : Fits (.key k) x := by cases ha; assumption
-          rw [Fits] at hx; subst x
-          have ht : Fits (.obj fs) g := by cases hf; assumption
-          rw [Fits] at ht
-          obtain ⟨xs,rfl,hxs⟩ := ht
-          change (A.data <$> field k none fs) = some b at ok
-          rw [Option.map_eq_some] at ok
-          obtain ⟨z,hz,rfl⟩ := ok
-          generalize eq : E.obj xs = callee at r
-          generalize ec : E.lit "str" k = arg at r
-          cases r <;> try contradiction
-          case lookup hl =>
-            cases ec
-            unfold table at eq
-            split at eq <;> try contradiction
-            cases eq
-            exact .data ((field_ok hxs hz).2 _ hl)
+        exact beta_ok ih h ha ok arg run
+  · rw [Option.map_eq_some] at ok
+    obtain ⟨_,e,rfl⟩ := ok
+    exact .data (project_ok hf.info ha.info e r)
+  · rw [Option.map_eq_some] at ok
+    obtain ⟨_,e,rfl⟩ := ok
+    cases hf
+    exact .data (prim_call ha.info e r)
+  · exact fallback_ok ih hf ha ok r
 
 theorem app_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
     (ok : (go f).bind (fun fn => (go a).bind (invoke go fn)) = some b)
@@ -68,7 +112,7 @@ theorem app_ok {go f a b g x v} (ih : Sound go) (hf : Rep f g) (ha : Rep a x)
   obtain ⟨_,h₁,_,h₂,h₃⟩ := ok
   cases r with
   | strict rf ra rc => exact invoke_ok ih (ih hf h₁ rf) (ih ha h₂ ra) h₃ rc
-  | lazy _ rf _ => exact (no_builtin h₃ (ih hf h₁ rf)).elim
+  | lazy mem rf _ => exact (no_builtin h₃ (ih hf h₁ rf) mem).elim
 
 theorem array_map {f : E} {s t : S} (xs ys : List E)
     (els : ∀ x ∈ xs, Fits s x)
@@ -137,14 +181,6 @@ theorem map_ok {go f a g x v fn n s t} (ih : Sound go)
       obtain ⟨len,each⟩ := array_map _ _ all elem rm
       rw [Fits]
       exact ⟨_,rfl,len ▸ cap,each⟩
-
-def joinShape (s t : S) := S.cap (.peak (width s) (width t))
-
-theorem either_ok {s t v} (h : Fits s v ∨ Fits t v) : Fits (joinShape s t) v := by
-  rw [joinShape,Fits,B.val]
-  cases h with
-  | inl p => exact ⟨p.pure,Nat.le_trans (bounds p false false) (Nat.le_max_left _ _)⟩
-  | inr p => exact ⟨p.pure,Nat.le_trans (bounds p false false) (Nat.le_max_right _ _)⟩
 
 theorem if_call {c x y v}
     (r : Run .call (.ap (.fn "If") (arr [c,x,y])) v) :

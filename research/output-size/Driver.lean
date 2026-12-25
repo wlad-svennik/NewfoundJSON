@@ -12,7 +12,9 @@ def decode : Nat → Json → Except String S
   | n+1, j => do
     match (← j.getArr?).toList with
     | [.str "bytes", .str name, lim] => return .cap (.param name (← lim.getNat?))
-    | [.str "fixed", lim] => return .cap (.num (← lim.getNat?))
+    | [.str "atom", .str name, .bool integer, lim] =>
+      return .atom integer (.param name (← lim.getNat?))
+    | [.str "fixed", lim] => return .atom false (.num (← lim.getNat?))
     | [.str "array", .str name, lim, item] =>
       return .many (.param name (← lim.getNat?)) (← decode n item)
     | [.str "object", .arr pairs] =>

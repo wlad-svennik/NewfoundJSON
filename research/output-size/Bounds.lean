@@ -22,6 +22,7 @@ def B.val : B → Nat
     a projection key. Named cells are fields, unnamed cells are array entries. -/
 inductive S where
   | cap (b : B)
+  | atom (integer : Bool) (b : B)
   | key (k : String)
   | nil
   | obj (fields : S)
@@ -31,6 +32,7 @@ inductive S where
 
 def Fits : S → E → Prop
   | .cap b, v => pureJSON v = true ∧ measure v ≤ b.val
+  | .atom i b, v => (∃ k x, v = .lit k x) ∧ (i = true → Num.isInt v = true) ∧ measure v ≤ b.val
   | .key k, v => v = .lit "str" k
   | .nil, v => v = .nil
   | .obj s, v => ∃ x, v = .obj x ∧ Fits s x
@@ -39,7 +41,7 @@ def Fits : S → E → Prop
 
 def width (s : S) (tail close : Bool := false) : B :=
   match s with
-  | .cap b => b
+  | .cap b | .atom _ b => b
   | .key k => .num (quote k).utf8ByteSize
   | .nil => .num (if tail then 0 else 2)
   | .obj f => .plus (.num 2) (width f true false)
@@ -60,6 +62,7 @@ theorem pure_arr {xs : List E} (h : ∀ x ∈ xs, pureJSON x = true) :
 theorem Fits.pure {s v} (h : Fits s v) : pureJSON v = true := by
   induction s generalizing v <;> rw [Fits] at h
   case cap => exact h.1
+  case atom => obtain ⟨_,_,rfl⟩ := h.1; rfl
   case key | nil => subst v; rfl
   case obj ih => obtain ⟨_,rfl,hh⟩ := h; rw [pureJSON]; exact ih hh
   case cell ix it =>
@@ -91,6 +94,7 @@ theorem bounds {s v} (h : Fits s v) (t c : Bool) :
     measure v t c ≤ (width s t c).val := by
   induction s generalizing v t c <;> rw [Fits] at h
   case cap => exact Nat.le_trans (cheaper _ _ _) h.2
+  case atom => exact Nat.le_trans (cheaper _ _ _) h.2.2
   case key | nil => subst v; exact Nat.le_refl _
   case obj ih =>
     obtain ⟨x,rfl,hx⟩ := h

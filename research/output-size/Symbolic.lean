@@ -7,6 +7,7 @@ open Bridge Native
 inductive A where
   | data (s : S)
   | hole
+  | prim (op : String)
   | var (x : String)
   | ref (t : A)
   | lam (p : P) (body : A)
@@ -19,6 +20,7 @@ inductive A where
 inductive Rep : A → E → Prop where
   | data : Fits s e → Rep (.data s) e
   | hole : Rep .hole e
+  | prim : Rep (.prim op) (.fn op)
   | var : Rep (.var x) (.v x)
   | ref : Rep a e → Rep (.ref a) (.ref name e)
   | lam : Rep b e → Rep (.lam p b) (.lam p e)
@@ -51,6 +53,7 @@ theorem subst_ok {t e arg v} (h : Rep t e) (ha : Rep arg v) (x : String) :
   induction h with
   | data h => rw [data_replace h.pure]; exact .data h
   | hole => exact .hole
+  | prim => exact .prim
   | var =>
     simp only [sub,replace,dict]
     split
@@ -80,7 +83,7 @@ def Supports (σ : Store) (δ : Defs) := ∀ x, Rep (σ x) (δ x)
 def code (σ : Store) : E → A
   | .v x => .var x
   | .g x => .ref (σ x)
-  | .lit k v => if k = "str" then .data (.key v) else .data (.cap (.num v.utf8ByteSize))
+  | .lit k v => if k = "str" then .data (.key v) else .data (.atom (k == "int") (.num v.utf8ByteSize))
   | .nil => .data .nil
   | .lam p b => .lam p (code σ b)
   | .obj e => .obj (code σ e)
@@ -89,6 +92,7 @@ def code (σ : Store) : E → A
     .branch (code σ x) (code σ y)
   | .ap (.ap (.fn "Map") f) a => .map (code σ f) (code σ a)
   | .ap f a => .ap (code σ f) (code σ a)
+  | .fn op => .prim op
   | _ => .hole
 
 theorem source_ok {σ δ} (h : Supports σ δ) (e : E) : Rep (code σ e) (link δ e) := by
@@ -99,7 +103,8 @@ theorem source_ok {σ δ} (h : Supports σ δ) (e : E) : Rep (code σ e) (link �
   case case4 k v ne =>
     rw [if_neg ne]
     apply Rep.data
-    simp [Fits,measure,pureJSON,ne,B.val,link]
+    simp only [Fits,link]
+    exact ⟨⟨_,_,rfl⟩,fun hk => by rw [beq_iff_eq.mp hk]; rfl,by simp [measure,ne,B.val]⟩
   case case5 => apply Rep.data; rfl
   case case6 ih => exact .lam ih
   case case7 ih => exact .obj ih
@@ -107,6 +112,7 @@ theorem source_ok {σ δ} (h : Supports σ δ) (e : E) : Rep (code σ e) (link �
   case case9 i j => exact .branch i j
   case case10 i j => exact .map i j
   case case11 i j => exact .ap i j
+  case case12 => exact .prim
   all_goals exact .hole
 
 /-- Later fields shadow earlier ones. An unknown tail prevents lookup. -/

@@ -1,0 +1,14 @@
+[
+  {
+    "sku": "AA23",
+    "units": 12,
+    "unitCents": 149,
+    "discountCents": 100
+  },
+  {
+    "sku": "B9",
+    "units": 4,
+    "unitCents": 1250,
+    "discountCents": 0
+  }
+]

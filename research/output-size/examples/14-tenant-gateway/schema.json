@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "seats": {
+      "type": "integer",
+      "x-maxEncodedBytes": 4
+    },
+    "tier": {
+      "type": "string",
+      "x-maxEncodedBytes": 15
+    }
+  },
+  "required": [
+    "seats",
+    "tier"
+  ],
+  "additionalProperties": false
+}

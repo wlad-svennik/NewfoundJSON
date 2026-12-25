@@ -88,8 +88,8 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(out, [])
 
     def test_refusals(self):
-        for src in ["{x:x}", "1 + 1", "<INPUT> \"missing\"", "UNKNOWN", "INPUT = 1; INPUT",
-                    "{$x: <$x> $x}", 'INPUT <Merge> {}', '<If> [true, INPUT, 2+2]']:
+        for src in ["{x:x}", '<{"present": 1}> "missing"', "UNKNOWN", "INPUT = 1; INPUT",
+                    "{$x: <$x> $x}", '<<Map> {x:x}> [1,2]', '<If> [true, INPUT, {x:x}]']:
             with self.subTest(src=src), self.assertRaises(ValueError):
                 check(src,ANY)
         with self.assertRaises(ValueError):

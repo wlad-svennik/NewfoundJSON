@@ -1,0 +1,5 @@
+DEFAULTS = {
+  "http": {"tls": {"enabled": true, "port": 443}, "timeoutMs": 5000},
+  "retries": 2, "hosts": ["legacy-a", "legacy-b"]
+};
+DEFAULTS <Merge> INPUT

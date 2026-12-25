@@ -1,0 +1,32 @@
+{
+  "type": "array",
+  "maxItems": 100,
+  "items": {
+    "type": "object",
+    "properties": {
+      "sku": {
+        "type": "string",
+        "x-maxEncodedBytes": 14
+      },
+      "units": {
+        "type": "integer",
+        "x-maxEncodedBytes": 3
+      },
+      "unitCents": {
+        "type": "integer",
+        "x-maxEncodedBytes": 6
+      },
+      "discountCents": {
+        "type": "integer",
+        "x-maxEncodedBytes": 4
+      }
+    },
+    "required": [
+      "sku",
+      "units",
+      "unitCents",
+      "discountCents"
+    ],
+    "additionalProperties": false
+  }
+}

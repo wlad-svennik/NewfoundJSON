@@ -1,0 +1,5 @@
+WEIGHTS = {"free": 1, "pro": 4, "business": 8, tier: 1};
+BASE = {"limits": {"requests": 100, "burst": 5}, "audit": true};
+BASE <Merge> {
+  "limits": {"requests": (<INPUT> "seats") * (<WEIGHTS> <INPUT> "tier")}
+}

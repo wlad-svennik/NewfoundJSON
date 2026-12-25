@@ -7,6 +7,9 @@ open Bridge Native
 def validate (s : S) (v : E) : Bool :=
   match s with
   | .cap b => pureJSON v && decide (measure v ≤ b.val)
+  | .atom i b => match v with
+    | .lit .. => (!i || Num.isInt v) && decide (measure v ≤ b.val)
+    | _ => false
   | .key k => match v with
     | .lit "str" x => x == k
     | _ => false
@@ -26,6 +29,9 @@ def validate (s : S) (v : E) : Bool :=
 theorem validate_ok {s v} (h : validate s v = true) : Fits s v := by
   induction s generalizing v <;> rw [Fits] <;> rw [@validate.eq_def] at h
   case cap => simpa using h
+  case atom i b =>
+    cases v <;> try contradiction
+    cases i <;> simp_all
   case key =>
     simp only at h
     split at h <;> try contradiction

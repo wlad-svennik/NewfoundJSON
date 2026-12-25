@@ -6,11 +6,13 @@ bash build.sh
 bash ../../native/build.sh
 # Also check every proof module against the original, untrimmed Main.olean.
 mkdir -p .build/audit
-for module in Wire Bounds Symbolic Routing Analyse GateSize; do
+source proof-modules.sh
+for module in "${proofs[@]}"; do
+  dir=$(proof_root "$module")
   LEAN_PATH=.build/audit:../../native/.build lean --trust=0 -DwarningAsError=true \
-    -o ".build/audit/$module.olean" "$module.lean"
+    --root="$dir" -o ".build/audit/$module.olean" "$dir/$module.lean"
 done
-python3 -m unittest -v test_size.py
+python3 -m unittest -v test_size.py test_extensions.py
 python3 demo.py --compare-native
 python3 demo.py --markdown | diff -u DEMOS.md -
 echo "Documentation matches the live reports."

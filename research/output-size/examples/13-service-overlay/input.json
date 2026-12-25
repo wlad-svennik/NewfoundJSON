@@ -1,0 +1,11 @@
+{
+  "http": {
+    "tls": {
+      "port": 8443
+    },
+    "timeoutMs": 30000
+  },
+  "hosts": [
+    "edge-1"
+  ]
+}

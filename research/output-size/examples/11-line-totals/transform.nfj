@@ -1,0 +1,4 @@
+<<Map> {line: {
+  "sku": <line> "sku",
+  "totalCents": (<line> "units") * (<line> "unitCents") - (<line> "discountCents")
+}}> INPUT

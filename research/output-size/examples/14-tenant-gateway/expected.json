@@ -1,0 +1,7 @@
+{
+  "limits": {
+    "requests": 216,
+    "burst": 5
+  },
+  "audit": true
+}
