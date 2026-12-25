@@ -52,7 +52,11 @@ theorem primPay {o} {go : Next (.fn o) x}
     · exact ok ⟨_,audit.1,V.pack (.part rfl audit.2.1 ⟨_,audit.2.2,v⟩)⟩
     · exact fail
   · simp [Builtin] at builtin
-  · simp [Builtin] at builtin
+  · change f.k = K.filter at hk
+    simp only [Depth.audit,hk,decide_eq_true_eq] at audit
+    split
+    · exact ok ⟨_,audit.1,V.pack (.predicate rfl audit.2.1 ⟨_,audit.2.2,v⟩)⟩
+    · exact fail
   · split
     · rename_i h
       have ht : f.k = K.test := by

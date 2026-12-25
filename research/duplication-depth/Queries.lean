@@ -105,7 +105,7 @@ def iterate (c : C) (f a : T) :=
         each (c.kid a i) fun t => link c (a.cb g i) t (c.kid (f.array a.w) i)
 
 @[simp] theorem iterate_ok (c f a) : (iterate c f a).ok = true ↔ IterOK c f a := by
-  simp only [iterate,both_ok,each_ok,one_ok,decide_eq_true_eq,link_ok,IterOK,and_assoc]
+  simp only [iterate,both_ok,each_ok,one_ok,decide_eq_true_eq,link_ok,IterOK,Links,and_assoc]
   apply and_congr_right
   intro _
   constructor
@@ -120,5 +120,28 @@ def iterate (c : C) (f a : T) :=
     have t := sub_length List.nodup_range z
     rw [List.length_range] at t
     exact ⟨t,by rw [Nat.min_eq_left t];exact h g m⟩
+
+/-- Refuse an oversized width before constructing any ranges. -/
+def screen (c : C) (f a : T) :=
+  if a.w ≤ c.keys.length then
+    one (decide (0 < a.w → cp c a 0)) &&&?
+    (each (List.range (a.w+1)) fun w => one (decide (f.array w ∈ c.ret f a))) &&&?
+    (each (c.kid f 0) fun g => each (List.range a.w) fun i =>
+      one (decide ((1 < a.w → cp c g (-(i:Int)-1)) ∧ c.allowed (f.mask a.w) i = true)) &&&?
+      each (c.kid (a.up 0) i) fun t => link c (a.cb g i) t (c.kid (f.mask a.w) i)) &&&?
+    each (List.range a.w) fun i => each (List.range (i+1)) fun j =>
+      each (List.range (a.w-i)) fun r =>
+        let out := f.array (j+1+r)
+        one (c.allowed out j) &&&? sub (c.kid (a.up 0) i) (c.kid out j)
+  else one false
+
+@[simp] theorem screen_ok (c f a) : (screen c f a).ok = true ↔ FilterOK c f a := by
+  unfold screen FilterOK
+  split
+  · rename_i h
+    simp only [h,true_and,both_ok,each_ok,one_ok,decide_eq_true_eq,link_ok,sub_ok,Links,
+      Positions,and_assoc]
+    rfl
+  · simp [*]
 
 end Depth.Fast

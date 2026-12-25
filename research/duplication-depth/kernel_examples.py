@@ -61,4 +61,5 @@ set_option maxHeartbeats 8000000
 set_option maxRecDepth 12000''')
 emit('Four',Path('examples/four.nfj').read_text(),3)
 emit('Cells','TWICE={$f:{$x:<$f> <$f> $x}}; <<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]',2)
+emit('Filtered','<<Filter> Not> [true,false]',1)
 print('end Depth')

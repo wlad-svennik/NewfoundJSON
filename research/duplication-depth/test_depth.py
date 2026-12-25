@@ -40,10 +40,34 @@ class CheckerTests(unittest.TestCase):
             self.peak('<<Map> {y:1/0}> [1,2]', 1)
             self.peak('<3> 4', 0)
 
-    def test_filter_needs_a_separate_depth_rule(self):
-        for src in ("Filter", "F=Filter; <<F> Not> [false]"):
-            with self.assertRaisesRegex(DepthError, "Filter"):
-                check(src, 6)
+    def test_filter(self):
+        self.peak("Filter", 0)
+        self.peak("<Filter> Not", 0)
+        self.peak("Filter={x:x+1}; <Filter> 1", 0)
+        self.peak("<<Filter> {x:[x,x]}> []", 0)
+        self.peak("F=Filter; <<F> Not> [false]", 1)
+        self.peak("<<Filter> {x:x <GT> 0}> [3,0,3,-2,4]", 1)
+        self.peak('<<Filter> {"a":true,"b":false}> ["a","b"]', 1)
+        self.peak((REPO / "examples/paid.nfj").read_text(), 1)
+        with patch.object(nf, "eval_expr", side_effect=AssertionError):
+            self.peak("<<Filter> {x:1/0}> [1,2]", 1)
+
+    def test_filter_copies(self):
+        self.peak("<<Filter> Not> [<3> 2]", 1)
+        self.peak("let a=[<3> 2] in [a,<<Filter> Not> a]", 2)
+        self.peak("<<Filter> {x:x == x}> [1]", 2)
+        self.peak("let k=3; k=k*k in <<Filter> {x:x <GT> k}> [2,12]", 2)
+        self.peak("<<Filter> Not> <<Filter> Not> [false,true]", 2)
+        self.peak("<<Map> <Filter> Not> [[true,false],[false]]", 2)
+        self.peak("F=<Filter> Not; [<F> [false,true],<F> [false]]", 2)
+        self.peak("let [x]=<<Filter> Not> [true,false] in [x,x]", 2)
+
+    def test_filter_moved_callback(self):
+        prefix = "let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,"
+        src = prefix + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}"
+        self.peak(src, 2)
+        self.assertEqual(nf.fmt(nf.run(src)), "[[7, 7], [7, 7]]")
+        self.peak(prefix + "<Filter> Not]] in {<$f> [false,true]}", 2)
 
     def test_self_application(self):
         self.peak(T + '<TWICE> TWICE', 2)

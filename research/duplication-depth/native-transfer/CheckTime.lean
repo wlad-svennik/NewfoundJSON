@@ -18,6 +18,32 @@ theorem iter_time (h : Bound ev n) (f a) : (iterate ev.table f a).ticks ≤ iter
   apply pair_le (Nat.le_refl _)
   apply each_le (h.kid _ _);intros;exact link_time h _ _ _
 
+def screenRate (n : Nat) :=
+  1 + pairBill 1 (pairBill (loop (n+1) 1)
+    (pairBill (loop n (loop n (pairBill 1 (loop n (chain n)))))
+      (loop n (loop n (loop n (pairBill 1 (unit n)))))))
+
+theorem screen_time (h : Bound ev n) (f a) : (screen ev.table f a).ticks ≤ screenRate n := by
+  unfold screen screenRate
+  split
+  · rename_i l
+    have b := Nat.le_trans l h.keys
+    apply Nat.le_trans _ (Nat.le_add_left _ _)
+    apply pair_le (Nat.le_refl _)
+    apply pair_le
+    · exact each_le (by rw [List.length_range];omega) fun _ _ => Nat.le_refl _
+    apply pair_le
+    · apply each_le (h.kid _ _);intro g _
+      apply each_le (by rw [List.length_range];exact b);intro i _
+      apply pair_le (Nat.le_refl _)
+      exact each_le (h.kid _ _) (fun _ _ => link_time h _ _ _)
+    · apply each_le (by rw [List.length_range];exact b);intro i hi
+      have := List.mem_range.mp hi
+      apply each_le (by rw [List.length_range];omega);intro j _
+      apply each_le (by rw [List.length_range];omega);intro r _
+      exact pair_le (Nat.le_refl _) (sub_time (h.kid _ _))
+  · exact Nat.le_add_right _ _
+
 def copyRate (n : Nat) := loop n (pairBill 1 (loop n (unit n)))
 theorem copy_time (h : Bound ev n) : (copies ev.table).ticks ≤ copyRate n := by
   apply each_le h.copies;intro z _
@@ -52,7 +78,7 @@ theorem lambda_time {m} (h : Bound ev n) {b : Code} (small : codeMass b ≤ m) (
   exact sub_time (h.res _ _)
 
 def callRate (n m : Nat) :=
-  1+lambdaRate n m+loop n (loop n (chain n))+iterRate n+pairBill (unit n) (unit n)+loop n (loop n 1)
+  1+lambdaRate n m+loop n (loop n (chain n))+iterRate n+screenRate n+pairBill (unit n) (unit n)+loop n (loop n 1)
 
 theorem call_time {m} (h : Bound ev n) (P : Program) (s : ∀ i, codeMass (P i) ≤ m)
     (f a) : (call P ev f a).ticks ≤ callRate n m := by
@@ -76,6 +102,9 @@ theorem call_time {m} (h : Bound ev n) (P : Program) (s : ∀ i, codeMass (P i) 
     · refine Nat.le_trans (show _ ≤ loop n (loop n 1) from ?_) (by omega)
       apply each_le (h.kid _ _);intro x _
       apply each_le (h.kid _ _);intros;exact Nat.le_refl _
+    · change 1 ≤ _;omega
+  · split
+    · exact Nat.le_trans (screen_time h f a) (by omega)
     · change 1 ≤ _;omega
 
 def charge (n m : Nat) := pairBill 1

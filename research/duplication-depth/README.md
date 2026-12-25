@@ -38,11 +38,12 @@ python3 depth.py examples/four.nfj
 python3 certified.py examples/four.nfj
 python3 certified.py -d 3 examples/grid.nfj
 python3 certified.py -d 1 -e '<<Map> {x: x+1}> [1,2,3]'
+python3 certified.py -d 1 ../../examples/paid.nfj
 ```
 
 For `four.nfj`, the analysis reports depth 3 and the certificate verifies at the default limit of 6. To ask Lean for the minimum directly, use the [compiled checker with `--infer`](native-transfer/INCREMENTAL.md#minimum-duplication-depth). It prints `3` for the same file in a single run.
 
-The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the two kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
+The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the three kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
 
 ```bash
 python3 certified.py -d 2 examples/four.nfj
@@ -55,7 +56,7 @@ python3 export.py examples/four.nfj > four.json
 LEAN_PATH=. lean --run Main.lean explain < four.json
 ```
 
-For the proof alone, generate one self-contained file and check it with Lean 4.19.0. This version includes the named checker and both kernel examples. The JSON adapter and Python tools live in the modular package.
+For the proof alone, generate one self-contained file and check it with Lean 4.19.0. This version includes the named checker and all three kernel examples. The JSON adapter and Python tools live in the modular package.
 
 ```bash
 python3 standalone.py > NewfoundJSON_Depth_Soundness.lean
@@ -86,7 +87,7 @@ For every prefix of $m$ reduction steps ending in $v$, Lean proves
 
 $$(B+1)(1+N+4B)^k.$$
 
-Thus both the step count and cumulative cost under every fixed-degree polynomial charge are polynomial for fixed $d$ and $k$. Degree zero counts states. Degree one allows a full scan per state. The quadratic bound on lowering is proved by structural induction in [Size.lean](Size.lean). The factor $N+1$ in the budget pays for the calls introduced by a saturated map.
+Thus both the step count and cumulative cost under every fixed-degree polynomial charge are polynomial for fixed $d$ and $k$. Degree zero counts states. Degree one allows a full scan per state. The quadratic bound on lowering is proved by structural induction in [Size.lean](Size.lean). The factor $N+1$ in the budget pays for the calls introduced by a saturated map or filter.
 
 ## Proof guide
 
@@ -94,37 +95,80 @@ Thus both the step count and cumulative cost under every fixed-degree polynomial
 2. [Model.lean](Model.lean) defines terms, history labels, inferred ports, syntax checking and potential. [Wire.lean](Wire.lean) makes the tables finite. A table need only be closed under propagation. No exact least-fixed-point or completeness claim is required.
 3. [Copy.lean](Copy.lean) proves deep-copy preservation by induction on the actual finite value, even when abstract slots form cycles. The entire copied value, including saved callbacks and captures, costs at most $1/(w+1)$ of its old potential, where $w$ is the certified bound on fan-out. Lean verifies $w$ against source size.
 4. [Fill.lean](Fill.lean) makes each use consume one slot. [Binding.lean](Binding.lean) proves that distributing pattern leaves and filling a body preserve typing and fit within the original argument and closure budget.
-5. [Mapping.lean](Mapping.lean) charges each input once and proves the bound for all callback invocations together. [Merge.lean](Merge.lean) permits nested collisions, transfer, dropping and reordering of fields. When combining two fields, it removes both before reinserting the result.
+5. [Mapping.lean](Mapping.lean) charges each input once and proves the bound for all callback invocations together. [Filtering.lean](Filtering.lean) pays for testing and keeping the same item and tracks how survivors change positions. [Merge.lean](Merge.lean) permits nested collisions, transfer, dropping and reordering of fields. When combining two fields, it removes both before reinserting the result.
 6. [Dispatch.lean](Dispatch.lean) checks every demanded function/argument pair. [Steps.lean](Steps.lean) proves the central one-step result. Each possible transition preserves its inferred port and **strictly decreases** potential. The transition relation cannot inspect the certificate or a depth limit.
 7. [Integers.lean](Integers.lean) proves that exact signed addition, subtraction, multiplication and negation fit the bit-width rule. [Theorem.lean](Theorem.lean) derives accessibility and the prefix bounds. [Certified.lean](Certified.lean) quantifies over any producer. [Replay.lean](Replay.lean) relates successful replay to the decoded named tree.
 8. [Queries.lean](Queries.lean), [PatternAudit.lean](PatternAudit.lean) and [Audit.lean](Audit.lean) implement the counted verification decision. [CheckTime](native-transfer/CheckTime.lean) bounds the nested loops. [Branching](native-transfer/Branching.lean) exhibits the exponential expansion in the earlier tuple check.
 
 ## Concrete checks
 
-[Examples.lean](Examples.lean) contains closed named programs and certificates generated from `examples/four.nfj` and a two-by-two nested map. Lean proves acceptance by kernel reduction with `decide +kernel`. [Witness.lean](Witness.lean) constructs proofs of two actual runs in the abstraction, independently of the general safety theorem.
+[Examples.lean](Examples.lean) contains closed named programs and certificates generated from `examples/four.nfj`, a two-by-two nested map and a filter. Lean proves acceptance by kernel reduction with `decide +kernel`. [Witness.lean](Witness.lean) constructs proofs of three actual runs in the abstraction, independently of the general safety theorem.
 
 | Program | Certified depth | Steps to data in the exhibited run |
 |---|---:|---:|
 | `FOUR = <TWICE> TWICE`, then `<<FOUR> INC> 0` | 3 | 18 |
 | `<<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]` | 2 | 16 |
+| `<<Filter> Not> [true,false]` | 1 | 5 |
 
 The witness driver chooses an admissible width for arithmetic. These traces establish reachability of data in the cost semantics. They make no claim about the precise numeral returned. The separate README compass example uses an additional `TWICE` and certifies at depth 3.
 
-The replay tests cover 73 repository inputs, 18 additional cases, four examples and 16 corrupted proposals, including a missing copy of a closure capture. The original prototype test suite also runs. A failed check can be conservative because several possible flows share a slot.
+The replay tests cover 73 repository inputs, 24 additional cases, four examples and 21 corrupted proposals, including a missing copy of a closure capture. The original prototype test suite also runs. A failed check can be conservative because several possible flows share a slot.
+
+## Filter
+
+Both generators accept `Filter` as a value, a partially applied operation or a saturated call.
+The [paid orders](../../examples/paid.nfj) example uses a callback and checks at depth 1.
+
+| Program | Minimum depth | Value |
+|---|---:|---|
+| `<<Filter> Not> []` | 0 | `[]` |
+| `<<Filter> Not> [true,false]` | 1 | `[false]` |
+| `let [x]=<<Filter> Not> [true,false] in [x,x]` | 2 | `[false,false]` |
+
+The last example depends on an item moving from slot 1 to slot 0.
+A checker that leaves each survivor in its original slot can miss the
+second copy. The same issue arises when the survivor is a function.
+
+For a nonempty array the checker charges one level to the items for two
+uses, testing and possible retention. This is a static accounting rule.
+The interpreter can share the underlying values. The predicate and its
+captures follow the `Map` rule, with an extra level when called more than
+once. An empty array requires neither kind of copy. Predicate results go
+into a separate row. They never become elements of the output.
+
+For an input of length $n$, item $i$ (counting from zero) can have $j$
+survivors before it and $r$ after it, where $0\le j\le i$ and $0\le r<n-i$.
+It can therefore occupy slot $j$ in an array of length $j+1+r$.
+The checker considers all lengths from zero to $n$ and checks
+$\binom{n+2}{3}$ possible moves before accounting for the possible values
+at each slot. This cubic cost can matter for wide arrays. It avoids
+enumerating $2^n$ Boolean masks. A predicate that always returns `false`
+still incurs the conservative copy charge.
+
+[`Depth.filter_sound`](Filtering.lean) proves that the pending tests and
+any ordered sublist fit within the original potential. [`Step.preserve`](Steps.lean)
+counts reductions inside the tests and the step releasing the result.
+[`Carry.filterPay`](native-transfer/MapEval.lean) proves the native bound
+using the sublist returned by the actual Boolean selection. A failing test
+or a non-Boolean result can still cause a language error.
+[`minimum_exact`](native-transfer/MinimumDepth.lean) continues to apply
+to the extended Lean generator.
+
+[The integration tests](native-transfer/check_gate.py) try every selection
+of up to six items, compare both generators with the expected output order
+and exercise function values moving into slot zero.
 
 ## Exact boundary
 
-Both depth checkers decline `Filter` and `Fold`. Modelling `Filter` needs a rule for items that change index after selection. The [level-span hierarchy](../level-span/) and the [work and byte checker](../output-size/README.md#filter) cover it.
-
-`Fold` has a different limitation.
+The depth checkers still decline `Fold`.
 A step such as `{[a,x]: [a,a]}` can copy its accumulator exponentially
 many times as the input grows. The [bounded work and size checker](../output-size/README.md#bounded-left-fold)
 instead computes a bound for the specific program and schema.
 
 - The verified input is the named, site-labelled tree `Depth.Expr`. The external Python front end parses text, checks the original stratification and finitary conditions, expands local bindings and infix operators, turns top-level definitions into nested applications, numbers sites, interns keys and replaces literals by sizes. Checking an already supplied JSON request certifies the tree it contains. For source text, [the checked runner](native-transfer/) also requires Lean to verify the structural correspondence with the native parse.
-- The verified execution relation works with sizes and possible control flows. It covers either conditional branch, short-circuiting, object lookup and fallbacks, both evaluation orders, curried maps, captured callbacks and recursive merge. It abstracts concrete scalar answers. Function bodies open on invocation. Errors can stop a run. Certification does not imply successful output or bound a future unchecked call.
+- The verified execution relation works with sizes and possible control flows. It covers either conditional branch, short-circuiting, object lookup and fallbacks, both evaluation orders, curried maps and filters, captured callbacks and recursive merge. It abstracts concrete scalar answers. Function bodies open on invocation. Errors can stop a run. Certification does not imply successful output or bound a future unchecked call.
 - The bound concerns this explicit reduction and cost model. The [native result](native-transfer/Complete.lean) supplies a separate cost model and bounds rendered output. The [primitive theorem](native-transfer/PolynomialWork.lean) covers explicit Lean algorithms. Python evaluation, the external runtime and wall-clock time remain outside these proofs. No theorem claims that Python's original stand-alone `depth.check` is correct on its own, that inference is complete, or that its running time has been mechanised. Use `certified.py` to require Lean's approval.
-- [Accounting.lean](Accounting.lean) contains the earlier abstract accounting result. The main proof uses its weights directly. It does not assume that an execution projects to an accounting trace. The checked proof uses only the ordinary Lean dependencies listed in the log. The two concrete run proofs report no axioms.
+- [Accounting.lean](Accounting.lean) contains the earlier abstract accounting result. The main proof uses its weights directly. It does not assume that an execution projects to an accounting trace. The checked proof uses only the ordinary Lean dependencies listed in the log. The three concrete run proofs report no axioms.
 
 ## Shared files
 

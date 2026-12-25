@@ -27,7 +27,7 @@ def walk (s : Store) (h : H) : E → Dest → T → Batch
     let r := result j h
     let act := loop (port s l) fun x => loop (port s r) fun y => emit (p (numTag h x y))
     act <+> walk s h a l t <+> walk s h b r t
-  | .invoke ..,_,_ => skip  -- runtime only
+  | .screen ..,_,_ | .invoke ..,_,_ => skip  -- runtime only
 
 def distribute (s : Store) (f : T) : Pat → Port → Batch
   | .bind is,xs => loop xs fun a => loop is (dispatchUse f a (1 < is.length))
@@ -59,12 +59,24 @@ def lookupRow (s : Store) (f a : T) :=
   restricted s (.children f) fun r =>
     if r.index = 0 then invoke s r.z a (reply f a) else emit (reply f a r.z)
 
-def mapRow (s : Store) (m : Nat) (f a : T) :=
-  let out := f.array a.w
-  emit (reply f a out) <+> loop (port s (field f 0)) fun g =>
+def callbacks (s : Store) (m : Nat) (f a out : T) :=
+  loop (port s (field f 0)) fun g =>
     loop (List.range (min a.w m)) fun i =>
       let cp := if 1 < a.w then emit (duplicate g (-(i:Int)-1)) else skip
       cp <+> loop (port s (field a i)) fun x => invoke s (a.cb g i) x (field out i)
+
+def mapRow (s : Store) (m : Nat) (f a : T) :=
+  emit (reply f a (f.array a.w)) <+> callbacks s m f a (f.array a.w)
+
+def filterRow (s : Store) (m : Nat) (f a : T) :=
+  let n := min a.w m
+  let widths := loop (List.range (n+1)) fun w => emit (reply f a (f.array w))
+  let moves := loop (List.range n) fun i =>
+    loop (List.range (i+1)) fun j => loop (List.range (n-i)) fun r =>
+      send s (field (a.up 0) i) (field (f.array (j+1+r)) j)
+  widths <+> if 0 < a.w then
+    emit (duplicate a 0) <+> callbacks s m f (a.up 0) (f.mask a.w) <+> moves
+  else skip
 
 def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
   let p := reply f a
@@ -76,6 +88,8 @@ def applyRow (P : Program) (m : Nat) (s : Store) (f a : T) : Batch :=
   | .obj => lookupRow s f a
   | .map => emit (p f.part) <+> emit (field f.part 0 a)
   | .part => if a.k = K.arr then mapRow s m f a else skip
+  | .filter => emit (p f.select) <+> emit (field f.select 0 a)
+  | .select => if a.k = K.arr then filterRow s m f a else skip
   | .cond => if a.k = K.arr ∧ a.w = 3 then send s (field a 1) p <+> send s (field a 2) p else skip
   | .merge =>
     if a.k = K.arr ∧ a.w = 2 then
@@ -124,11 +138,14 @@ theorem is_res (r : Fact) (h : H) : group r = .results h ↔ r.rel = .res ∧ r.
   simp only [lookupRow,Gen.lookupRow,restricted_eq,is_child,invoke_eq]
 
 @[simp] theorem map_eq (m f a) : mapRow (build xs) m f a = Gen.mapRow xs m f a := by
-  simp only [mapRow,Gen.mapRow,field_port,invoke_eq]
+  simp only [mapRow,Gen.mapRow,callbacks,Gen.callbacks,field_port,invoke_eq]
+
+@[simp] theorem filter_eq (m f a) : filterRow (build xs) m f a = Gen.filterRow xs m f a := by
+  simp only [filterRow,Gen.filterRow,callbacks,Gen.callbacks,field_port,invoke_eq,send,Gen.send]
 
 @[simp] theorem apply_eq (P m f a) :
     applyRow P m (build xs) f a = Gen.applyRow P m xs f a := by
-  simp only [applyRow,Gen.applyRow,distribute_eq,walk_eq,lookup_eq,map_eq,
+  simp only [applyRow,Gen.applyRow,distribute_eq,walk_eq,lookup_eq,map_eq,filter_eq,
     send,Gen.send,result_port,field_port]
   cases f.k <;> rfl
 

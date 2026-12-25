@@ -8,6 +8,9 @@ def checkExamples : IO Unit := do
   let cases := [(twice ++ "<TWICE> TWICE",2), (twice ++ "<<TWICE> {x:x+1}> 0",1),
     ("let x=1 in [x,x]",1), ("<<Map> {y:[y,y]}> [1,2]",1),
     ("<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]",2),
+    ("<<Filter> Not> []",0), ("<<Filter> Not> [false]",1),
+    ("<<Filter> Not> <<Filter> Not> [true,false]",2),
+    ("let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]] in {<$f> [false,true]}",2),
     ("let [x,[y,z]]=[1,[2,3]] in [x,y,z]",0),
     ("<({} <Merge> {\"k\":1,x:[x,x]})> \"missing\"",1),
     ("M={\"k\":{\"a\":0}} <Merge> {\"k\":{\"cb\":{y:[y,y]}}}; <<<M> \"k\"> \"cb\"> 4",1),
@@ -24,7 +27,7 @@ def checkExamples : IO Unit := do
           (FastCheck.validate r).isSome == decide (d ≤ k) do
         throw (IO.userError s!"incremental mismatch {text} at {k}")
   unless (Quick.generate "1+" 1).isNone do throw (IO.userError "syntax refusal")
-  IO.println "Checked incremental table order and depth boundaries for 27 runs, plus invalid syntax."
+  IO.println s!"Checked incremental table order and depth boundaries for {cases.length * 3} runs, plus invalid syntax."
 
 def checkEvidence : IO Unit := do
   let some r := Quick.propose "A={\"x\":1}; [<A> \"x\",<A> \"y\"]" 1

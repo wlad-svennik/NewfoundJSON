@@ -572,8 +572,18 @@ Lean proves that the checker accepts exactly the bounds at or above the number i
 At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker
-also accepts `<TWICE> TWICE` and nested uses of `Map`. Its separate
-polynomial fragment currently declines `Filter` and `Fold`.
+also accepts `<TWICE> TWICE`, nested maps and [first-class filters](research/duplication-depth/#filter).
+`Fold` remains outside this fragment.
+
+```sh
+python3 research/duplication-depth/depth.py -e '<<Filter> Not> [true,false]'
+python3 research/duplication-depth/depth.py -e 'let [x]=<<Filter> Not> [true,false] in [x,x]'
+```
+
+These print depths 1 and 2. The filter tests each item and may retain
+it. The second program copies the survivor again. The checker tracks
+the move from input position 1 to output position 0 without evaluating
+the predicate.
 
 The [checked native interpreter](research/duplication-depth/native-transfer/)
 checks a certificate against the same Lean syntax tree it evaluates. At

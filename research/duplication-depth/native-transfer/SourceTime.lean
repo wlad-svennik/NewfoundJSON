@@ -23,7 +23,7 @@ theorem generation_poly (F d) : Polynomial (fun n => maxCost F d n) := by
   apply Polynomial.add (Front.parse_poly F)
   unfold domainLimit domain parsedLimit atomRate limit treePrice buildCost propagationCost
     packingCost Front.lookupRate Depth.Fast.prepareRate Depth.Fast.headerRate
-    Depth.Fast.shapeRate Depth.Fast.useRate inferencePrice roundPrice firePrice callPrice mapPrice
+    Depth.Fast.shapeRate Depth.Fast.useRate inferencePrice roundPrice firePrice callPrice mapPrice filterPrice callbackPrice
     rate joins invokePrice sendPrice scan outPrice packedSize shapeSize entrySize
     tagSize histSize annotation price tableLimit room Depth.envelope capacity tagCount letters
   dsimp only

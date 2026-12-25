@@ -24,14 +24,14 @@ The proof uses the earlier [polynomial predicate](PolynomialWork.lean), generate
 For a native tree of size $p$ after wrapping the top-level definitions, set $m=8(p+1)$. The algorithm restricts site numbers, widths, reserves and the magnitudes of indices to $m$. A history has at most $d$ signed stamps. The finite cover in [FactSpace](FactSpace.lean) has at most
 
 $$
-L=2(m+1),\qquad A=9(m+1)^2(1+L)^d,\qquad U=7A^3 L
+L=2(m+1),\qquad A=11(m+1)^2(1+L)^d,\qquad U=7A^3 L
 $$
 
 possible rows. The two signs of zero can coincide in this upper bound. [`fact_order`](SourceTime.lean) gives $U=O_d((m+1)^{7+3d})$. This counts possible rows, not elapsed time. The executable never constructs the cover.
 
 [Saturate](Saturate.lean) inserts only new legal facts. A changing round strictly increases the size of a duplicate-free table. Within $U+1$ rounds the algorithm reaches an unchanged table. Lean proves that the exhaustion branch is unreachable. [`stable`](GenBound.lean) proves that another round of these rules leaves the final table unchanged. The independent checker still verifies all obligations, including copies that would exceed $d$.
 
-Each round reads the existing facts and applies the rules to the syntax and the demanded calls. [RuleTime](RuleTime.lean) bounds the number of loop visits and candidate facts, including repeated and discarded candidates. Tuple binding filters a table at each pattern child. It avoids enumerating the paths that reach that child. A `Map` iteration is bounded by the source-derived limit on width.
+Each round reads the existing facts and applies the rules to the syntax and the demanded calls. [RuleTime](RuleTime.lean) bounds the number of loop visits and candidate facts, including repeated and discarded candidates. Tuple binding filters a table at each pattern child. It avoids enumerating the paths that reach that child. The source-derived width limit bounds both `Map` and `Filter`. The two additional tag kinds represent `Filter` and a saved predicate. A filter checks the possible output lengths, reuses the callback rules for its tests and propagates [each feasible survivor position](../README.md#filter) into the corresponding output row. The scan for these moves uses three loops bounded by the input width.
 
 [ConvertSize](ConvertSize.lean) bounds the named tree, key list, positions and annotations obtained from the native parse. The converter reserves four bits per decimal integer digit. [PackSize](PackSize.lean) bounds the resulting evidence in the checker's own size measure. This includes the history entries, integer widths and every occurrence in a result list. These bounds distinguish a generated proposal from an arbitrary supplied certificate, which may contain unlimited padding.
 
@@ -51,7 +51,7 @@ python3 checked.py --lean -d 1 -e 'let x=1 in [x,x]'
 
 These return `4`, `[2, 3, 4]` and `[1, 1]`. The first command uses the default limit of 6. Adding `-d 2` to that command or changing the last limit to 0 causes rejection.
 
-The `--lean` option sends only the source and depth to [the compiled runner](FastCLI.lean). Generation and validation exchange an in-memory Lean value. The [incremental implementation](INCREMENTAL.md) produces exactly the same proposals as the reference generator for every input. The default uses the Python worklist. The verification script compares all 98 successful certifications on both paths and tests six invalid inputs to the Lean generator.
+The `--lean` option sends only the source and depth to [the compiled runner](FastCLI.lean). Generation and validation exchange an in-memory Lean value. The [incremental implementation](INCREMENTAL.md) produces exactly the same proposals as the reference generator for every input. The default uses the Python worklist. The verification script compares both paths on the same inputs, including filters, and tests the Lean generator on invalid inputs and insufficient bounds.
 
 [GenTests](GenTests.lean) checks successful fixed points, rejected programs and syntax costs. [VERIFY.txt](VERIFY.txt) records the checks.
 

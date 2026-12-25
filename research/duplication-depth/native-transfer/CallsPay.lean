@@ -38,6 +38,16 @@ theorem dispatchPay {go : Next y x}
       obtain ⟨u,b,r⟩ := beta ck dem vf va eq
       refine weaken (post ((ih _ (.beta eq)).job (by omega) r) ?_) b (by omega)
       rintro ⟨_,_⟩ _ _ k;exact ret k
+  | predicate hk _ h =>
+    obtain ⟨_,k,v⟩ := h
+    cases e : Native.asArray x with
+    | none => rw [dispatch.eq_5,e];exact fail
+    | some z =>
+      obtain ⟨xs,he⟩ := z
+      subst x
+      have ok := Depth.checked ck dem
+      simp only [Depth.audit,hk,decide_eq_true_eq] at ok
+      exact filterPay ck ih (ok va.arrInv.1) k v va le
   | part hk _ h =>
     obtain ⟨_,k,v⟩ := h
     cases e : Native.asArray x with

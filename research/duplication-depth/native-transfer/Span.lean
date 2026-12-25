@@ -9,12 +9,12 @@ def fbSpan : Fallback → Nat
 def modeSpan : Mode → Nat
   | .fields fb => fbSpan fb
   | _ => 0
-theorem binWidth {o} (h : Bin o) : String.utf8ByteSize o ≤ 5 := by
+theorem binWidth {o} (h : Bin o) : String.utf8ByteSize o ≤ 6 := by
   simp [Bin] at h
   rcases h with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
-theorem primWidth {o} (h : Builtin o) : String.utf8ByteSize o ≤ 5 := by
+theorem primWidth {o} (h : Builtin o) : String.utf8ByteSize o ≤ 6 := by
   simp [Builtin] at h
-  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 theorem named {z p} (h : z ∈ names p) : String.utf8ByteSize z ≤ patternWidth p := by
   induction p with
   | hi x | lo x => simp [names] at h;rw [h];exact Nat.le_refl _
@@ -25,13 +25,13 @@ theorem named {z p} (h : z ∈ names p) : String.utf8ByteSize z ≤ patternWidth
     · exact Nat.le_trans (ik a) (Nat.le_max_right _ _)
 
 theorem Shape.widthOK {ρ md u} (sh : Shape L ρ md u x)
-    (cap : L.cap ≤ w) (five : 5 ≤ w)
+    (cap : L.cap ≤ w) (six : 6 ≤ w)
     (h : ∀ z i, (z,i) ∈ u.uses → width (ρ z) ≤ w) :
     width x ≤ w ∧ modeSpan md ≤ w := by
   induction sh with
   | var => exact ⟨h _ _ (.head _),Nat.zero_le _⟩
   | atom a => exact ⟨Nat.le_trans a cap,Nat.zero_le _⟩
-  | prim b => exact ⟨Nat.le_trans (primWidth b) five,Nat.zero_le _⟩
+  | prim b => exact ⟨Nat.le_trans (primWidth b) six,Nat.zero_le _⟩
   | nil | empty => exact ⟨Nat.zero_le _,Nat.zero_le _⟩
   | @lam p q i b ρ r hp _ hc _ ih =>
     have pp := Nat.le_trans hc.2.2 cap
@@ -48,7 +48,7 @@ theorem Shape.widthOK {ρ md u} (sh : Shape L ρ md u x)
     exact ⟨Nat.zero_le _,this⟩
   | neg _ ih =>
     have := (ih fun z j hj => h z j (List.mem_append_left _ hj)).1
-    exact ⟨Nat.max_le.mpr ⟨Nat.le_trans (by decide : "neg".utf8ByteSize ≤ 5) five,this⟩,Nat.zero_le _⟩
+    exact ⟨Nat.max_le.mpr ⟨Nat.le_trans (by decide : "neg".utf8ByteSize ≤ 6) six,this⟩,Nat.zero_le _⟩
   | app _ _ ia ib | bin _ _ _ ia ib | field _ _ _ ia ib | item _ _ ia ib =>
     have pa := (ia fun z j hj => h z j (List.mem_append_left _ hj)).1
     have pb := ib fun z j hj => h z j (List.mem_append_right _ hj)
@@ -88,6 +88,11 @@ theorem Val.span {K} (h : Val L c t x m) (a : L.cap ≤ K) (b : m ≤ K) :
       have := byteLe s
       rw [width];unfold chunk at ksz;omega
     | prim op _ => exact Nat.le_trans (primWidth op) (by omega)
+    | predicate _ _ r =>
+      obtain ⟨_,_,v⟩ := r
+      have := ih _ (by omega) v (by omega)
+      have six : "Filter".utf8ByteSize = 6 := rfl
+      simp only [width,six];omega
     | part _ _ r =>
       obtain ⟨_,_,v⟩ := r
       have := ih _ (by omega) v (by omega)

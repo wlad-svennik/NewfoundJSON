@@ -1,4 +1,5 @@
 """Integration checks for the executable transfer theorem, including bad proposals."""
+from itertools import product
 from pathlib import Path
 import json
 import sys
@@ -28,6 +29,9 @@ def check_cli(binary):
         ([HERE.parent / "examples/four.nfj"], 3),
         (["-e", "1/0"], 0), (["-d", "0", "-e", "1"], 0),
         (["-e", "let x=1 in [x,x]"], 1),
+        (["-e", "<<Filter> Not> []"], 0),
+        ([depth.REPO / "examples/paid.nfj"], 1),
+        (["-e", "let [x]=<<Filter> Not> [true,false] in [x,x]"], 2),
         (["--depth", "7", "-e", seven], 7),
     ]:
         result = subprocess.check_output([binary, "--infer", *args], text=True)
@@ -39,6 +43,40 @@ def check_cli(binary):
     print("Native file, expression, depth limits and malformed arguments passed.")
 
 
+def check_filters(build, stream):
+    """Check inferred depths and actual survivor order against an independent oracle."""
+    cases = []
+    for n in range(7):
+        for mask in product([False, True], repeat=n):
+            rows = [{"ok": keep, "slot": i} for i, keep in enumerate(mask)]
+            slots = [i for i, keep in enumerate(mask) if keep]
+            src = '<<Map> {x:<x> "slot"}> <<Filter> {x:<x> "ok"}> ' + json.dumps(rows)
+            cases.append((src, slots))
+            if len(slots) == 1:
+                # A different function can reach slot zero for each singleton mask.
+                pairs = [f"[{json.dumps(keep)},{{x:x+{i}}}]" for i, keep in enumerate(mask)]
+                src = ("let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [" +
+                       ",".join(pairs) + "] in {<$f> 20}")
+                cases.append((src, 20 + slots[0]))
+            if 1 <= n <= 4:
+                for k in (1, 2):
+                    cases.append(("<<Filter> Not> " * k + json.dumps(mask),
+                                  [False] * mask.count(False)))
+    inputs = [[depth.check(s, 6), s] for s, _ in cases]
+    predicted = stream("--infer-stream", [[6, s] for _, s in inputs])
+    generated = stream("--stream", inputs)
+    external = run_batch([propose(s, d) for d, s in inputs], build)
+    for (s, value), (d, _), pred, got, other in zip(
+            cases, inputs, predicted, generated, external, strict=True):
+        if pred != {"minimum": d} or got != other or json.loads(got["value"]) != value:
+            raise AssertionError((s, d, value, pred, got, other))
+    lower = [[d-1, s] for d, s in inputs if d]
+    if stream("--check-stream", lower) != [{"certified": False}] * len(lower):
+        raise AssertionError("Filter accepted below its inferred minimum")
+    print(f"{len(cases)} generated filters matched both producers and expected outputs, "
+          f"{len(lower)} lower depth limits rejected.")
+
+
 def check(build):
     if not (build / "nfj-depth").is_file():
         raise RuntimeError("Build the compiled checker with verify.sh --keep")
@@ -46,7 +84,22 @@ def check(build):
     repo = depth.REPO
     four = (HERE.parent / "examples/four.nfj").read_text()
     sources = json.loads((repo / "native/programs.json").read_text())
-    sources += [four, (HERE.parent / "examples/grid.nfj").read_text(),
+    moved = "let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,"
+    sources += [
+                "Filter", "<Filter> Not", "Filter={x:x+1}; <Filter> 1",
+                "F=Filter; <<F> Not> [false]", (repo / "examples/paid.nfj").read_text(),
+                "<<Filter> {x:1/0}> []", "<<Filter> {x:1/0}> [1]", "<<Filter> {x:x}> [0]",
+                "<<Filter> Not> [<3> 2]", "let a=[<3> 2] in [a,<<Filter> Not> a]",
+                "<<Filter> Not> [true,true]", "<<Filter> {x:x <GT> 0}> [3,0,3,-2,4]",
+                '<<Filter> {"a":true,"b":false}> ["a","b"]',
+                "let [x]=<<Filter> Not> [true,false] in [x,x]",
+                "<<Filter> Not> <<Filter> Not> [true,false]",
+                "<<Map> <Filter> Not> [[true,false],[false]]",
+                "F=<Filter> Not; [<F> [false,true],<F> [false]]",
+                "let k=3; k=k*k in <<Filter> {x:x <GT> k}> [2,12]",
+                moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}",
+                moved + "<Filter> Not]] in {<$f> [false,true]}",
+                four, (HERE.parent / "examples/grid.nfj").read_text(),
                 (repo / "examples/failover.nfj").read_text(),
                 (repo / "examples/overlay.nfj").read_text(),
                 "AT1={$f:{<$f> 1}}; <AT1> {n:n+1}",
@@ -72,6 +125,10 @@ def check(build):
     bad = propose('1',0)
     bad['source']['atom']['bits'] = 1000000
     invalid.append(bad)
+    bad = propose('<<Filter> {x:<x> "ok"}> [{"ok":false},{"ok":true}]', 1)
+    items, = [v for (t, _), v in bad["evidence"]["kids"] if t["k"] == "arr" and t["w"] == 1]
+    items.remove(max(items, key=lambda t: t["site"]))
+    invalid.append(bad)
     # A literal of the same class can change. Evaluation must use the native payload.
     changed = dict(propose('1',0), text='7')
     replies = run_batch(valid + invalid + [changed], build)
@@ -94,7 +151,8 @@ def check(build):
     print(f"{len(valid)} checked runs matched, {len(invalid)} invalid requests rejected, "
           "native payload substitution passed.")
 
-    rejected = [[6, "Filter"], [6, "F=Filter; <<F> Not> [false]"],
+    rejected = [[0, "<<Filter> Not> [true]"], [1, "<<Filter> {x:x == x}> [1]"],
+                [1, moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}"],
                 [6, "Fold"], [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
@@ -110,7 +168,7 @@ def check(build):
     if run_batch(sub, build, interpreted=True) != run_batch(sub, build):
         raise AssertionError("fallback certificate replay")
     replay_count = len(sub)
-    sub = [[3, four], [1, "<<Map> {x:x}> [0,1]"], *rejected]
+    sub = [[3, four], [1, "<<Map> {x:x}> [0,1]"], [1, "<<Filter> Not> [true,false]"], *rejected]
     if run_batch(sub, build, lean_generator=True, interpreted=True) != run_batch(
             sub, build, lean_generator=True):
         raise AssertionError("fallback generation")
@@ -120,6 +178,7 @@ def check(build):
         out = subprocess.check_output([str(build / "nfj-depth"), flag], input=data.encode("utf-8"))
         return [json.loads(line) for line in out.splitlines()]
 
+    check_filters(build, stream)
     if stream("--stream", pairs + rejected) != result:
         raise AssertionError("streaming execution")
     # A certified expression can fail when evaluated. Never evaluate in check-only mode.

@@ -7,6 +7,9 @@ def examples : IO Unit := do
     ("A=1; B={x:A}; [B,B]",1), ("<{\"x\":true,z:z}> \"absent\"",0),
     ("<<Map> {x:x+1}> [1,2,3]",1), ("<<Map> {x:x}> []",0),
     ("<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]",2),
+    ("<<Filter> Not> []",0), ("F=Filter; <<F> Not> [false,true]",1),
+    ("<<Map> <Filter> Not> [[true,false],[false]]",2),
+    ("let [x]=<<Filter> Not> [true,false] in [x,x]",2),
     ("<3> 4",0), ("1/0",0)]
   for (s,d) in good do
     let some r := generate s d | throw (IO.userError s!"failed to generate {s}")
@@ -19,6 +22,7 @@ def examples : IO Unit := do
     let db := dataBase d y
     unless step m d f db == db do throw (IO.userError "unstable result")
   let bad := [("let x=3 in [x,x]",0), ("<<Map> {x:x}> [1,2]",0),
+              ("<<Filter> Not> [true]",0), ("<<Filter> {x:x == x}> [0]",1),
               ("let x=2; x=x*x; x=x*x in x",1), ("x",1),("1+",3)]
   for (s,d) in bad do
     if (generate s d).isSome then throw (IO.userError s!"unexpected certificate {s}")

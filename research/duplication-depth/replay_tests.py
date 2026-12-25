@@ -14,7 +14,12 @@ def tests():
     ex = {p.stem: p.read_text() for p in (shared/'failover.nfj', local/'four.nfj',
                                            local/'grid.nfj', shared/'overlay.nfj')}
     repo = json.loads((depth.REPO/'native'/'programs.json').read_text())
+    filtered = '<<Filter> {x:<x> "ok"}> [{"ok":false},{"ok":true}]'
     extra=[
+        filtered, (shared/'paid.nfj').read_text(),
+        '<<Filter> Not> []', '<<Filter> {x:1/0}> [1,2]',
+        '<<Filter> Not> <<Filter> Not> [true,false]',
+        'let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]] in {<$f> [false,true]}',
         'let x=3; x=x+1 in x',
         'let x=2; [x,y]=[x,x] in [x,y,y]',
         'let x=5 in [{x:x},x]',
@@ -56,6 +61,21 @@ def tests():
     # The only scalar duplication here is inside a closure copied by Map.
     e=damage('hidden capture','let x=3 in <<Map> {y:{z:x}}> [1,2]')
     e['copies']=[(t,i) for t,i in e['copies'] if t['k']!='scalar']
+    e = damage('missing filter split', filtered)
+    e['copies'] = [(t, j) for t, j in e['copies'] if t['k'] != 'arr']
+    e = damage('missing predicate call', filtered)
+    e['answers'] = [row for row in e['answers'] if row[0][0]['k'] != 'lam']
+    e = damage('missing mask', filtered)
+    e['kids'] = [row for row in e['kids'] if row[0][0]['k'] != 'filter']
+    e = damage('missing empty result', filtered)
+    for (f, _), values in e['answers']:
+        if f['k'] == 'select':
+            values[:] = [t for t in values if t['w'] != 0]
+    e = damage('missing survivor move', filtered)
+    # Only omit the later object from the width-one array.
+    values, = [v for (t, i), v in e['kids'] if t['k'] == 'arr' and t['w'] == 1]
+    assert len(values) == 2
+    values.remove(max(values, key=lambda t: t['site']))
     # No inference data is changed in these source-only edits.
     damage('changed binding')
     bad['changed binding']['source']['app']['f']['lam']['p']['name']['x']='other'

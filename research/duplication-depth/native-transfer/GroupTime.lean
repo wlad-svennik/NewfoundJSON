@@ -94,6 +94,12 @@ theorem walk_time (h : Bound ev n) (g e r) :
           loop n (loop n 1) := each_le (h.res _ _) (fun _ _ => each_le (h.res _ _) (fun _ _ => Nat.le_refl _))
       simp only [walk,both,one,cells,Nat.mul_add,Nat.mul_one]
       simp only [x,y,one] at e q u v;unfold walkRate at *;omega
+  | screen t a b ih ik =>
+    cases r with
+    | row => exact Nat.le_trans lo (Nat.le_mul_of_pos_right _ (by simp [cells];omega))
+    | one p =>
+      have x := ih (.row t);have z := ik (.one p)
+      simp only [walk,both,one,cells,Nat.mul_add,Nat.mul_one];unfold walkRate at *;omega
   | invoke t u a b ih ik =>
     cases r with
     | row => exact Nat.le_trans lo (Nat.le_mul_of_pos_right _ (by simp [cells];omega))

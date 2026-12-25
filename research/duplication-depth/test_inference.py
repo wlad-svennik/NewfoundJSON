@@ -2,7 +2,7 @@
 from itertools import product
 import unittest
 
-from depth import Analysis, Tag, scalar
+from depth import Analysis, Tag, scalar, nf
 from export import parse
 from compare_inference import sparse
 
@@ -61,6 +61,24 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(a.facts[copy, None], {scalar(1)})
         self.assertEqual(a.facts[answer], {scalar(2)})
         self.assertIn(("call", scalar(1), scalar(0)), a.done)
+
+    def test_filter_positions_against_every_sublist(self):
+        for n in range(7):
+            # Distinct object sites keep this test sensitive to impossible moves.
+            a = Analysis(parse("<<Filter> {x:true}> [" + ",".join(["{}"] * n) + "]"), 1)
+            a.run()
+            items = [Tag("O", i, (0,)) for i, e in enumerate(a.sites)
+                     if isinstance(e, nf.Obj)]
+            self.assertEqual(len(items), n)
+            expected = {}
+            for mask in product([False, True], repeat=n):
+                ys = [x for x, keep in zip(items, mask) if keep]
+                for j, x in enumerate(ys):
+                    expected.setdefault((len(ys), j), set()).add(x)
+            root = a.facts["R", a.number[id(a.program.expr)], ()]
+            self.assertEqual({t.width for t in root}, set(range(n + 1)))
+            actual = {(t.width, j): a.facts[t, j] for t in root for j in range(t.width)}
+            self.assertEqual(actual, expected)
 
     def test_disjoint_keys(self):
         n = 64

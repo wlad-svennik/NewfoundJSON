@@ -19,6 +19,9 @@ theorem Val.stable (h : Val L c t x m) : Stable x := by
     have w := wpos c t.h.length
     cases h.view with
     | lit | prim => intro; rfl
+    | predicate _ _ r =>
+      obtain ⟨_,_,v⟩ := r
+      intro d; exact congrArg (E.ap (.fn "Filter")) (ih _ (by omega) v d)
     | part _ _ r =>
       obtain ⟨_,_,v⟩ := r
       intro d; exact congrArg (E.ap (.fn "Map")) (ih _ (by omega) v d)
@@ -74,6 +77,10 @@ theorem Val.copy (ck : Depth.copiesOK c) (h : Val L c t x m) {j : Int} (cp : Dep
     cases h.view with
     | lit k a b d => exact ⟨_,by rw [← Nat.mul_assoc];exact Nat.mul_le_mul_right _ fac,V.pack (.lit k a b d)⟩
     | prim b k => exact ⟨_,fac,V.pack (.prim b k)⟩
+    | @predicate t x n k ok r =>
+      obtain ⟨u,b,h⟩ := shiftAt ck cp ok r fun v => ih _ (by omega) v
+      exact ⟨_,by rw [Nat.mul_add]; exact Nat.add_le_add fac b,
+        V.pack (.predicate k (Depth.cpAllowed ok) h)⟩
     | @part t x n k ok r =>
       obtain ⟨u,b,h⟩ := shiftAt ck cp ok r fun v => ih _ (by omega) v
       exact ⟨_,by rw [Nat.mul_add]; exact Nat.add_le_add fac b,

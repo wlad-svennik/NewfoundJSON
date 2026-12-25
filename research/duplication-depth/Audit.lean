@@ -13,6 +13,8 @@ def walk (c : C) (g : Env) : E → Target → Test
   | .app i j h a b,.one p =>
       let test := each (c.res i h) fun f => each (c.res j h) fun x => link c f x p
       (test &&&? walk c g a (.one (c.res i h))) &&&? walk c g b (.one (c.res j h))
+  | .screen t tests out,.one p =>
+      (one (decide (t.h.length ≤ c.d)) &&&? walk c g tests (.row t)) &&&? walk c g out (.one p)
   | .invoke x y a b,.one p =>
       (link c x y p &&&? walk c g a (.one [x])) &&&? walk c g b (.one [y])
   | .arith i j h a b,.one p =>
@@ -52,6 +54,8 @@ def call (P : Program) (ev : Evidence) (f a : T) : Test :=
     if i = 0 then link c g a r else one (decide (g ∈ r))
   | .map => one (decide (StartOK c f a))
   | .part => if a.k = .arr then iterate c f a else one true
+  | .filter => one (decide (FilterStart c f a))
+  | .select => if a.k = .arr then screen c f a else one true
   | .cond => if a.k = .arr ∧ a.w = 3 then sub (c.kid a 1) r &&&? sub (c.kid a 2) r else one true
   | .merge => if a.k = .arr ∧ a.w = 2 then
       each (c.kid a 0) fun x => each (c.kid a 1) fun y =>
@@ -83,6 +87,7 @@ theorem call_ok (P ev f a) : (call P ev f a).ok = audit P ev.table f a := by
   · split
     · rename_i h; simp only [each_ok,one_ok,decide_eq_true_eq,h.1,h.2,true_implies]
     · simp_all [and_imp]
+  · split <;> simp [*]
 
 def verify (s : Source) (d : Nat) (ev : Evidence) : Test :=
   let c := ev.table

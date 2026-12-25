@@ -15,6 +15,7 @@ theorem valuePay {h : CallsEnd x} (ih : Down L c B (children _ h)) (le : m ≤ B
   cases v.view with
   | lit | prim | lam =>
     rw [unfoldE]; exact ⟨single sz,_,Nat.le_refl _,by change 1 + _ ≤ _;omega,_,k,v⟩
+  | predicate hk ok a => exact predicatePay ih le k hk ok a
   | part hk ok a => exact partPay ih le k hk ok a
   | array hk len tw s =>
     rw [unfoldE];exact payArray ih k hk len tw le (s.mono fun _ _ _ h => ⟨h.1,.done h.2⟩)

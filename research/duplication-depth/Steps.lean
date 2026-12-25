@@ -16,6 +16,8 @@ inductive Step (P : Program) : E → E → Prop where
       Step P (.app i j h (.node f x fs) (.node a y ys)) z
   | mapped : Call P f x fs a y ys z →
       Step P (.invoke f a (.node f x fs) (.node a y ys)) z
+  | testing : Step P a b → Step P (.screen t a r) (.screen t b r)
+  | release : a.data = true → Step P (.screen t a r) r
   | scalar : z ≤ 1+x+y →
       Step P (.arith i j h (.node a x fs) (.node b y gs)) (.node (numTag h a b) z .nil)
 
@@ -64,7 +66,13 @@ theorem Step.preserve (ck : Checks P c) (s : Step P u v) {z}
       obtain ⟨⟨k,fit⟩,ga⟩ := node_ok.mp g
       obtain ⟨gb,l⟩ := ih ga
       exact ⟨node_ok.mpr ⟨⟨k,by unfold fits; rw [s.layout ga]; exact fit⟩,gb⟩,by simp only [μ]; omega⟩
-  | func _ ih | left _ ih =>
+  | release =>
+    cases z with
+    | row => simp [Good,valid] at g
+    | one =>
+      simp only [Good,valid,Bool.and_eq_true] at g
+      exact ⟨g.2,by simp only [μ];omega⟩
+  | func _ ih | left _ ih | testing _ ih =>
     cases z with
     | row => simp [Good,valid] at g
     | one =>

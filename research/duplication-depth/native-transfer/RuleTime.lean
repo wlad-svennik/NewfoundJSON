@@ -36,7 +36,7 @@ theorem pairs_le {p q} {k : T → T → Batch} (l : s.length ≤ n)
 theorem walk_le (l : s.length ≤ n) (h a p t) (size : cells a ≤ n) :
     (walk s h a p t).ticks ≤ rate n*cells a := by
   induction a generalizing p t with
-  | nil | invoke => simp only [walk,ticks_skip,cells,Nat.mul_add,Nat.mul_one];unfold rate;omega
+  | nil | invoke | screen => simp only [walk,ticks_skip,cells,Nat.mul_add,Nat.mul_one];unfold rate;omega
   | hole i =>
     simp only [walk,cells,Nat.mul_one,rate]
     have := send_le l (result i h) p;omega
@@ -94,16 +94,17 @@ theorem dist_le (l : s.length ≤ n) (f) (p : Pat) (xs : Port) (size : p.raw ≤
     simp only [distribute,ticks_join,Pat.raw,Nat.mul_add,Nat.mul_one]
     unfold rate at *;omega
 
-def mapPrice (n : Nat) := 2+scan n (scan n (2+scan n (invokePrice n)))
+def callbackPrice (n : Nat) := scan n (scan n (2+scan n (invokePrice n)))
+def mapPrice (n : Nat) := 2+callbackPrice n
+def filterPrice (n : Nat) :=
+  1+scan (n+1) 1+(2+(1+callbackPrice n+scan n (scan n (scan n (sendPrice n)))))
 def callPrice (n : Nat) :=
-  10+rate n*n+2*sendPrice n+scan n (invokePrice n)+mapPrice n+scan n (scan n 3)
+  10+rate n*n+2*sendPrice n+scan n (invokePrice n)+mapPrice n+filterPrice n+scan n (scan n 3)
 def firePrice (n : Nat) := callPrice n + scan n 3 + scan n (2+sendPrice n)
 def roundPrice (n : Nat) := 1+rate n*n+scan n (firePrice n)
 
-theorem map_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
-    (mapRow s m f a).ticks ≤ mapPrice n := by
-  simp only [mapRow,mapPrice,ticks_join,ticks_emit]
-  apply Nat.add_le_add_left
+theorem callbacks_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a out) :
+    (callbacks s m f a out).ticks ≤ callbackPrice n := by
   apply scan_le (port_le l _)
   intro g
   apply scan_le (by rw [List.length_range];omega)
@@ -111,12 +112,37 @@ theorem map_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
   rw [ticks_join]
   exact Nat.add_le_add (by split <;> simp) (scan_le (port_le l _) (fun x => invoke_le l _ x _))
 
+theorem map_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
+    (mapRow s m f a).ticks ≤ mapPrice n :=
+  Nat.add_le_add_left (callbacks_le l h _ _ _) 2
+
+theorem filter_le (l : s.length ≤ n) {m} (h : m ≤ n) (f a) :
+    (filterRow s m f a).ticks ≤ filterPrice n := by
+  simp only [filterRow,filterPrice,ticks_join]
+  apply Nat.add_le_add
+  · apply Nat.add_le_add_left
+    apply scan_le (by rw [List.length_range];omega)
+    exact fun _ => Nat.le_refl _
+  split
+  · simp only [ticks_join,ticks_emit]
+    apply Nat.add_le_add_left
+    apply Nat.add_le_add (Nat.add_le_add_left (callbacks_le l h _ _ _) _)
+    apply loop_le (by rw [List.length_range];omega)
+    intro i hi
+    have := List.mem_range.mp hi
+    apply scan_le (by rw [List.length_range];omega)
+    intro j
+    apply scan_le (by rw [List.length_range];omega)
+    exact fun r => send_le l _ _
+  · rw [ticks_skip];omega
+
 theorem row_le (l : s.length ≤ n) {m} (h : m ≤ n) (pos : 1 ≤ n) (P : Program)
     (code : ∀ i, codeMass (P i) ≤ n) (f a) :
     (applyRow P m s f a).ticks ≤ callPrice n := by
   have send1 := send_le l (field a 1) (reply f a)
   have send2 := send_le l (field a 2) (reply f a)
   have map := map_le l h f a
+  have filt := filter_le l h f a
   have tab : (lookupRow s f a).ticks ≤ scan n (invokePrice n) := by
     apply scan_le l
     intro r

@@ -308,4 +308,68 @@ theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.l
 #print axioms accepted
 #print axioms terminates
 end Cells
+namespace Filtered
+def src : Expr := (.app 1 (.app 2 (.prim 3 .filter) (.prim 4 .test)) (.array 5 2 (.cell 0 (.atom 6 0) (.cell 1 (.atom 7 0) .nil))))
+def ev : Evidence := ⟨2,1,[0, 1],[
+  ⟨⟨2,[]⟩,[
+  ⟨.select,3,[],0⟩]⟩,
+  ⟨⟨5,[]⟩,[
+  ⟨.arr,5,[],2⟩]⟩,
+  ⟨⟨3,[]⟩,[
+  ⟨.filter,3,[],0⟩]⟩,
+  ⟨⟨4,[]⟩,[
+  ⟨.test,4,[],0⟩]⟩,
+  ⟨⟨6,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨7,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨1,[]⟩,[
+  ⟨.arr,3,[],0⟩,
+  ⟨.arr,3,[],1⟩,
+  ⟨.arr,3,[],2⟩]⟩],[
+  ⟨⟨⟨.select,3,[],0⟩,0⟩,[
+  ⟨.test,4,[],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[0],2⟩,0⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,5,[0],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[],1⟩,0⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[],2⟩,0⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.filter,3,[],2⟩,0⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.filter,3,[],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩],[
+  ⟨⟨⟨.filter,3,[],0⟩,⟨.test,4,[],0⟩⟩,[
+  ⟨.select,3,[],0⟩]⟩,
+  ⟨⟨⟨.test,4,[-1],0⟩,⟨.scalar,0,[0],0⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.test,4,[-2],0⟩,⟨.scalar,0,[0],0⟩⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.select,3,[],0⟩,⟨.arr,5,[],2⟩⟩,[
+  ⟨.arr,3,[],0⟩,
+  ⟨.arr,3,[],1⟩,
+  ⟨.arr,3,[],2⟩]⟩],[
+  ⟨⟨.arr,5,[],2⟩,0⟩,
+  ⟨⟨.test,4,[],0⟩,-1⟩,
+  ⟨⟨.test,4,[],0⟩,-2⟩,
+  ⟨⟨.scalar,0,[],0⟩,0⟩],[
+  ],[
+  ],[
+  ⟨.arr,3,[],0⟩,
+  ⟨.arr,3,[],1⟩,
+  ⟨.arr,3,[],2⟩]⟩
+theorem accepted : check src 1 ev = true := by decide +kernel
+theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.label []) :=
+  (check_sound accepted).1
+#print axioms accepted
+#print axioms terminates
+end Filtered
 end Depth

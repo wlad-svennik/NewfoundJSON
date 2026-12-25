@@ -1,11 +1,12 @@
 import Accounting
 /- The cost semantics is at the labelled, closure-converted AST boundary.
    Node payloads count integer bits. Function and field names are interned.
-   History symbols are positive for uses and negative for map positions. -/
+   History symbols are positive for uses and negative for iterator positions.
+   Zero marks the split between testing an item and retaining it. -/
 namespace Depth
 abbrev H := List Int
 inductive K where
-  | scalar | lam | obj | arr | map | part | cond | merge | test
+  | scalar | lam | obj | arr | map | part | cond | merge | test | filter | select
   deriving DecidableEq, Repr
 structure T where
   k : K
@@ -23,6 +24,9 @@ def T.up (t : T) (j : Int) := t.atH (j :: t.h)
 @[simp] theorem T.up_len (t : T) (j) : (t.up j).h.length = t.h.length + 1 := by simp [T.up]
 def T.pad (t : T) := if t.k = .lam then t.w else 0
 def T.part (t : T) := {t with k := K.part, w := 0}
+def T.select (t : T) := {t with k := K.select, w := 0}
+-- Predicate results occupy a separate row, never a result element.
+def T.mask (t : T) (w : Nat) := {t with k := K.filter, w := w}
 def T.array (t : T) (w : Nat) := {t with k := K.arr, w := w}
 def T.cb (a g : T) (i : Nat) := if 1 < a.w then g.up (-(i:Int)-1) else g
 
@@ -36,6 +40,7 @@ inductive E where
   | node (t : T) (bits : Nat) (fields : E)
   | app (i j : Nat) (h : H) (f a : E)
   | invoke (x y : T) (u v : E)
+  | screen (mask : T) (tests out : E)
   | arith (i j : Nat) (h : H) (a b : E)
   deriving Repr
 
@@ -46,6 +51,7 @@ def E.label (h : H) : E → E
   | .node t b fs => .node (t.atH h) b (fs.label h)
   | .app i j _ f a => .app i j h (f.label h) (a.label h)
   | .invoke x y a b => .invoke x y (a.label h) (b.label h)
+  | .screen t a b => .screen (t.atH h) (a.label h) (b.label h)
   | .arith i j _ a b => .arith i j h (a.label h) (b.label h)
 
 def E.copy (j : Int) : E → E
@@ -67,7 +73,7 @@ def E.units : E → Nat
   | .hole _ | .nil => 0
   | .pair _ x y => x.units + y.units
   | .node t b fs => 1 + t.pad + b + fs.units
-  | .invoke _ _ x y | .app _ _ _ x y | .arith _ _ _ x y => 1 + x.units + y.units
+  | .screen _ x y | .invoke _ _ x y | .app _ _ _ x y | .arith _ _ _ x y => 1 + x.units + y.units
 
 inductive Pat where
   | bind (uses : List Nat)
@@ -136,6 +142,8 @@ def valid (c : C) (g : Env) : E → Target → Bool
     (decide (applies c i j h p) && valid c g a (.one (c.res i h))) && valid c g b (.one (c.res j h))
   | .invoke x y a b, .one p =>
     (decide (c.link x y p) && valid c g a (.one [x])) && valid c g b (.one [y])
+  | .screen t tests out, .one p =>
+    (decide (t.h.length ≤ c.d) && valid c g tests (.row t)) && valid c g out (.one p)
   | .arith i j h a b, .one p =>
     (decide (numbers c i j h p) && valid c g a (.one (c.res i h))) && valid c g b (.one (c.res j h))
   | _, _ => false
@@ -155,10 +163,11 @@ abbrev val (t : T) (b : Nat) (xs : E) : E := .node t b xs
       valid c g r (.row t) = true := by simp [valid]
 
 theorem widen {c e p q} (h : Has c e p) (s : C.sub p q) : Has c e q := by
-  cases e <;> simp [Has, Good, valid, applies, numbers, C.link, C.sub] at *
+  induction e <;> simp [Has, Good, valid, applies, numbers, C.link, C.sub] at *
   · exact ⟨⟨s _ h.1.1,h.1.2⟩,h.2⟩
   · exact ⟨⟨fun f hf a ha => ⟨(h.1.1 f hf a ha).1, fun t ht => s t ((h.1.1 f hf a ha).2 t ht)⟩, h.1.2⟩, h.2⟩
   · exact ⟨⟨⟨h.1.1.1,fun t ht => s _ (h.1.1.2 t ht)⟩,h.1.2⟩,h.2⟩
+  · exact ⟨h.1,by apply_assumption; exact h.2⟩
   · exact ⟨⟨⟨h.1.1.1,fun f hf a ha => s _ (h.1.1.2 f hf a ha)⟩, h.1.2⟩, h.2⟩
 
 def W (c : C) (i : Nat) := (c.n+1) * Duplication.weight c.n c.d i
@@ -167,7 +176,7 @@ def μ (c : C) : E → Nat
   | .hole _ | .nil => 0
   | .pair _ x y => μ c x + μ c y
   | .node t b fs => (1 + t.pad + b) * W c t.h.length + μ c fs
-  | .invoke _ _ x y | .app _ _ _ x y | .arith _ _ _ x y => 1 + μ c x + μ c y
+  | .screen _ x y | .invoke _ _ x y | .app _ _ _ x y | .arith _ _ _ x y => 1 + μ c x + μ c y
 
 theorem Wpos (c : C) (i : Nat) : c.n+1 ≤ W c i :=
   Nat.le_trans (by simp : c.n+1 ≤ (c.n+1) * 1) (Nat.mul_le_mul_left _ (Duplication.positive _ _ _))

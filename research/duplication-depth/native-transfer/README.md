@@ -27,6 +27,15 @@ The optional `-d N` flag sets the maximum duplication depth for a single program
 
 The build always starts in a fresh directory. The `--keep` option saves the resulting Lean modules and the compiled `.build/nfj-depth` executable. Use `--check-stream` on that executable to certify multiple programs in one process. Rebuild after changing the sources. The runner reads a file or standard input as UTF-8 without converting line endings. It can also take an expression with `-e`.
 
+To run the paid-orders filter with the compiled checker, use the following commands from the same directory.
+
+```sh
+native-transfer/.build/nfj-depth --infer ../../examples/paid.nfj
+native-transfer/.build/nfj-depth -d 1 ../../examples/paid.nfj
+```
+
+The first prints `1`. The second returns orders 17 and 23. [The filter proof](MapEval.lean) accounts for the predicate calls and uses the native selection proof to bound the survivors at their new positions.
+
 ## Why the certificate applies to this program
 
 Consider `let x=3*3 in (x*x)*x`. The last multiplication receives `81` and `9`. A count of syntax nodes alone cannot distinguish those operands from integers with thousands of digits.

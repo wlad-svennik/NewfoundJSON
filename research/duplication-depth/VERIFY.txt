@@ -7,6 +7,8 @@ Checking Copy
 Checking Fill
 Checking Binding
 Checking Mapping
+Checking Filtering
+'Depth.filter_sound' depends on axioms: [propext, Quot.sound]
 Checking Merge
 Checking Dispatch
 Checking Steps
@@ -36,20 +38,23 @@ Checking Examples
 'Depth.Four.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Witness
+'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms
 ----------------------------------------------------------------------
-Ran 21 tests in 0.385s
+Ran 27 tests in 1.047s
 
 OK
 failover: VERIFIED d=2 size=108
 four: VERIFIED d=3 size=33
 grid: VERIFIED d=3 size=61
 overlay: VERIFIED d=2 size=289
-73 repository inputs, 18 additional checks, 4 examples passed
-Depths: [(0, 62), (1, 13), (2, 9), (3, 8), (4, 1), (6, 2)]
-16 invalid proposals rejected: no calls, missing root, missing copies, missing free slots, bad callback, merge omission, insufficient width, inflated width, depth mismatch, depth overflow, false zero-depth claim, hidden capture, changed binding, false array width, bad site, more uses
+73 repository inputs, 24 additional checks, 4 examples passed
+Depths: [(0, 63), (1, 16), (2, 11), (3, 8), (4, 1), (6, 2)]
+21 invalid proposals rejected: no calls, missing root, missing copies, missing free slots, bad callback, merge omission, insufficient width, inflated width, depth mismatch, depth overflow, false zero-depth claim, hidden capture, missing filter split, missing predicate call, missing mask, missing empty result, missing survivor move, changed binding, false array width, bad site, more uses
 2 oversized programs rejected before execution
 VERIFIED d=3 size=33
 VERIFIED d=3 size=61

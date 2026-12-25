@@ -21,7 +21,7 @@ if grep -Enw 'sorry|admit|axiom|native_decide|unsafe' -- *.lean; then
 fi
 # Compile all inputs from source. No previously built repository module is on LEAN_PATH.
 cp "$native"/../lean/NewfoundJSON.lean "$native"/*.lean "$tmp/"
-core=(Accounting Model Copy Fill Binding Mapping Merge Dispatch Steps Theorem Integers Wire Meter Queries PatternAudit Audit)
+core=(Accounting Model Copy Fill Binding Mapping Filtering Merge Dispatch Steps Theorem Integers Wire Meter Queries PatternAudit Audit)
 for name in "${core[@]}"; do cp "$depth/$name.lean" "$tmp/"; done
 # The native and depth projects both have a module named Named.
 cp "$depth/Named.lean" "$tmp/DepthNamed.lean"

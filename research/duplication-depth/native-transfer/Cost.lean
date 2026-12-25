@@ -23,7 +23,7 @@ theorem room (L B) : L.cap ≤ rate L B ∧ B ≤ rate L B := by
 theorem jobFits {p} (h : Job L c p x m) (l : m ≤ B) : Fits (rate L B) x := by
   have s := h.tree;simp only [spare,gap] at s
   exact ⟨fits (by omega) l,(h.span (room L B).1 (Nat.le_trans l (room L B).2)).1⟩
-theorem fnFits {o} (h : String.utf8ByteSize o ≤ 5) : Fits (rate L B) (.fn o) := by
+theorem fnFits {o} (h : String.utf8ByteSize o ≤ 6) : Fits (rate L B) (.fn o) := by
   have := margin L B
   have := wide (rate L B)
   unfold Fits;change 1 ≤ _ ∧ o.utf8ByteSize ≤ _;omega

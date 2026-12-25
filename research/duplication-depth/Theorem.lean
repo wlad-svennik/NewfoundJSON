@@ -5,7 +5,7 @@ namespace Depth
 /-- Number of concrete nodes plus bit payload, with no latent code reserve. -/
 def E.raw : E → Nat
   | .hole _ | .nil => 1
-  | .pair _ a r | .app _ _ _ a r | .arith _ _ _ a r | .invoke _ _ a r =>
+  | .pair _ a r | .app _ _ _ a r | .arith _ _ _ a r | .invoke _ _ a r | .screen _ a r =>
       1 + a.raw + r.raw
   | .node _ b xs => 1+b+xs.raw
 
@@ -35,7 +35,7 @@ def accept (s : Source) (d : Nat) (c : C) (root : Port) : Bool :=
 def E.depth : E → Nat
   | .hole _ | .nil => 0
   | .node t _ fs => max t.h.length fs.depth
-  | .pair _ a b | .app _ _ _ a b | .invoke _ _ a b | .arith _ _ _ a b =>
+  | .pair _ a b | .app _ _ _ a b | .screen _ a b | .invoke _ _ a b | .arith _ _ _ a b =>
       max a.depth b.depth
 
 variable {P : Program} {c : C} {u v : E} {p : Target}
@@ -72,7 +72,7 @@ theorem raw_le (h : Good c u p) : u.raw + 1 ≤ 4*u.units + 2*allowance p := by
       have hb := ih (node_ok.mp h).2
       simp only [E.raw,E.units,allowance] at hb ⊢
       omega
-  | app _ _ _ _ _ ia ib | invoke _ _ _ _ ia ib | arith _ _ _ _ _ ia ib =>
+  | app _ _ _ _ _ ia ib | screen _ _ _ ia ib | invoke _ _ _ _ ia ib | arith _ _ _ _ _ ia ib =>
     cases p with
     | row => simp [Good,valid] at h
     | one =>

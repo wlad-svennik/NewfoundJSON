@@ -70,7 +70,7 @@ theorem walk_ok {h : H} (v : Valid m b s) (l : h.length ≤ b) (a : E)
     {p : Dest} {t : T} (hp : Sink b p) (ht : t.h.length ≤ b) :
     Guard m b (Gen.walk s h a p t) := by
   induction a generalizing p t with
-  | nil | invoke => exact good_skip
+  | nil | invoke | screen => exact good_skip
   | hole i => exact send_ok v _ hp
   | pair i _ _ ia ib => exact both (ia (field_ok ht i) ht) (ib hp ht)
   | node z _ _ ih =>
@@ -157,13 +157,12 @@ theorem merging {x : T} (v : Valid m b s) (l : x.h.length ≤ b) (y) :
     · exact good_skip
   · exact good_skip
 
-theorem mapping {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : a.h.length ≤ b) :
-    Guard m b (mapRow s m f a) := by
-  have out : (f.array a.w).h.length ≤ b := l
-  refine both (give (reply_ok l k _ out)) (each fun g hg => each fun i hi => ?_)
+theorem callbacks_ok {f a z : T} (v : Valid m b s) (out : z.h.length ≤ b) :
+    Guard m b (callbacks s m f a z) := by
+  refine each fun g hg => each fun i hi => ?_
   have tg := read v hg
   have act : (a.cb g i).h.length ≤ b →
-      Guard m b (loop (readPort s (field a i)) fun x => invoke s (a.cb g i) x (field (f.array a.w) i)) :=
+      Guard m b (loop (readPort s (field a i)) fun x => invoke s (a.cb g i) x (field z i)) :=
     fun h => each fun x hx => invoke_ok v h (lens (read v hx)) (field_ok out _)
   by_cases w : 1 < a.w
   · have u : (-(i:Int)-1).natAbs ≤ m := by have := List.mem_range.mp hi;omega
@@ -173,6 +172,21 @@ theorem mapping {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : a.h.leng
   · dsimp only
     rw [if_neg w]
     exact both good_skip (act (by rw [T.cb,if_neg w];exact lens tg))
+
+theorem mapping {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : a.h.length ≤ b) :
+    Guard m b (mapRow s m f a) :=
+  both (give (reply_ok l k _ l)) (callbacks_ok v l)
+
+theorem filtering {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small m b a) :
+    Guard m b (filterRow s m f a) := by
+  refine both (each fun w _ => give (reply_ok l (lens k) _ l)) ?_
+  dsimp only
+  split
+  · apply with_copy k (by simp)
+    intro _
+    exact both (callbacks_ok v l) (each fun i _ => each fun j _ => each fun r _ =>
+      send_ok v _ (field_ok (f:=f.array (j+1+r)) l j))
+  · exact good_skip
 
 theorem applying {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small m b a)
     (P : Program) : Guard m b (applyRow P m s f a) := by
@@ -195,6 +209,10 @@ theorem applying {f a : T} (v : Valid m b s) (l : f.h.length ≤ b) (k : small m
   case map =>
     have z : f.part.h.length ≤ b := l
     exact both (give (hp _ z)) (give (field_ok z _ _ u))
+  case filter =>
+    have z : f.select.h.length ≤ b := l
+    exact both (give (hp _ z)) (give (field_ok z _ _ u))
+  case select => split;exact filtering v l k;exact good_skip
   case part => split;exact mapping v l u;exact good_skip
   case cond => split;exact both (send_ok v _ hp) (send_ok v _ hp);exact good_skip
   case merge =>

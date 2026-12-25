@@ -21,6 +21,7 @@ def testPatterns : IO Unit := do
   let out := g.array a.w
   let z := {ev with answers := [((g,a),[out])], kids := [((g,0),[f])]}
   unless !(iterate z.table g a).ok do throw (IO.userError "untrusted map width")
+  unless !(screen z.table {g with k := .select} a).ok do throw (IO.userError "untrusted Filter width")
   let vac := {z with kids := []}
   unless (iterate vac.table g a).ok do throw (IO.userError "empty map premise")
   unless !(fit z.table a .nil) do throw (IO.userError "untrusted array width")

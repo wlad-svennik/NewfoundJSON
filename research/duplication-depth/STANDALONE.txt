@@ -1,14 +1,19 @@
 'Duplication.bound' depends on axioms: [propext, Quot.sound]
+'Depth.filter_sound' depends on axioms: [propext, Quot.sound]
 'Depth.sound' depends on axioms: [propext, Quot.sound]
 'Depth.integer_step' depends on axioms: [propext, Quot.sound]
 'Depth.verified' depends on axioms: [propext, Quot.sound]
 'Depth.full_soundness' depends on axioms: [propext, Quot.sound]
-'Depth.check_sound' depends on axioms: [propext, Quot.sound]
-'Depth.certified_sound' depends on axioms: [propext, Quot.sound]
+'Depth.Fast.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.certified_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.no_infinite_run' depends on axioms: [propext, Quot.sound]
 'Depth.Four.accepted' depends on axioms: [propext, Quot.sound]
-'Depth.Four.terminates' depends on axioms: [propext, Quot.sound]
+'Depth.Four.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
-'Depth.Cells.terminates' depends on axioms: [propext, Quot.sound]
+'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms

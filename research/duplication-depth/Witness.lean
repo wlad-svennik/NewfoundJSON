@@ -1,5 +1,5 @@
 import Examples
-/- A proof-producing driver for the two concrete examples. It chooses
+/- A proof-producing driver for the arithmetic and map examples. It chooses
    one admissible bit width for arithmetic. No part of the general
    preservation or termination theorem depends on these choices. -/
 namespace Depth.Witness
@@ -32,6 +32,7 @@ def plug (s : E) (e : E) : Option {r : E × E // Fill s e r.1 r.2} :=
     let ⟨(x,m),p⟩ ← plug s a
     let ⟨(y,t),q⟩ ← plug m b
     return ⟨(.app i j h x y,t),.app p q⟩
+  | .screen .. => none -- runtime only
   | .invoke f g a b => do
     let ⟨(x,m),p⟩ ← plug s a
     let ⟨(y,t),q⟩ ← plug m b
@@ -163,6 +164,19 @@ theorem cells_trace : ∃ v, Run Cells.src.lower.program
     (Cells.src.skeleton.label []) 16 v ∧ v.data = true :=
   reached (e := Cells.src) (m := 16) (by decide +kernel)
 
+/-- Test both items, discard the first and move the second to index 0.
+    Expose the copied tag and the exact output width in the conclusion. -/
+theorem filter_trace : Run Filtered.src.lower.program (Filtered.src.skeleton.label []) 5
+    (.node ⟨.arr,3,[],1⟩ 0 (.pair 0 (.node (sc 1) 0 .nil) .nil)) := by
+  have s := Run.start (P:=Filtered.src.lower.program) (Filtered.src.skeleton.label [])
+  have a := s.next (.func (.dispatch (.predicate rfl)))
+  have b := a.next (.dispatch (.filter rfl rfl rfl rfl
+    (.next (.next .nil)) (.drop (.keep .nil))))
+  have c := b.next (.testing (.head (.mapped (.test rfl))))
+  have d := c.next (.testing (.tail (.head (.mapped (.test rfl)))))
+  exact d.next (.release rfl)
+
+#print axioms filter_trace
 #print axioms four_trace
 #print axioms cells_trace
 end Depth.Witness

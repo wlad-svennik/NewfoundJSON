@@ -12,12 +12,14 @@ inductive Walk (a g : T) (v : E) : E → E → Prop where
       Walk a g v (.pair i (.node t b fs) xs)
         (.pair i (.invoke (a.cb g i) t (callback a i v) (.node t b fs)) ys)
 
-abbrev IterOK (c : C) (f a : T) :=
-  f.array a.w ∈ c.ret f a ∧
+abbrev Links (c : C) (f a out : T) :=
   ∀ g ∈ c.kid f 0, ∀ i ∈ List.range a.w,
     (1 < a.w → cp c g (-(i:Int)-1)) ∧
-    c.allowed (f.array a.w) i = true ∧
-    ∀ t ∈ c.kid a i, c.link (a.cb g i) t (c.kid (f.array a.w) i)
+    c.allowed out i = true ∧
+    ∀ t ∈ c.kid a i, c.link (a.cb g i) t (c.kid out i)
+
+abbrev IterOK (c : C) (f a : T) :=
+  f.array a.w ∈ c.ret f a ∧ Links c f a (f.array a.w)
 
 def scale (c : C) (a : T) : Nat := if 1 < a.w then c.n+1 else 1
 variable {c : C} {a f g : T} {v xs ys : E}
@@ -32,16 +34,16 @@ theorem callback_ok (ck : copiesOK c) (dv : v.data = true)
 theorem Walk.keys (run : Walk a g v xs ys) : ys.keys = xs.keys := by
   induction run <;> simp [E.keys, *]
 
-theorem Walk.sound (ck : copiesOK c) (run : Walk a g v xs ys) (an : IterOK c f a)
+theorem Walk.sound {out} (ck : copiesOK c) (run : Walk a g v xs ys) (an : Links c f a out)
     (dv : v.data = true) (gv : Has c v [g]) (gg : g ∈ c.kid f 0)
     (sx : Row c xs a) (sub : ∀ i ∈ xs.keys, i ∈ List.range a.w) :
-    Row c ys (f.array a.w) ∧
+    Row c ys out ∧
     scale c a * μ c ys ≤ scale c a * (μ c xs + xs.keys.length) + xs.keys.length * μ c v := by
   induction run with
   | nil => exact ⟨by rfl,by simp [E.keys,μ]⟩
   | @next xs ys i t b fs _ ih =>
     obtain ⟨⟨_,hx⟩,hs⟩ := pair_ok.mp sx
-    obtain ⟨hc,allow,link⟩ := an.2 g gg i (sub i (.head _))
+    obtain ⟨hc,allow,link⟩ := an g gg i (sub i (.head _))
     obtain ⟨cb,cbm⟩ := callback_ok ck dv gv hc
     obtain ⟨gy,my⟩ := ih hs (fun k h => sub k (.tail _ h))
     refine ⟨pair_ok.mpr ⟨⟨allow,?_⟩,gy⟩,?_⟩
@@ -58,7 +60,7 @@ theorem iterate (ck : copiesOK c) (run : Walk a g v xs ys) (an : IterOK c f a)
     Has c (.node (f.array a.w) 0 ys) (c.ret f a) ∧
     μ c (.node (f.array a.w) 0 ys) ≤ W c f.h.length + μ c v + W c a.h.length + μ c xs := by
   obtain ⟨nw,ks⟩ := af.2 ha
-  obtain ⟨gy,my⟩ := run.sound ck an dv gv gg sx (by rw [ks]; simp)
+  obtain ⟨gy,my⟩ := run.sound ck an.2 dv gv gg sx (by rw [ks]; simp)
   have ty : fits c (f.array a.w) ys := ⟨ff, fun _ => ⟨nw,run.keys.trans ks⟩⟩
   refine ⟨node_ok.mpr ⟨⟨an.1,ty⟩,gy⟩,?_⟩
   rw [ks, List.length_range] at my

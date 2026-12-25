@@ -26,7 +26,7 @@ class DepthError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Tag:
-    kind: str  # S scalar, B builtin, L closure, O object, A array, P partial Map
+    kind: str  # S scalar, B builtin, L closure, O object, A array, P partial Map, F partial Filter, M mask
     site: int
     h: tuple[int, ...]
     width: int = 0
@@ -84,7 +84,7 @@ class Analysis:
         self.number[id(e)] = i
         self.sites.append(e)
         if isinstance(e, nf.Var):
-            if e.is_global and e.name in {"Filter", "Fold"}:
+            if e.is_global and e.name == "Fold":
                 raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 return set()
@@ -175,11 +175,14 @@ class Analysis:
                                                 if stamp is not None else v))
 
     def copy(self, v, stamp):
-        # Positive stamps are lexical use sites. Negative ones are Map indices.
+        # Zero splits a Filter input. Negative stamps are iterator indices.
         if len(v.h) >= self.bound:
-            at = ("Map item " + str(-stamp) if stamp < 0
+            at = ("Filter input" if stamp == 0 else "iterator item " + str(-stamp) if stamp < 0
                   else "occurrence " + str(stamp) + " of " + self.sites[stamp].name)
             raise DepthError(f"copy into {at} can exceed depth {self.bound}")
+        # A Filter split can have no populated child slots (e.g. a stuck
+        # element). Count the copy itself even if no child is ever emitted.
+        self.peak = max(self.peak, len(v.h) + 1)
         if v.kind == "S":
             return scalar(len(v.h) + 1)
         w = Tag(v.kind, v.site, v.h + (stamp,), v.width)
@@ -197,7 +200,7 @@ class Analysis:
                     key, child = item
                     self.emit((w, key), self.copy(child, stamp))
                 self.fields(v, clone)
-            if v.kind == "P":
+            if v.kind in {"P", "F"}:
                 self.flow((v, "callback"), (w, "callback"), stamp)
         return w
 
@@ -226,7 +229,7 @@ class Analysis:
 
     def install(self, e, i, h, dst):
         if isinstance(e, nf.Var):
-            if e.is_global and e.name in {"Filter", "Fold"}:
+            if e.is_global and e.name == "Fold":
                 raise DepthError(f"{e.name} is outside the polynomial fragment")
             if e.is_global and e.name in nf.BUILTINS:
                 self.emit(dst, Tag("B", i, h))
@@ -277,8 +280,8 @@ class Analysis:
             self.fields(f, lookup)
         elif f.kind == "B":
             op = self.sites[f.site].name
-            if op == "Map":
-                p = Tag("P", f.site, f.h)
+            if op in {"Map", "Filter"}:
+                p = Tag("P" if op == "Map" else "F", f.site, f.h)
                 self.emit((p, "callback"), a)
                 self.emit(dst, p)
             elif op == "If":
@@ -298,12 +301,31 @@ class Analysis:
         elif f.kind == "P" and a.kind == "A":
             out = Tag("A", f.site, f.h, a.width)
             self.emit(dst, out)
-            for j in range(a.width):
-                cb = ("mapped", f, a, j)
-                self.flow((f, "callback"), cb, -j-1 if a.width > 1 else None)
-                self.pairs(cb, (a, j),
-                           lambda g, x, k=j: self.flow(self.call(g, x), (out, k)))
+            self.callbacks(f, a, out)
+        elif f.kind == "F" and a.kind == "A":
+            # Abstract all ordered sublists without enumerating Boolean masks.
+            outs = [Tag("A", f.site, f.h, w) for w in range(a.width + 1)]
+            for out in outs:
+                self.emit(dst, out)
+            if a.width:
+                split = self.copy(a, 0)
+                self.callbacks(f, split, Tag("M", f.site, f.h, a.width))
+
+                def keep(i, value):
+                    # j survivors precede i, r follow it. Neither can be negative.
+                    for j in range(i + 1):
+                        for r in range(a.width - i):
+                            self.emit((outs[j + 1 + r], j), value)
+                for i in range(a.width):
+                    self.watch((split, i), lambda value, i=i: keep(i, value))
         return dst
+
+    def callbacks(self, f, a, out):
+        for j in range(a.width):
+            cb = ("mapped", f, a, j)
+            self.flow((f, "callback"), cb, -j-1 if a.width > 1 else None)
+            self.pairs(cb, (a, j),
+                       lambda g, x, k=j: self.flow(self.call(g, x), (out, k)))
 
     def merge(self, left, right):
         if left.kind == right.kind == "O" and self.once("merge", left, right):

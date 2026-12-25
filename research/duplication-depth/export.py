@@ -98,7 +98,9 @@ class Compiler:
             captures = [i for i in future if i > last]
             idx = self.fresh()
             self.free[idx] = sorted(captures)
-            lam = self.function(idx, dict(name=dict(x=name)), result)
+            # The Python parser marks shadowed builtins internally. The native
+            # tree uses the original name and distinguishes variables from prims.
+            lam = self.function(idx, dict(name=dict(x=name.removesuffix("#global"))), result)
             self.globals.append((idx,self.id(e)))
             result = dict(app=dict(i=self.final,f=lam,a=self.expr(e)))
         self.source = result
@@ -124,14 +126,14 @@ class Compiler:
         return dict(lam=dict(i=i,p=pat,body=body))
 
     def builtin(self,i,h=()):
-        return tag({'Map':'map','If':'cond','Merge':'merge'}.get(self.a.sites[i].name,'test'),i,h)
+        return tag({'Map':'map','Filter':'filter','If':'cond','Merge':'merge'}.get(self.a.sites[i].name,'test'),i,h)
 
     def expr(self,e):
         i=self.id(e)
         if isinstance(e,nf.Var):
             if e.is_global and e.name in nf.BUILTINS:
                 return dict(prim=dict(i=i,op=self.builtin(i)['k']))
-            return dict(var=dict(i=i,x=e.name))
+            return dict(var=dict(i=i,x=e.name.removesuffix("#global") if e.is_global else e.name))
         if isinstance(e,nf.Lit):
             nbits = max(1,e.val.bit_length()) if type(e.val) is int else 0
             return dict(atom=dict(i=i,bits=nbits))
@@ -160,7 +162,7 @@ class Compiler:
             return self.builtin(i,h)
         if t.kind == 'L':
             return tag('lam',i,h,self.reserve[i])
-        return tag({'S':'scalar','P':'part','O':'obj','A':'arr'}[t.kind],i,h,t.width)
+        return tag({'S':'scalar','P':'part','F':'select','M':'filter','O':'obj','A':'arr'}[t.kind],i,h,t.width)
 
     def many(self,ts):
         return [self.encode(t) for t in sorted(ts,key=repr)]
@@ -174,7 +176,7 @@ class Compiler:
                 res.append([[key[1],history(key[2])],self.many(vals)])
             elif isinstance(key[0],depth.Tag):
                 t,k = key
-                if t.kind == 'P' or k is None:
+                if t.kind in {'P','F'} or k is None:
                     k = 0
                 elif t.kind == 'O':
                     k = self.key[k]

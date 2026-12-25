@@ -10,7 +10,7 @@ def span : Expr → Nat
 
 def cells : E → Nat
   | .hole _ | .nil => 1
-  | .pair _ x y | .app _ _ _ x y | .arith _ _ _ x y | .invoke _ _ x y =>
+  | .pair _ x y | .app _ _ _ x y | .arith _ _ _ x y | .invoke _ _ x y | .screen _ x y =>
     1 + cells x + cells y
   | .node _ _ fs => 1 + cells fs
 

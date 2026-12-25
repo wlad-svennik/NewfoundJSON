@@ -1,5 +1,5 @@
 Clean Lean 4.19.0 build and executable tests on Linux x86-64
-bash verify.sh
+bash verify.sh --keep
 --trust=0 -DwarningAsError=true, leanc -O3
 
 Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
@@ -51,6 +51,8 @@ Checking Copy
 Checking Fill
 Checking Binding
 Checking Mapping
+Checking Filtering
+'Depth.filter_sound' depends on axioms: [propext, Quot.sound]
 Checking Merge
 Checking Dispatch
 Checking Steps
@@ -74,6 +76,8 @@ Checking DepthExamples
 'Depth.Four.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Clock
 Checking Decimal
 Checking FloatRange
@@ -94,6 +98,7 @@ Checking Cost
 Checking Loops
 Checking DataEval
 Checking MapEval
+'Carry.filterPay' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking LazyPay
 Checking DispatchPay
 Checking CallsPay
@@ -259,7 +264,7 @@ Checking SourceTime
 'Carry.Gen.certificate_sound' depends on axioms: [propext, Quot.sound]
 'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking GenTests
-Checked 11 generated certificates and fixed points, 5 refusals.
+Checked 15 generated certificates and fixed points, 7 refusals.
 Checked linear syntax accounting on long single tokens, comments and operator chains.
 Checking FactIndex
 'Carry.Gen.Indexed.install_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -298,7 +303,7 @@ Checking FastPath
 'Carry.Quick.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastTests
-Checked incremental table order and depth boundaries for 27 runs, plus invalid syntax.
+Checked incremental table order and depth boundaries for 39 runs, plus invalid syntax.
 Compared 12 evidence variants including shadowed rows and missing keys.
 Checking DepthBoundary
 'Carry.Minimum.guarded' depends on axioms: [propext, Quot.sound]
@@ -311,11 +316,12 @@ Checking MinimumDepth
 'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
-99 checked runs matched, 9 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 17 targeted cases.
-One-run minima matched 714 bounded decisions on 102 sources.
-109 streaming results and 5 check-only decisions matched.
-Lean generator matched 99 checked runs and rejected 10 negative cases.
+119 checked runs matched, 10 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 19 targeted cases.
+208 generated filters matched both producers and expected outputs, 207 lower depth limits rejected.
+One-run minima matched 854 bounded decisions on 122 sources.
+130 streaming results and 5 check-only decisions matched.
+Lean generator matched 119 checked runs and rejected 11 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

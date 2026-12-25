@@ -28,7 +28,7 @@ theorem fitCall (vf : Val L c f v n) (va : Val L c a y m) (le : n+m ≤ B) :
   · rw [width,Nat.max_le]
     exact ⟨vf.span h.1 (by omega),va.span h.1 (by omega)⟩
 
-theorem callPrim {o : String} (h : o.utf8ByteSize ≤ 5) (v : Val L c t x m) (le : m ≤ B) :
+theorem callPrim {o : String} (h : o.utf8ByteSize ≤ 6) (v : Val L c t x m) (le : m ≤ B) :
     Fits (rate L B) (.ap (.fn o) x) := by
   have a := room L B
   refine ⟨fits ?_ le,?_⟩

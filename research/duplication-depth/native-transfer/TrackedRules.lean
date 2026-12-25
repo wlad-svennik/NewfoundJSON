@@ -27,7 +27,7 @@ def walk (h : H) : E → Dest → T → Action
     let r := result j h
     let act := visit (getPort l) fun x => visit (getPort r) fun y => putRow (p (numTag h x y))
     act <++> walk h a l t <++> walk h b r t
-  | .invoke ..,_,_ => idle  -- runtime only
+  | .screen ..,_,_ | .invoke ..,_,_ => idle  -- runtime only
 
 def distribute (f : T) : Pat → Port → Action
   | .bind is,xs => over xs fun a => over is fun i => constQ (dispatchUse f a (1 < is.length) i).rows
@@ -56,12 +56,24 @@ def lookupRow (f a : T) :=
   visit (getGroup (.children f)) fun r =>
     if r.index = 0 then invoke r.z a (reply f a) else putRow (reply f a r.z)
 
-def mapRow (m : Nat) (f a : T) :=
-  let out := f.array a.w
-  putRow (reply f a out) <++> visit (getPort (field f 0)) fun g =>
+def callbacks (m : Nat) (f a out : T) :=
+  visit (getPort (field f 0)) fun g =>
     over (List.range (min a.w m)) fun i =>
       let cp := if 1 < a.w then putRow (duplicate g (-(i:Int)-1)) else idle
       cp <++> visit (getPort (field a i)) fun x => invoke (a.cb g i) x (field out i)
+
+def mapRow (m : Nat) (f a : T) :=
+  putRow (reply f a (f.array a.w)) <++> callbacks m f a (f.array a.w)
+
+def filterRow (m : Nat) (f a : T) :=
+  let n := min a.w m
+  let widths := over (List.range (n+1)) fun w => putRow (reply f a (f.array w))
+  let moves := over (List.range n) fun i =>
+    over (List.range (i+1)) fun j => over (List.range (n-i)) fun r =>
+      send (field (a.up 0) i) (field (f.array (j+1+r)) j)
+  widths <++> if 0 < a.w then
+    putRow (duplicate a 0) <++> callbacks m f (a.up 0) (f.mask a.w) <++> moves
+  else idle
 
 def applyRow (P : Program) (m : Nat) (f a : T) : Action :=
   let p := reply f a
@@ -73,6 +85,8 @@ def applyRow (P : Program) (m : Nat) (f a : T) : Action :=
   | .obj => lookupRow f a
   | .map => putRow (p f.part) <++> putRow (field f.part 0 a)
   | .part => if a.k = K.arr then mapRow m f a else idle
+  | .filter => putRow (p f.select) <++> putRow (field f.select 0 a)
+  | .select => if a.k = K.arr then filterRow m f a else idle
   | .cond => if a.k = K.arr ∧ a.w = 3 then send (field a 1) p <++> send (field a 2) p else idle
   | .merge =>
     if a.k = K.arr ∧ a.w = 2 then
@@ -130,14 +144,19 @@ variable (s : Store)
 
 @[simp] theorem map_eq (m f a) :
     value s (mapRow m f a) = (Indexed.mapRow s m f a).rows := by
-  simp only [mapRow,Indexed.mapRow,val_if,rows_if,val_append,val_visit,val_over,val_port,
+  simp only [mapRow,Indexed.mapRow,callbacks,Indexed.callbacks,val_if,rows_if,val_append,val_visit,val_over,val_port,
     val_idle,val_put,invoke_eq,join_rows,loop_rows]
+
+@[simp] theorem filter_eq (m f a) :
+    value s (filterRow m f a) = (Indexed.filterRow s m f a).rows := by
+  simp only [filterRow,Indexed.filterRow,callbacks,Indexed.callbacks,val_if,rows_if,val_append,
+    val_visit,val_over,val_port,val_idle,val_put,invoke_eq,send_eq,join_rows,loop_rows]
 
 @[simp] theorem apply_eq (P m f a) :
     value s (applyRow P m f a) = (Indexed.applyRow P m s f a).rows := by
   unfold applyRow Indexed.applyRow
   cases f.k <;> simp only [val_if,rows_if,val_append,val_visit,val_port,val_idle,val_put,
-    distribute_eq,walk_eq,send_eq,map_eq,lookup_eq,join_rows,loop_rows]
+    distribute_eq,walk_eq,send_eq,map_eq,filter_eq,lookup_eq,join_rows,loop_rows]
 
 @[simp] theorem fire_eq (P m r) :
     value s (fire P m r) = (Indexed.fire P m s r).rows := by

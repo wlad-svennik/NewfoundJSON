@@ -1,4 +1,5 @@
 import Merge
+import Filtering
 namespace Depth
 
 abbrev TableOK (c : C) (f a : T) :=
@@ -7,6 +8,9 @@ abbrev TableOK (c : C) (f a : T) :=
 
 abbrev StartOK (c : C) (f a : T) :=
   f.part ∈ c.ret f a ∧ c.allowed f.part 0 = true ∧ a ∈ c.kid f.part 0
+
+abbrev FilterStart (c : C) (f a : T) :=
+  f.select ∈ c.ret f a ∧ c.allowed f.select 0 = true ∧ a ∈ c.kid f.select 0
 
 abbrev IfOK (c : C) (f a : T) := a.k = K.arr → a.w = 3 →
     C.sub (c.kid a 1) (c.ret f a) ∧ C.sub (c.kid a 2) (c.ret f a)
@@ -17,6 +21,8 @@ def audit (P : Program) (c : C) (f a : T) : Bool :=
   | .obj => decide (TableOK c f a)
   | .map => decide (StartOK c f a)
   | .part => decide (a.k = K.arr → IterOK c f a)
+  | .filter => decide (FilterStart c f a)
+  | .select => decide (a.k = K.arr → FilterOK c f a)
   | .cond => decide (IfOK c f a)
   | .merge => decide (a.k = K.arr → a.w = 2 → mergeCall c f a)
   | .test => decide (sc f.h.length ∈ c.ret f a)
@@ -44,6 +50,12 @@ inductive Call (P : Program) : T → Nat → E → T → Nat → E → E → Pro
   | iter : f.k = K.part → a.k = K.arr → gs.data = true →
       Walk a g (.node g b gs) xs zs →
       Call P f x (.pair 0 (.node g b gs) .nil) a y xs (.node (f.array a.w) 0 zs)
+  | predicate : f.k = K.filter →
+      Call P f x fs a y xs (.node f.select 0 (.pair 0 (.node a y xs) .nil))
+  | filter : f.k = K.select → a.k = K.arr → gs.data = true → xs.data = true →
+      Walk (a.up 0) g (.node g b gs) (xs.copy 0) ts → Retain 0 0 (xs.copy 0) ys →
+      Call P f x (.pair 0 (.node g b gs) .nil) a y xs
+        (.screen (f.mask a.w) ts (.node (f.array ys.keys.length) 0 ys))
   | merge : f.k = K.merge → a.k = K.arr → a.w = 2 →
       t.k = K.obj → u.k = K.obj → Blend l r both →
       Call P f x fs a y (.pair 0 (.node t j l) (.pair 1 (.node u k r) .nil)) (.node t j both)
@@ -107,6 +119,21 @@ theorem Call.sound {f x fs a y xs z} (ck : Checks P c)
     simp only [audit,hf,decide_eq_true_eq] at ok
     have gv := (pair_ok.mp sf).1.2
     obtain ⟨g,m⟩ := iterate ck.1 walk (ok ha) vd (narrow gv) (node_ok.mp gv).1.1 ha af ff.1 sa
+    have u := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
+    have w := Nat.le_mul_of_pos_left (W c a.h.length) (show 0 < 1+a.pad+y by omega)
+    exact ⟨g,by simp only [μ] at m ⊢; omega⟩
+  | predicate hf =>
+    simp only [audit,hf,decide_eq_true_eq] at ok
+    refine ⟨node_ok.mpr ⟨⟨ok.1, ⟨ff.1,by simp [T.select]⟩⟩,
+      pair_ok.mpr ⟨⟨ok.2.1,widen ga (by simpa [C.sub] using ok.2.2)⟩,rfl⟩⟩,?_⟩
+    have m := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
+    simp only [μ, show f.select.pad = 0 by rfl, show f.select.h = f.h by rfl, Nat.add_zero,Nat.one_mul]
+    omega
+  | filter hf ha vd dx tests keep =>
+    simp only [audit,hf,decide_eq_true_eq] at ok
+    have gv := (pair_ok.mp sf).1.2
+    obtain ⟨g,m⟩ := filter_sound ck.1 (ok ha) tests keep vd (narrow gv)
+      (node_ok.mp gv).1.1 ha af ff.1 sa dx
     have u := Nat.le_mul_of_pos_left (W c f.h.length) (show 0 < 1+f.pad+x by omega)
     have w := Nat.le_mul_of_pos_left (W c a.h.length) (show 0 < 1+a.pad+y by omega)
     exact ⟨g,by simp only [μ] at m ⊢; omega⟩

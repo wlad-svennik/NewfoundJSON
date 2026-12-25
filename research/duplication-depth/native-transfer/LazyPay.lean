@@ -63,7 +63,7 @@ theorem testResult {k s op a} (h : sc w ∈ p) (b : Builtin op)
     At (Val L c) p (.lit k s) (W c w) := by
   have no : op ≠ "neg" ∧ ¬ maths op := by
     simp [Builtin] at b
-    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [maths]
+    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [maths]
   have := floorChunk L
   have z := scalarBound (b:=chunk L) (by omega) ⟨fun h => False.elim (no.1 h),
     fun _ _ _ m => False.elim (no.2 m)⟩ e
