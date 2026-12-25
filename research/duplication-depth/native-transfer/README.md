@@ -13,6 +13,14 @@ A failed evaluation pays for its prefix through the failing operation. The theor
 
 ## Run it
 
+The [Python package](../../../newfoundjson/README.md#certify-a-self-contained-program)
+installs `nfj-depth` and uses it for depth inference and checked execution.
+A wheel includes the compiled Lean executable. For a source installation
+the build runs `bash verify.sh --build-only`, which checks the proof modules
+and builds the executable without the examples and regression suites.
+
+## Rebuild and test from source
+
 Use Lean 4.19.0 and Python 3.10 or later. From the repository root run
 
 ```sh

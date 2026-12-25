@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "newfoundjson"
-version = "0.2.0"
-description = "Run NewfoundJSON and check per-program work and output bounds with Lean"
+version = "0.3.0"
+description = "Run NewfoundJSON and check duplication depth, work and output bounds with Lean"
 requires-python = ">=3.10"
 authors = [{name = "R. Gutin"}]
 license = "BSD-3-Clause"
@@ -13,6 +13,7 @@ readme = "newfoundjson/README.md"
 
 [project.scripts]
 nfj-size = "newfoundjson._checker:main"
+nfj-depth = "newfoundjson._depth:main"
 
 [tool.setuptools]
 packages = ["newfoundjson"]

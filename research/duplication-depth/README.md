@@ -1,8 +1,9 @@
 # NewfoundJSON · Duplication depth in Lean
 
-This experimental checker adds an optional bound on duplication to
-[NewfoundJSON](../../README.md#implicit-computational-complexity). It leaves
-the ordinary interpreters unchanged. The Lean theorem
+The [NewfoundJSON Python package](../../newfoundjson/README.md#certify-a-self-contained-program)
+includes the compiled Lean checker as `nfj-depth`. Use `nfj.infer_depth(source)`
+for inference and `nfj.evaluate(source, max_depth=d)` for checked execution.
+The ordinary interpreters impose no depth limit. The Lean theorem
 [Depth.certified_sound](Certified.lean) guarantees termination and a bound
 on duplication for every accepted program. At fixed depth, the number of
 reduction steps and the sizes of intermediate values are polynomial in
@@ -26,6 +27,16 @@ The design uses **certificate checking**. The Python worklist or the [Lean gener
 Both producers infer the required copy information from ordinary source. The [compiled incremental algorithm](native-transfer/INCREMENTAL.md) returns exactly the same certificate or refusal as the original list algorithm at every depth. The Python worklist watches actual object fields, including those added by later merges.
 
 ## Try it
+
+With the package installed, run these commands from the repository root.
+They print the minimum depth `2` and the result `21`.
+
+```sh
+nfj-depth --infer examples/fibonacci.nfj
+nfj-depth -d 2 examples/fibonacci.nfj
+```
+
+## Check the proofs and compare producers
 
 The depth tools default to a maximum duplication depth of 6. Use `-d N` or `--depth N` to change it. The Python analysis reports the peak it reached. Lean checks the proposed bound, so `VERIFIED d=6` means the program fits within 6.
 

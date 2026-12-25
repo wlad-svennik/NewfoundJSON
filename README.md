@@ -33,6 +33,23 @@ over two or more literal items.
 | `[a,b] := [b,a+b]` from `[0,1]` | Depth 2 | At most $n+1$ per component |
 | `a := a*a` from `2` | Rejected at every depth | Exactly $2^n+1$ |
 
+The [Python package](newfoundjson/README.md#certify-a-self-contained-program)
+includes this checker. Ask for the minimum depth without evaluation, or
+require a certificate when running the program.
+
+```python
+import newfoundjson as nfj
+
+loop = "(a=2; for x in [3,4] (a:=a*(x+1)+1); a)"
+print(nfj.infer_depth(loop))              # 1
+print(nfj.evaluate(loop, max_depth=1))    # 46
+```
+
+The installed command `nfj-depth --infer examples/fibonacci.nfj` prints
+`2`. Use `nfj-depth -d 2 examples/fibonacci.nfj` to check and run it.
+If certification fails, the command refuses to run the program.
+In Python, `evaluate` without a depth limit keeps its ordinary behaviour.
+
 For programs it accepts at a fixed depth, the checker certifies **polynomial
 work and intermediate sizes** in the [native cost model](research/duplication-depth/native-transfer/).
 A separate [hierarchy theorem](research/level-span/) shows how the range of
@@ -604,22 +621,21 @@ The result contains eight zeros. With $n$ calls, the interpreter has to print
 $2^n$ zeros, even though the range of levels stays the same. The same example
 works with `{x: [x, x]}`.
 
-The experimental [duplication-depth checker](research/duplication-depth/)
+The [duplication-depth checker](research/duplication-depth/)
 tracks how often a value or a function has been copied along each path.
 The original zero undergoes three successive rounds of copying, so the
 duplication depth here is 3.
 
 ```sh
-python3 research/duplication-depth/depth.py -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
+nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
 ```
 
-This prints `CERTIFIED at depth 3`. The optional `-d` flag sets the **maximum**
+This prints `3` without evaluating the program. The optional `-d` flag sets the **maximum**
 duplication depth. It defaults to 6, which covers all 73 programs in the
 [example corpus](native/programs.json). With `-d 2`, the checker rejects this
 example. The ordinary interpreters impose no such limit.
 
-The compiled Lean checker can also [infer the minimum in one run](research/duplication-depth/native-transfer/INCREMENTAL.md#minimum-duplication-depth).
-For the example above, `nfj-depth --infer` prints `3` without evaluating the program.
+The compiled Lean checker [infers the minimum in one run](research/duplication-depth/native-transfer/INCREMENTAL.md#minimum-duplication-depth).
 Lean proves that the checker accepts exactly the bounds at or above the number it prints.
 
 At any fixed duplication depth, the
@@ -631,8 +647,8 @@ For instance, `<<Fold> {[a,x]:a+x}> [0,[1,2,3]]` needs depth 1. The step
 runs three times, passing the running sum forward once each time.
 
 ```sh
-python3 research/duplication-depth/depth.py -e '<<Filter> Not> [true,false]'
-python3 research/duplication-depth/depth.py -e 'let [x]=<<Filter> Not> [true,false] in [x,x]'
+nfj-depth --infer -e '<<Filter> Not> [true,false]'
+nfj-depth --infer -e 'let [x]=<<Filter> Not> [true,false] in [x,x]'
 ```
 
 These print depths 1 and 2. The filter tests each item and may retain
@@ -699,6 +715,16 @@ Run `sh lean/check.sh` with Lean 4.19.0 to check the proof and all nine
 [example certificates](lean/Certificates.lean). Run `./native/verify.sh` to rebuild the native
 interpreter and compare it with the Python prototype. Run
 `./research/level-span/verify.sh` for the promotion, growth and strictness proofs.
+
+To test a packaged build, run the following from the repository root.
+The [wheel test](tests/check_wheel.sh) installs the wheel in a temporary
+environment, then exercises both Python APIs and both commands without
+Lean or the checkout on the runtime search path.
+
+```sh
+python3 -m pip wheel --no-deps . -w dist
+bash tests/check_wheel.sh dist/newfoundjson-0.3.0-*.whl
+```
 
 - **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. The result check in `{e}` and the Boolean checks in `Filter` run during evaluation. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, 1/0]` → `42`).

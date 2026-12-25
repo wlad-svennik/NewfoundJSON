@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import _checker as _c
+from . import _depth
 
 __all__ = [
-    "evaluate", "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
+    "evaluate", "infer_depth", "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
     "NewfoundJSONError", "Uncertified", "BudgetExceeded", "EvaluationError", "InputError",
 ]
 
@@ -54,7 +55,7 @@ class BudgetExceeded(Uncertified):
                          f"({bounds.output_bytes} bytes, {bounds.work} work units)")
 
 
-def _value(raw: bytes) -> Any:
+def _value(raw: bytes | str) -> Any:
     try:
         return _c.decode(raw)
     except ValueError as exc:
@@ -76,8 +77,38 @@ class Receipt:
         return _value(self.raw)
 
 
-def evaluate(program: str) -> Any:
-    """Run a trusted, self-contained program without resource certification."""
+def _depth_reply(program: str, max_depth: int, *, infer: bool) -> dict:
+    reply = _depth.request(program, max_depth, infer=infer)
+    if reply.get("rejected") is True:
+        raise Uncertified(f"no duplication-depth certificate up to depth {max_depth}")
+    return reply
+
+
+def infer_depth(program: str, *, max_depth: int = 6) -> int:
+    """Find the minimum certified depth without running a self-contained program.
+
+    Raise Uncertified if the Lean checker cannot certify it within max_depth.
+    Certification does not guarantee successful evaluation or a JSON result.
+    """
+    depth = _depth_reply(program, max_depth, infer=True).get("minimum")
+    if type(depth) is not int or not 0 <= depth <= max_depth:
+        raise RuntimeError("invalid nfj-depth minimum")
+    return depth
+
+
+def evaluate(program: str, *, max_depth: int | None = None) -> Any:
+    """Run a self-contained program. By default, trust the source.
+
+    Supply max_depth to require Lean certification and run the checked parse
+    in the same process. Refused programs raise Uncertified without evaluation.
+    """
+    if max_depth is not None:
+        reply = _depth_reply(program, max_depth, infer=False)
+        if isinstance(reply.get("error"), str):
+            raise EvaluationError(reply["error"])
+        if not isinstance(reply.get("value"), str):
+            raise RuntimeError("invalid nfj-depth evaluation result")
+        return _value(reply["value"])
     p = subprocess.run([_c.NATIVE], input=program.encode(), capture_output=True)
     if p.returncode:
         raise EvaluationError(p.stderr.decode().strip() or f"nfj exited with {p.returncode}")

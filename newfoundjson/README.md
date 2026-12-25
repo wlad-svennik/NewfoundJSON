@@ -1,14 +1,47 @@
 # NewfoundJSON for Python
 
 Check a JSON transformation before any requests arrive. The package includes
-the native Lean interpreter, the output and work checker and the `nfj-size`
-command. It requires Python 3.10 or later. A matching platform wheel contains
-both executables and needs no Lean installation or Python dependencies at runtime.
+the native Lean interpreter, the `nfj-depth` duplication-depth checker and
+the `nfj-size` output and work checker. It requires Python 3.10 or later.
+A matching platform wheel includes all three executables and needs no Lean
+installation or Python dependencies at runtime.
 
 To build from a checkout, install Lean 4.19.0 with `leanc`, Bash and a C
 toolchain, then run `python3 -m pip install .` at the repository root.
-The build runs the two Lean build scripts. Use `python3 -m pip wheel .` to build
+The source build checks the Lean proofs. Use `python3 -m pip wheel .` to build
 a wheel for another machine with the same OS, architecture and compatible C runtime.
+
+## Certify a self-contained program
+
+```python
+import newfoundjson as nfj
+
+loop = "(a=2; for x in [3,4] (a:=a*(x+1)+1); a)"
+assert nfj.infer_depth(loop) == 1
+assert nfj.evaluate(loop, max_depth=1) == 46
+```
+
+`infer_depth` finds the minimum depth accepted by the Lean generator without
+evaluating the program. Its default search limit is 6. Set `max_depth` to
+a nonnegative integer to change it. Zero is a valid limit.
+
+`evaluate` checks depth **only when you supply a limit**. With a limit,
+the Lean worker certifies and runs the same parse. It raises `Uncertified`
+if it cannot find a certificate, including for the loop above with the
+update changed to `a:=a*a`. Certification can succeed for a program that
+later raises `EvaluationError`, such as `1/0`.
+
+The installed command supports source files and inline expressions.
+
+```sh
+nfj-depth --infer -e '<<Fold> {[a,x]:a*(x+1)+1}> [2,[3,4]]'
+nfj-depth -d 1 -e '<<Fold> {[a,x]:a*(x+1)+1}> [2,[3,4]]'
+```
+
+These print `1` and `46`. A fixed depth gives a polynomial bound in
+source length under the [Lean cost model](../research/duplication-depth/native-transfer/).
+It gives no specific time or memory quota. For a transformation with an
+external `INPUT` and numeric quotas, use the schema API below.
 
 ## Check once and run many times
 
@@ -38,6 +71,8 @@ floats, booleans and `None`. Keep program source separate from input values.
 | Function | Result |
 | --- | --- |
 | `nfj.evaluate(source)` | Decoded JSON for a trusted, self-contained native program. No quota checks. |
+| `nfj.infer_depth(source, max_depth=6)` | Minimum certified duplication depth within the limit. No evaluation. |
+| `nfj.evaluate(source, max_depth=d)` | Decoded JSON after depth certification, or an exception. |
 | `nfj.check_size(source, schema)` | Upper bound in compact UTF-8 bytes. Works for some programs with no work certificate. |
 | `nfj.analyze(source, schema, **limits)` | `Bounds` with output and work bounds, formulas and separate admission decisions. |
 | `nfj.compile(source, schema, **limits)` | Reusable `Plan` or an exception before any input is submitted. |

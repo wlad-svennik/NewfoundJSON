@@ -9,8 +9,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 case "${1:-}" in
     "") ;;
-    --keep) ;;
-    *) echo "usage: bash verify.sh [--keep]" >&2; exit 2 ;;
+    --keep|--build-only) ;;
+    *) echo "usage: bash verify.sh [--keep|--build-only]" >&2; exit 2 ;;
 esac
 lean --version
 # Fail if the instrumented copy diverges from the current native engine.
@@ -48,6 +48,11 @@ for mod in NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeD
     FactIndex IndexedRules IndexedGenerate IndexWork IndexedTests BenchInference \
     FastCheck Dependencies TrackedRules Worklist Incremental Sweep FastPath FastTests \
     DepthBoundary DepthAgreement DepthValidation MinimumDepth FastCLI; do
+  # Wheel builds still check the proofs and the executable. Leave the
+  # example suites and cross-interpreter tests to the full verification run.
+  if [[ "${1:-}" == --build-only ]]; then
+    case "$mod" in DepthExamples|Instances|*Tests|BenchInference) continue ;; esac
+  fi
   echo "Checking $mod"
   if [[ -f "$proof/$mod.lean" ]]; then cp "$proof/$mod.lean" .; fi
   lean --trust=0 -DwarningAsError=true -o "$mod.olean" -c "$mod.c" "$mod.lean"
@@ -58,14 +63,17 @@ done
 for worker in "${workers[@]}"; do wait "$worker"; done
 leanc -O3 -o nfj-depth "${objects[@]}"
 if command -v strip >/dev/null; then strip nfj-depth; fi
-python3 "$proof/check_gate.py" "$tmp"
-if [[ "${1:-}" == --keep ]]; then
+if [[ "${1:-}" != --build-only ]]; then
+    python3 "$proof/check_gate.py" "$tmp"
+    echo 'Native transfer verification passed.'
+fi
+if [[ "${1:-}" == --keep || "${1:-}" == --build-only ]]; then
     mkdir -p "$proof/.build"
     # A running Lean process may have an old module memory-mapped.
     # Replace files by rename so its existing mappings stay intact.
     stage=$(mktemp -d "$proof/.build/.modules.XXXXXXXX")
     trap 'rm -rf "$tmp" "$stage"' EXIT
-    cp ./*.olean nfj-depth "$stage/"
-    mv -f "$stage"/*.olean "$stage"/nfj-depth "$proof/.build/"
+    if [[ "$1" == --keep ]]; then cp ./*.olean "$stage/"; fi
+    cp nfj-depth "$stage/"
+    mv -f "$stage"/* "$proof/.build/"
 fi
-echo 'Native transfer verification passed.'
