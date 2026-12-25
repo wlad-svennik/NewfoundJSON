@@ -50,7 +50,7 @@ produces a function in column 0. Append `→42` to apply that function.
 The parser knows precisely where the body ends, even when the function
 itself is computed.
 
-## Namespaces
+## Namespaces in free layout
 
 In this example the two parameters have the same spelling.
 
@@ -76,7 +76,7 @@ A low name such as `x` is visible at every column in its scope. It can
 only receive finitary JSON at runtime. An earlier global definition can
 start at a different column at each use.
 
-## Program layout
+## Writing free layout
 
 - A line starts with zero or more tabs, then optional spaces. A tab
   interleaved with the code or after a leading space is an error.
@@ -105,6 +105,47 @@ start at a different column at each use.
 - The filename suffix `.nfjt` selects the reader. Use `--tabs` with
   standard input, `-e` or a file of another name. The line-oriented
   `--batch` protocol is reserved for ordinary source.
+
+## Converting any stratified program
+
+```sh
+./native/nfj --to-tabs examples/fibonacci.nfj > generated.nfjt
+./native/nfj generated.nfjt          # 21
+./native/nfj --to-nfj generated.nfjt
+```
+
+`--to-tabs` accepts ordinary source and checks scope, including every
+unused definition. It does no evaluation or static purity check. This
+means you can also translate a stratified expression such as `1/0`.
+
+The printer uses a fully aligned form. For instance, `2<GT>1` becomes
+
+```text
+→2
+(GT)
+→1
+```
+
+This is an additional rule in the file reader. Stepping one tab left
+onto `(` starts a function, and stepping right immediately after `)`
+ends it. The parentheses alone would be ordinary grouping. This works
+for both prefix and infix application, including computed functions.
+A brace opens a row one tab further right and its matching brace returns
+to the preceding level. These shifts ignore quoted text and comments.
+The printer chooses the smallest starting column that keeps all columns
+nonnegative.
+
+Keep the leading tabs **even on otherwise empty lines** in generated
+files. A prefix call at the very start needs such a row to set the
+initial column. Existing line breaks retain the current column. A tab
+in ordinary whitespace becomes a space and a carriage return becomes
+a line feed. The printer preserves comments and escape spellings.
+
+The reader first checks for this exact arrangement of rows and a
+well-scoped ordinary expansion. If both checks succeed, it keeps all
+original variable names, including shadowed high names. Otherwise it
+uses the free layout rules above, including column qualification.
+For concise handwritten code you can continue to use `λ` and juxtaposition.
 
 ## Using existing tools
 
@@ -153,6 +194,21 @@ Build with Lean 4.19.0. `./native/verify.sh` rechecks the proofs with
 4. [CLI.lean](CLI.lean) proves `evalTabs_sound` for successful runs.
    [LayoutExport.lean](LayoutExport.lean) proves that every successful
    `--to-nfj` export parses back to the very same named program.
+5. [TabCore.lean](TabCore.lean) proves `program_roundtrip` for every
+   `InOrder` core program. Each delimited expression slot uses the original
+   [stack parser](TabGrammar.lean). Applications print by concatenation,
+   with the function one column left of the argument. The proof covers
+   all slots of objects and arrays, tuple binders, globals, low names
+   and primitives including `Fold`. Its representation is a list of
+   slots with lexical payloads.
+6. [TabRows.lean](TabRows.lean) and [TabComplete.lean](TabComplete.lean)
+   prove a separate round trip for actual files using the aligned form.
+   For any ordinary source parsing to definitions `ds` and expression `e`,
+   `every_stratified_program` takes a derivation of `InOrder noNames ds e`
+   and constructs a well-scoped tab spelling of exactly `ds` and `e`.
+   `tab_complete` also proves exact token recovery and identical evaluation
+   outcomes, including errors. The physical text theorem uses the extended
+   reader, while the core theorem only uses the original implicit grammar.
 
 The reduction relation permits reduction under lambdas. Low pattern matching
 still requires data and `Fold` visits a finite array. A stuck term can be

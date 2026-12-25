@@ -9,9 +9,9 @@ a depth certificate, or termination of any subexpression.
 namespace Native.Layout
 open Bridge NewfoundJSON.Language
 
-/-- Names are qualified by the reader. A high binder enters just its own
-    column; a low binder is visible at every column. Inline punctuation
-    carries the same shifts as in the layout grammar. -/
+/-- Free layout qualifies high names. Aligned layout can keep their
+    original spelling. A high binder enters just its own column and a low
+    binder is visible at every column. -/
 inductive Scoped (g : Known) : Scope → Int → E → Prop where
   | localName : s x d = true → Scoped g s d (.v x)
   | globalName : g x = true → Scoped g s d (.g x)

@@ -22,6 +22,8 @@ env/bin/python -m pip check
     python -I "$repo/tests/test_depth_api.py"
     python -I "$repo/research/output-size/test_api.py"
     [[ $(nfj "$repo/examples/fibonacci.nfjt") == 21 ]]
+    nfj --to-tabs "$repo/examples/fibonacci.nfj" > generated.nfjt
+    [[ $(nfj generated.nfjt) == 21 ]]
     nfj --tabs-html "$repo/examples/fibonacci.nfjt" > fib.html
     [[ $(<fib.html) == *$'<span>\t</span>    [a, b]'* ]]
     nfj --to-nfj "$repo/examples/fibonacci.nfjt" > fib.nfj

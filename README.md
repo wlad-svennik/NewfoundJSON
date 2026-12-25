@@ -297,11 +297,15 @@ share a level and their argument is one tab further in.
 ./native/nfj examples/fibonacci.nfjt                  # 21
 ./native/nfj --pretty examples/failover.nfjt
 ./native/nfj --tabs-html examples/failover.nfjt > failover.html
+./native/nfj --to-tabs examples/failover.nfj > generated.nfjt
 ```
 
 Use `--tabs` for standard input, or `--to-nfj` to inspect the ordinary
-NewfoundJSON expansion. [Syntax and Lean proofs](native/TABS.md) cover
-unique parsing and strong normalisation of every well-scoped expansion.
+NewfoundJSON expansion. **Every stratified ordinary program has a tab
+representation.** [The Lean proof](native/TabComplete.lean) shows that
+`--to-tabs` preserves the tokens, all definitions, variable names and
+the result expression. The [syntax guide](native/TABS.md) explains the
+generated form and links the uniqueness and strong normalisation proofs.
 Ordinary `.nfj` files retain their existing whitespace rules.
 
 ## Callback results

@@ -38,6 +38,14 @@ def translate (src : String) : Except String String := do
   let (ts,_,_) ← readProgram src
   exportTokens ts
 
+/-- Scope suffices. Neither evaluate the source nor require static purity. -/
+def toTabs (src : String) : Except String String :=
+  match Text.parse src with
+  | .error msg => .error msg
+  | .ok (ds,e) =>
+    if accepts noNames ds e then .ok (TabRows.write src)
+    else .error "unbound name, duplicate binding or level mismatch"
+
 /-- Preview even an unfinished file. Preserve real tab characters when the
     reader copies code out of the page, and never interpret source as HTML. -/
 def preview (src : String) : String :=
@@ -63,7 +71,12 @@ def processTabs (src : String) (checkOnly pretty : Bool) : Except String String 
 #print axioms evalTabs_sound
 end Native.Layout
 
-def report (src : String) (checkOnly pretty tabs toNFJ html : Bool) : IO UInt32 := do
+def report (src : String) (checkOnly pretty tabs toNFJ html : Bool)
+    (toLayout : Bool := false) : IO UInt32 := do
+  if toLayout then
+    match Native.Layout.toTabs src with
+    | .ok out => IO.print out; return 0
+    | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
   let result := if html then .ok (Native.Layout.preview src)
     else if toNFJ then Native.Layout.translate src
     else if tabs then Native.Layout.processTabs src checkOnly pretty
@@ -72,7 +85,7 @@ def report (src : String) (checkOnly pretty tabs toNFJ html : Bool) : IO UInt32 
   | .ok s => IO.println s; return 0
   | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
 
-def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --to-nfj | --tabs-html] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--tabs-html prints an HTML preview with highlighted tabs."
+def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --to-nfj | --to-tabs | --tabs-html] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--to-tabs converts a stratified ordinary program to tab layout.\n--tabs-html prints an HTML preview with highlighted tabs."
 
 def main (args : List String) : IO UInt32 := do
   try
@@ -82,20 +95,23 @@ def main (args : List String) : IO UInt32 := do
     let mut tabs := false
     let mut toNFJ := false
     let mut html := false
+    let mut toLayout := false
     repeat
       match flags with
       | "--pretty"::xs => pretty := true; flags := xs
       | "--check-only"::xs => checkOnly := true; flags := xs
       | "--tabs"::xs => tabs := true; flags := xs
       | "--to-nfj"::xs => toNFJ := true; tabs := true; flags := xs
+      | "--to-tabs"::xs => toLayout := true; flags := xs
       | "--tabs-html"::xs => html := true; tabs := true; flags := xs
       | _ => break
     if (toNFJ && html) || ((toNFJ || html) && (checkOnly || pretty)) then
       IO.eprintln usage; return 2
+    if toLayout && (tabs || checkOnly || pretty) then IO.eprintln usage; return 2
     match flags with
     | ["--help"] | ["-h"] => IO.println usage; return 0
     | ["--batch"] =>
-      if tabs then IO.eprintln "tab layout requires a complete program"; return 2
+      if tabs || toLayout then IO.eprintln "tab layout requires a complete program"; return 2
       let stream ← IO.getStdin
       repeat
         let line ← stream.getLine
@@ -104,7 +120,7 @@ def main (args : List String) : IO UInt32 := do
         (← IO.getStdout).flush
         if status != 0 then return status
       return 0
-    | ["-e",src] | ["--expr",src] => report src checkOnly pretty tabs toNFJ html
+    | ["-e",src] | ["--expr",src] => report src checkOnly pretty tabs toNFJ html toLayout
     | [] | ["-"] =>
       let stream ← IO.getStdin
       let mut input := ""
@@ -112,10 +128,10 @@ def main (args : List String) : IO UInt32 := do
         let line ← stream.getLine
         if line.isEmpty then break
         input := input ++ line
-      report input checkOnly pretty tabs toNFJ html
+      report input checkOnly pretty tabs toNFJ html toLayout
     | [path] =>
       if path.startsWith "-" then IO.eprintln usage; return 2
-      report (← IO.FS.readFile path) checkOnly pretty (tabs || path.endsWith ".nfjt") toNFJ html
+      report (← IO.FS.readFile path) checkOnly pretty (tabs || path.endsWith ".nfjt") toNFJ html toLayout
     | _ => IO.eprintln usage; return 2
   catch err =>
     IO.eprintln (toString err)

@@ -21,6 +21,12 @@ def cli(*args, src="", ok=True):
     return (p.stdout if ok else p.stderr).strip()
 
 
+def to_tabs(src):
+    # Whitespace-only rows can carry the starting column of a prefix call.
+    return subprocess.run([NATIVE, "--to-tabs"], input=src, capture_output=True,
+                          check=True, text=True, timeout=15).stdout
+
+
 @unittest.skipUnless(NATIVE.exists(), "run native/build.sh first")
 class TabTests(unittest.TestCase):
     def value(self, src, expected):
@@ -49,6 +55,40 @@ class TabTests(unittest.TestCase):
         self.value("F = {x:{y:x-y}}\nF\n\t10\n\t\t3", 7)
         self.value("λx\nx\n3 + 4", 7)
         self.value("λx\nx\nλy\ny\n8", 8)
+
+    def test_ordinary_corpus_to_tabs(self):
+        programs = json.loads((ROOT / "native" / "programs.json").read_text())
+        programs.extend(p.read_text() for p in EXAMPLES.glob("*.nfj"))
+        for src in programs:
+            with self.subTest(src=src):
+                out = to_tabs(src)
+                self.assertEqual(cli("--tabs", src=out), cli(src=src))
+
+    def test_aligned_heads_and_names(self):
+        out = to_tabs("2 <{[a,b]:a+b}> 3")
+        self.assertEqual(out, "\t2 \n({\n\t[a,b]:a+b\n})\n\t 3")
+        self.assertEqual(cli("--tabs", src=out), "5")
+        self.assertTrue(cli("--tabs", src=out.replace("\t2", "2"), ok=False))
+        src = "UNUSED={$t1_x:$t1_x}; <{$x:{$x:$x}}> 42"
+        out = to_tabs(src)
+        self.assertNotRegex(out, "[<>]")
+        self.assertIn("UNUSED", cli("--to-nfj", src=out))
+        self.assertEqual(cli("--tabs", src=out), "{$x: $x}")
+
+    def test_printed_whitespace_and_data(self):
+        src = '-- ignore {"<>\\\r\n\t<{"{-->":7,x:x}>\t"{-->"\r'
+        self.assertEqual(cli("--tabs", src=to_tabs(src)), "7")
+        s = '"λ\\t\\"<>--{\\\\}😀"'
+        self.assertEqual(to_tabs(s), s)
+        self.assertEqual(json.loads(cli("--tabs", src=to_tabs(s))), json.loads(s))
+        long_string = '"' + "a" * 250000 + '"'
+        self.assertEqual(cli("--tabs", src=to_tabs("<{$x:$x}> " + long_string)), long_string)
+
+    def test_printing_requires_only_scope(self):
+        for src in ("1/0", "<{x:x}> {n:n}"):
+            self.assertEqual(cli("--tabs", src=to_tabs(src), ok=False), cli(src=src, ok=False))
+        for src in ("{$x:<$x> $x}", "BAD = MISSING; 3", "1 +"):
+            self.assertTrue(cli("--to-tabs", src=src, ok=False))
 
     def test_computed_heads_and_shadowing(self):
         # Both high locals are spelled $x. They occupy distinct namespaces.

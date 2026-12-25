@@ -1,5 +1,6 @@
 import Parser
 import TabGrammar
+import TabRows
 
 /-!
 Layout mode for NewfoundJSON. The lexer, punctuation and the ordinary
@@ -303,10 +304,25 @@ def top (ps : List Part) : Grammar Tokens := do
   let result ← slots rev.reverse none
   return out.reverse ++ result
 
-def tokens (src : String) : Grammar Tokens := do
+def freeLayout (src : String) : Grammar Tokens := do
   let ps ← liftResult (lines src)
   let pieces ← groups ps
   top pieces
+
+/-- A vertical parenthesised head can also be infix. In the fully aligned
+    spelling, keep original names when ordinary lexical binding is already
+    valid. Programs relying on distinct same-spelled names across columns
+    continue through the general namespace resolver. -/
+def aligned (src : String) : Option Tokens := do
+  let ts ← TabRows.tokens src
+  let .ok (ds,t) := (Text.program ts).1 | none
+  guard (accepts noNames ds t)
+  return ts
+
+def tokens (src : String) : Grammar Tokens :=
+  match aligned src with
+  | some ts => .done ts
+  | none => freeLayout src
 
 /-- A single authoritative token expansion for execution and export. -/
 def syntaxOf (src : String) : Grammar (Tokens × Bindings × E) := do
