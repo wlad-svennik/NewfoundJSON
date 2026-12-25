@@ -34,19 +34,98 @@ def literal (t : String) : Except String E := do
   if isVar t || t.startsWith "$" then return .v t
   throw s!"unexpected token '{t}'"
 
+/- A block is a list of ordinary let bindings, stored in reverse order.
+   Writes escaping a loop body are its loop-carried state. Nested expression
+   blocks close independently, so no closure ever captures a mutable cell. -/
+structure Block where
+  locals : List String := []
+  writes : List String := []
+  steps : List (P × E) := []
+
+def restore : List (P × E) → E → E
+  | [], result => result
+  | (p,rhs)::more, result => restore more (.ap (.lam p result) rhs)
+
+def note (locals : List String) : List String → List String → List String
+  | [], ws => ws
+  | x::xs, ws =>
+    if locals.contains x || ws.contains x then note locals xs ws
+    else note locals xs (ws ++ [x])
+
+def Block.add (b : Block) (p : P) (rhs : E) (update : Bool) : Block :=
+  if update then { b with writes := note b.locals (names p) b.writes, steps := (p,rhs)::b.steps }
+  else { b with locals := names p ++ b.locals, steps := (p,rhs)::b.steps }
+
+def stateVar (s : String) := if s.startsWith "$" then P.hi s else P.lo s
+def statePat : List String → P
+  | [x] => stateVar x
+  | xs => xs.foldr (fun x p => .cons (stateVar x) p) .nil
+def stateExpr : List String → E
+  | [x] => .v x
+  | xs => xs.foldr (fun x a => .cell none (.v x) a) .nil
+
+def loopTerm (item : P) (items : E) (b : Block) : E :=
+  let state := stateExpr b.writes
+  let step := E.lam (.cons (statePat b.writes) (.cons item .nil)) (restore b.steps state)
+  .ap (.ap (.fn "Fold") step) (arr [state,items])
+
+def closeLoop (outer : Block) (item : P) (items : E) (b : Block) : Block :=
+  { outer with
+    writes := note outer.locals b.writes outer.writes
+    steps := (statePat b.writes,loopTerm item items b)::outer.steps }
+
+def Block.used (b : Block) (x : String) := b.locals.contains x || b.writes.contains x
+
+-- Restrict lookahead to possible pattern tokens. Parenthesised arrays
+-- and named variables called "for" remain ordinary expressions.
+def binderToken (s : String) := isVar s || s.startsWith "$"
+def loopStart : List String → Bool
+  | "for"::x::_ => x == "[" || binderToken x
+  | _ => false
+
+def assignment : List String → Bool
+  | "="::_ | ":"::_ => true
+  | _ => false
+
+def afterTuple : List String → Nat → Bool
+  | [], _ => false
+  | "["::ts, n => afterTuple ts (n+1)
+  | "]"::ts, 0 => assignment ts
+  | "]"::ts, n+1 => afterTuple ts n
+  | x::ts, n => (x == "," || binderToken x) && afterTuple ts n
+
+def bindingStart : List String → Bool
+  | "["::ts => afterTuple ts 0
+  | x::ts => binderToken x && assignment ts
+  | _ => false
+
+
 inductive Val where
+  | block (b : Block)
   | tm (x : E)
   | pat (p : P)
   | name (x : String)
 abbrev Stack := List Val × Bindings
 
 inductive Op where
+  | beginBlock | endBlock | store (update : Bool) | loop
   | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | letOp | defn
   | empty | emptyObj | firstField | field | last | cons | pLast | pCons
 
 def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   let bad := Except.error "invalid syntax stack"
   match op,s.1 with
+  | .beginBlock,vs => .ok (.block {}::vs,s.2)
+  | .endBlock,.tm x::.block b::vs =>
+    if b.writes.isEmpty then .ok (.tm (restore b.steps x)::vs,s.2)
+    else .error s!"'{b.writes.headD ""}' needs a local '=' before ':='"
+  | .store update,.tm rhs::.pat p::.block b::vs =>
+    if !update && (names p).any b.used then .error "already bound or updated, use ':=' to update"
+    else .ok (.block (b.add p rhs update)::vs,s.2)
+  | .loop,.block b::.tm items::.pat p::.block outer::vs =>
+    if (names p).any b.used then .error "loop item is read-only"
+    else if b.writes.isEmpty then .error "a for body must update an enclosing local"
+    else .ok (.block (closeLoop outer p items b)::vs,s.2)
   | .nop,_ => .ok s
   | .name,vs => .ok (.name t::vs,s.2)
   | .key,vs => .ok (.name (t.drop 1)::vs,s.2)
@@ -82,12 +161,13 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   | _,_ => bad
 
 inductive Task where
+  | sequence (body : Bool) | assign (body : Bool) | afterStep (body : Bool) | enterBody | closeBlock
   | top | expr (minPrec : Nat) | atom | more (minPrec : Nat) (compared : Bool)
   | eat (token : String) | act (op : Op)
   | pat | pTail | binding | afterBind | array | aTail | object (first : Bool) | oTail
 
 def rank : Task → Nat
-  | .top | .array => 6
+  | .top | .array | .sequence _ => 6
   | .expr _ => 3
   | .binding | .object _ => 9
   | _ => 1
@@ -117,10 +197,34 @@ def plan (ts : List String) (task : Task) : Move task :=
     else match t with
       | "<" => .shift .nop [.expr 1,.eat ">",.atom,.act .app] (by decide)
       | "-" => .shift .nop [.atom,.act .neg] (by decide)
-      | "(" => .shift .nop [.expr 1,.eat ")"] (by decide)
+      | "(" => .shift .beginBlock [.sequence false] (by decide)
       | "[" => .shift .nop [.array] (by decide)
       | "{" => .shift .nop [.object true] (by decide)
       | _ => .shift .value [] (by decide)
+  | .sequence body =>
+    if loopStart ts then
+      .shift .nop [.pat,.eat "in",.expr 1,.enterBody,.afterStep body] (by simp [weight,rank])
+    else if bindingStart ts then .expand .nop [.pat,.assign body] (by simp [weight,rank])
+    else if body then
+      if t == ")" then .shift .loop [] (by decide)
+      else .fail "expected local binding or update in for body"
+    else .expand .nop [.expr 1,.closeBlock] (by simp [weight,rank])
+  | .assign body =>
+    if t == ":" then
+      .shift .nop [.eat "=",.expr 1,.act (.store true),.afterStep body] (by simp [weight,rank])
+    else if t == "=" then
+      .shift .nop [.expr 1,.act (.store false),.afterStep body] (by simp [weight,rank])
+    else .fail "expected '=' or ':='"
+  | .afterStep body =>
+    if t == ";" then .shift .nop [.sequence body] (by simp [weight,rank])
+    else if body && t == ")" then .shift .loop [] (by decide)
+    else .fail "expected ';' between steps"
+  | .enterBody =>
+    if t == "(" then .shift .beginBlock [.sequence true] (by decide)
+    else .fail "expected '(' after loop source"
+  | .closeBlock =>
+    if t == ")" then .shift .endBlock [] (by decide)
+    else .fail "expected ')'"
   | .more k seen =>
     let p := precedence ts
     if p < k then .expand .nop [] (by simp [weight,rank])

@@ -41,6 +41,8 @@ Checking Decimal
 Checking FloatRange
 Checking Growth
 Checking Span
+Checking Blocks
+'LevelSpan.loop_in_block' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Ranks
 Checking Polynomial
 Checking Trace
@@ -54,6 +56,8 @@ Checking Fundamental
 Checking Upper
 'Hierarchy.upper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Hierarchy.output_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking State
+'Hierarchy.State.block_iff' depends on axioms: [propext, Quot.sound]
 Checking Square
 Checking Witness
 Checking Strict

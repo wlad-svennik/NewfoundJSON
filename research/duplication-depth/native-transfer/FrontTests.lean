@@ -30,10 +30,11 @@ def testPatterns : IO Unit := do
   IO.println s!"Verified nested tuple depth 48 in {t.ticks} query steps, huge widths, empty premises and padding."
 
 def testText : IO Unit := do
-  let good := ["0","false", "1.02e+3", "\"\\uD83D\\uDE80\"","--a\r1","--a\r\n2","--x\n3",
+  let good := ["(x=0; x:=x+1; x)", "(s=0;for row in [[1]] (for x in row (s:=s+x));s)",
+    "(a=1;b=2;[a,b]:=[b,a];[a,b])","0","false", "1.02e+3", "\"\\uD83D\\uDE80\"","--a\r1","--a\r\n2","--x\n3",
     "let x=1;[y,z]=[x,3] in x+y*z","{\"a\": 3, \"b\": 4, x:x}", "X=1;Y=X;[Y,X]",
     "1+2*3", "1 <LT> 2", "-(-2)", "{[x,[$y,z]]:x}", "<{x:x}> <{y:y}> 2", "[]", "{}"]
-  let bad := ["","--x","<","[1,]","[1,2","1 == 2 == 3","{\"a\":2,}","1.0e+","1.","$1",
+  let bad := ["(x:=0;x)","(x=0;for y in [2] (y:=x);x)","(x=0;for y in [2] (x:=x+y);)","","--x","<","[1,]","[1,2","1 == 2 == 3","{\"a\":2,}","1.0e+","1.","$1",
     "\"\\uD800\"","\"\\uDD00\"","\"\\uD800\\u0000\"","\"\\u0x11\"","\"\\x\"",
     "[","let x=1; in x","X=1;","{[]:1}","1e999999999999999999999"]
   for (samples,ok) in [(good,true),(bad,false)] do

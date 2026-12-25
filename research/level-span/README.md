@@ -33,6 +33,33 @@ At span 4, change the seed to `TWICE` and the last line to
 `<<F> DUP> 0`. At span 5, keep that seed and finish with
 `<<<F> TWICE> DUP> 0`. The [generator](demo.py) gives the entire family.
 
+## Mutable functions
+
+One loop at span 2 can double a tree each time through the input.
+
+```text
+(a = 0; for _ in INPUT (a := [a,a]); a)
+```
+
+At span 3, double the number of times a function acts. An assignment
+reads the previous value of `$f`, so the new function applies the old
+one twice. The outer angle brackets let us apply the final function to 0.
+
+```text
+<(
+  $f = {$x: [$x,$x]};
+  for _ in INPUT ($f := {$x: <$f> <$f> $x});
+  $f
+)> 0
+```
+
+[Blocks.lean](Blocks.lean) proves the exact interval conditions for the
+native parser's expansion. At a block rooted at 0, a binding needs level
+1 and a loop needs level 2. The initialiser, items, update expressions
+and result all start at 0. Nesting a loop inside another therefore costs
+no further level by itself. The demo checks both examples and higher
+members of the same family against the predicted trees.
+
 ## Statement
 
 Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a checked program
@@ -74,12 +101,19 @@ within a given time bound is expressible is a separate question.
 
 | Result | Where to look |
 | --- | --- |
+| Execution of block bindings in source order agrees with their translation into nested applications | [State.lean](State.lean), `store_iff` and `block_iff` |
+| Exact interval conditions for assignments, loops and their enclosing blocks | [Blocks.lean](Blocks.lean), `assignment_levels`, `for_levels` and `loop_in_block` |
 | Exact extrema, and agreement between cached intervals and full global expansion | [Span.lean](Span.lean), `exact_bounds` and `program_eq` |
 | The counted relation erases to exactly the existing `Native.Exec` semantics | [Upper.lean](Upper.lean), `counted` |
 | Fixed-program bounds, including a corollary for successful `Native.run` calls | [Hierarchy.lean](Hierarchy.lean), `span_upper` and `native_bound` |
 | Definition of the transformation classes and strictness for all natural spans | [Strict.lean](Strict.lean), `Defines` and `hierarchy` |
 | Each output literal costs at least one event in aggregate | [Work.lean](Work.lean), `leaves_le_events` |
 | Exactly one `Fold`, exact span, leaf count, work lower bound and eventual dominance | [Hierarchy.lean](Hierarchy.lean), `Witness.sharp` and `Witness.dominates` |
+
+The store equivalence starts with the block's list of bindings after
+each loop has been translated to a binding whose right-hand side uses
+`Fold`. It covers the effect of evaluating all the right-hand sides,
+including shadowing and tuple assignments.
 
 The formal statements start at the [named syntax](../../native/Named.lean).
 They require the [scope and stratification check](../../native/Checker.lean)
@@ -178,7 +212,7 @@ python3 compare.py
 ```
 
 The calculator uses the prototype parser and static checks. It does not
-evaluate the source. The demo checks the readable programs above and the inline terms
+evaluate the source. The demo checks the named and mutable programs above and the inline terms
 used in [Witness.lean](Witness.lean) against an independent construction
 of the entire tree. It skips towers above 65,536 leaves.
 `compare.py` checks the span calculator with `--trust=0` and compares

@@ -25,21 +25,31 @@ def witness(h: int) -> str:
     return "\n".join(lines + [f"<{fn}> 0"])
 
 
-def inline_witness(h: int) -> str:
+def inline_witness(h: int, *, block: bool = False) -> str:
     """Write Witness.term (h - 2) directly, with no global definitions."""
     if h < 2:
         raise ValueError("the family starts at 2")
+    if h == 2 and block:
+        return "(a = 0; for _ in INPUT (a := [a,a]); a)"
     if h == 2:
         return '<<Fold> {[$a,$i]: [$a,$a]}> [0, INPUT]'
     dup = '{$x: [$x,$x]}'
     twice = '{$f: {$x: <$f> <$f> $x}}'
     seed = dup if h == 3 else twice
-    fn = '<<Fold> {[$a,$i]: {$x: <$a> <$a> $x}}> [' + seed + ', INPUT]'
+    if block:
+        fn = "($a = " + seed + "; for _ in INPUT ($a := {$x: <$a> <$a> $x}); $a)"
+    else:
+        fn = '<<Fold> {[$a,$i]: {$x: <$a> <$a> $x}}> [' + seed + ', INPUT]'
     for _ in range(h - 4):
         fn = f"<{fn}> {twice}"
     if h >= 4:
         fn = f"<{fn}> {dup}"
     return f"<{fn}> 0"
+
+
+def block_witness(h: int) -> str:
+    """Same separating family using one mutable local and a single for."""
+    return inline_witness(h, block=True)
 
 
 def tower(height: int, x: int) -> int:
@@ -55,9 +65,10 @@ def check(h: int, n: int, native: Path | None = None) -> int:
     expected = "0"
     for _ in range(leaves.bit_length()-1):
         expected = f"[{expected}, {expected}]"
-    for generate in (witness, inline_witness):
+    for generate in (witness, inline_witness, block_witness):
         program = generate(h)
-        if span(program) != h or program.count("Fold") != 1:
+        operator = "for " if generate is block_witness else "Fold"
+        if span(program) != h or program.count(operator) != 1:
             raise AssertionError(program)
         src = f"INPUT = {[0]*n};\n{program}"
         result = nf.fmt(nf.run(src))

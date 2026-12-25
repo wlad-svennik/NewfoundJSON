@@ -35,7 +35,7 @@ Each round reads the existing facts and applies the rules to the syntax and the 
 
 [ConvertSize](ConvertSize.lean) bounds the named tree, key list, positions and annotations obtained from the native parse. The converter reserves four bits per decimal integer digit. [PackSize](PackSize.lean) bounds the resulting evidence in the checker's own size measure. This includes the history entries, integer widths and every occurrence in a result list. These bounds distinguish a generated proposal from an arbitrary supplied certificate, which may contain unlimited padding.
 
-[GenBound](GenBound.lean) charges for translation, lowering, scans, projections, equality and membership, repeated list appends, duplicate removal and writing the request. Its local charges are conservative. A projection can scan an entire port on every row. Each rule visit allows for copying a list as long as the total number of visits. The parser proof bounds $p$ linearly in source size. Substituting the output bound into the checker theorem gives the source-only result.
+[GenBound](GenBound.lean) charges for translation, lowering, scans, projections, equality and membership, repeated list appends, duplicate removal and writing the request. Its local charges are conservative. A projection can scan an entire port on every row. Each rule visit allows for copying a list as long as the total number of visits. The parser proof bounds $p$ quadratically in source size, including the names propagated through nested loops. Substituting the output bound into the checker theorem gives the source-only result.
 
 ## Run it
 

@@ -347,6 +347,83 @@ class EvaluationTests(unittest.TestCase):
                     nj.run(src)
 
 
+class BlockTests(unittest.TestCase):
+    def test_result_is_an_expression(self):
+        self.assertEqual(render("2 * (x = 3; x := x+4; x)"), 14)
+        self.assertEqual(render("(x = 3; x := x+1; y = x; x := 0; [y, x])"), [4, 0])
+        self.assertEqual(render("(x = 1; [(x = x+1; x := x+1; x), x])"), [3, 1])
+        self.assertEqual(render("<<Map> {n:(x=n; x:=x+1; x*x)}> [1,2]"), [4,9])
+
+    def test_simultaneous_rebinding(self):
+        self.assertEqual(render("([a,[b,c]]=[1,[2,3]]; [c,b,a]:=[a,c,b]; [a,b,c])"), [2,3,1])
+        self.assertEqual(render("([a,b]=[0,1];for i in [0,0,0,0,0,0] ([a,b]:=[b,a+b]); [a,b])"), [8,13])
+
+    def test_for(self):
+        self.assertEqual(render("(s=10; for x in [2,3] (s := s-x); s)"), 5)
+        self.assertEqual(render("(s=10; for x in [] (s:=s/0;); s)"), 10)
+        self.assertEqual(render("(s=1; for x in [2,3] (s:=s*x; s:=s+1); s)"), 10)
+        self.assertEqual(render("(s=1; for x in [2] (s:=s*x); for y in [3] (s:=s+y); s)"), 5)
+        self.assertEqual(render("(s=0; for [a,b] in [[1,2],[4,5]] (s:=s+a*b); s)"), 22)
+
+    def test_snapshot(self):
+        self.assertEqual(render("(xs=[2,3]; n=0; for x in xs (xs:=[]; n:=n+x); [xs,n])"), [[],5])
+        self.assertEqual(render('(n=10; $f={x:n+x}; n:=0; [n, {"then":<$f> 2}])'),
+                         [0,{"then":12}])
+        self.assertEqual(render("(s=0; n=3; for n in [2,5] (m=1; m:=m*n; s:=m); [n,s])"), [3,5])
+
+    def test_independent_loop_scopes(self):
+        src = """(
+          total = 0; biggest = 0;
+          for row in [[2, 1], [], [3, 4]] (
+            subtotal = 0;
+            for x in row (subtotal := subtotal + x; total := total + x);
+            biggest := <If> [subtotal <GT> biggest, subtotal, biggest]
+          );
+          {"total":total, "biggest":biggest}
+        )"""
+        self.assertEqual(render(src), {"total":10,"biggest":7})
+        self.assertEqual(render("(n=1; for row in [[1,2],[],[3]] (for x in row (n:=n+x)); n)"),7)
+
+    def test_lexical_compatibility(self):
+        self.assertEqual(render("let for = 1; in = 2 in (for+in)"), 3)
+        self.assertEqual(render("(for=0; for x in [3] (for := for+x); for)"), 3)
+        self.assertEqual(render("Fold={x:x}; (s=0;for x in [1,2] (s:=s+x); <Fold> s)"), 3)
+        self.assertEqual(render("(([1,2]))"), [1,2])
+        self.assertEqual(render("([true, false, [1]])"), [True,False,[1]])
+        self.assertEqual(render("let a=2 in ([[a],a])"), [[2],2])
+        self.assertEqual(render("(let x=3; y=2 in x+y)"), 5)
+        self.assertEqual(render('("for x in xs (v := x)")'),"for x in xs (v := x)")
+
+    def test_checks_are_unchanged(self):
+        self.assertEqual(render('($f={n:n}; for i in [1,2] ($f:={n: <$f> n+1}); {"v":<$f> 10})'),
+                         {"v":12})
+        with self.assertRaises(nj.StratErr):
+            nj.run("($f={x:x}; $f:={x:<$f> x}; <$f> 2)",check_only=True)
+        with self.assertRaises(nj.PurityErr):
+            nj.run("(x=0; x:={n:n}; x)",check_only=True)
+        with self.assertRaises(nj.StratErr):
+            nj.run("(s=0; for x in [] (s:=oops); s)",check_only=True)
+        with self.assertRaises(nj.StratErr):
+            nj.run("(s=0; for x in [1] (z=x; s:=z); z)",check_only=True)
+        self.assertEqual(render("<If> [true,4,(n=1; n:=n/0; n)]"),4)
+
+    def test_invalid_blocks(self):
+        for src in ["(x:=1;x)", "let x=2 in (x:=3;x)", "(x=0;x=2;x)", "(x=0;)",
+                    "(x=1; x:=2)", "(x=0; y:=1; y=2; x)", "(x=2; for x in [3] (x:=0); x)",
+                    "(x=2; for y in [3] (y=2; x:=y); x)", "(x=0; for y in [2] (z=0; z:=1); x)",
+                    "(x=1; for i in [1] (x:=x+1; x); x)", "(s=0; for x in [] (s:=1; y:=x); s)",
+                    "(x=2; for y in [3] (); x)", "(x=1; [x,x]:=[1,2]; x)", "(x=0; x:=x+1 x)"]:
+            with self.subTest(src=src), self.assertRaises(nj.NewfoundJSONErr):
+                nj.run(src, check_only=True)
+
+    def test_sandbox(self):
+        self.assertEqual(render("(s=0; for x in [1,2] (s:=s+x); s)",sandbox=True),3)
+        with self.assertRaises(nj.SandboxErr):
+            nj.run("($f={x:x}; $f)",sandbox=True)
+        with self.assertRaises(nj.BudgetErr):
+            nj.run("(x=0; for y in [1,2] (x:=[x,x]); x)",budget=nj.Budget(max_alloc_nodes=2))
+
+
 class FoldTests(unittest.TestCase):
     def test_first_class_and_left_order(self):
         self.assertEqual(render("F=Fold; SUB=<F> {[a,x]:a-x}; 100 <SUB> [5,10]"), 85)

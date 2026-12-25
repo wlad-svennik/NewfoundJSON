@@ -24,39 +24,75 @@ theorem replace_data_pair (e : E) (d q : Dict)
   case ref i | obj i => rw [i d q pure]
   case cell i j | ap i j => rw [i d q pure,j d q pure]
 
+-- A loop with several writes passes [[a,b,...],item] to its step.
+-- Substitute data components sequentially, keeping a single copy of
+-- the body. No commutation of substitutions on arbitrary closures.
+def unpackData : P → S → A → Option A
+  | .lo x,s,b | .hi x,s,b => some (sub x (.data s) b)
+  | .nil,.nil,b => some b
+  | .cons p q,.cell none s t,b => (unpackData p s b).bind (unpackData q t)
+  | _,_,_ => none
+
+theorem unpack_ok {p s b e v bs z} (hb : Rep b e) (ha : Fits s v)
+    (ok : unpackData p s b = some z) (m : bindArgs p v = some bs) :
+    Rep z (replace (dict bs) e) ∧ (∀ x y, dict bs x = some y → pureJSON y = true) := by
+  induction p generalizing s b e v bs z with
+  | lo x | hi x =>
+    rw [bindArgs] at m
+    split at m <;> try contradiction
+    cases m
+    rw [unpackData] at ok
+    cases ok
+    refine ⟨subst_ok hb (.data ha) _,?_⟩
+    intro k y h
+    simp [dict] at h
+    exact h.2 ▸ ha.pure
+  | nil =>
+    cases s <;> try cases ok
+    rw [Fits] at ha
+    subst v
+    cases m
+    rw [show dict [] = fun _ => none from rfl,replace_none]
+    exact ⟨hb,by intros; contradiction⟩
+  | cons p q ih jh =>
+    cases s <;> try cases ok
+    case cell k s t =>
+      cases k <;> try cases ok
+      rw [Fits] at ha
+      obtain ⟨a,r,rfl,l,h⟩ := ha
+      simp only [bindArgs,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at m
+      obtain ⟨xs,mx,ys,my,rfl⟩ := m
+      rw [unpackData,Option.bind_eq_some] at ok
+      obtain ⟨u,hu,hz⟩ := ok
+      obtain ⟨rep,px⟩ := ih hb l hu mx
+      obtain ⟨fin,py⟩ := jh rep h hz my
+      rw [replace_data_pair _ _ _ px] at fin
+      rw [show dict (xs ++ ys) = fun n => (dict xs n).or (dict ys n) from funext (dict_append xs ys)]
+      refine ⟨fin,?_⟩
+      intro k y eq
+      dsimp only at eq
+      cases z : dict xs k with
+      | none => rw [z] at eq; exact py k y eq
+      | some a => rw [z] at eq; cases eq; exact px k _ z
+
 def instantiate (p : P) (b arg : A) : Option A :=
-  match p,arg with
-  | .lo x, _ | .hi x, _ => some (sub x arg b)
-  | .cons (.lo x) (.cons (.lo y) .nil), .data (.cell none s (.cell none t .nil)) =>
-    some (sub y (.data t) (sub x (.data s) b))
-  | _,_ => none
+  match arg with
+  | .data s => unpackData p s b
+  | _ => match p with
+    | .lo x | .hi x => some (sub x arg b)
+    | _ => none
 
 theorem instantiate_ok {b e arg v p bs z} (hb : Rep b e) (ha : Rep arg v)
     (ok : instantiate p b arg = some z) (m : bindArgs p v = some bs) :
     Rep z (replace (dict bs) e) := by
   unfold instantiate at ok
-  split at ok <;> try contradiction
-  · cases ok; rw [bindArgs] at m; split at m <;> try contradiction
-    cases m; exact subst_ok hb ha _
-  · cases ok; rw [bindArgs] at m; split at m <;> try contradiction
-    cases m; exact subst_ok hb ha _
-  · rename_i x y s t
-    cases ok
-    obtain ⟨u,w,rfl,hu,hw⟩ := pair_ok (p:=(s,t)) rfl ha.info
-    change bindArgs _ (.cell none u (.cell none w .nil)) = _ at m
-    simp only [bindArgs, bind, Option.bind_eq_some,Option.pure_def,Option.some.injEq] at m
-    split at m <;> simp only [Option.some.injEq,reduceCtorEq,exists_false,
-      false_and,exists_const] at m <;> try contradiction
-    split at m <;> simp at m <;> try contradiction
-    subst bs
-    have eq : dict [(x,u),(y,w)] = fun n => (dict [(x,u)] n).or (dict [(y,w)] n) := by
-      funext n; exact dict_append [(x,u)] [(y,w)] _
-    rw [eq,← replace_data_pair]
-    · exact subst_ok (subst_ok hb (.data hu) _) (.data hw) _
-    · intro k v h
-      simp [dict] at h
-      cases h.2
-      exact hu.pure
+  split at ok
+  · exact (unpack_ok hb ha.info ok m).1
+  · split at ok <;> try contradiction
+    all_goals
+      cases ok; rw [bindArgs] at m; split at m <;> try contradiction
+      cases m; exact subst_ok hb ha _
+
 
 namespace Cost
 abbrev Estimate := A × B
@@ -102,19 +138,57 @@ theorem arr_inj {xs ys : List E} (h : arr xs = arr ys) : xs = ys := by
 namespace Fold
 /-- Forget the internal structure of composite accumulators between steps.
     Otherwise even the symbolic tree for [a,a] can grow exponentially. -/
-def summary (s : S) : S :=
+def slot (s : S) : S :=
   let b := B.num (width s).val
   match s with
   | .atom i _ => .atom i b
   | _ => .cap b
 
-theorem summary_ok {s v} (h : Fits s v) : Fits (summary s) v := by
+theorem slot_ok {s v} (h : Fits s v) : Fits (slot s) v := by
   have a := bounds h false false
   have b := h.pure
-  cases s <;> simp only [summary, Fits, B.val]
+  cases s <;> simp only [slot, Fits, B.val]
   case atom => rw [Fits] at h; exact h
   all_goals exact ⟨b,a⟩
 
+
+/-- Keep a fixed outer tuple. Collapse each component separately, so
+    iterating [a,a] never doubles the symbolic tree from the previous step. -/
+def summary : S → S
+  | .nil => .nil
+  | .cell none a t => .cell none (slot a) (summary t)
+  | s => slot s
+
+theorem summary_ok {s v} (h : Fits s v) : Fits (summary s) v := by
+  induction s generalizing v <;> try exact slot_ok h
+  case nil => exact h
+  case cell k a t _ ih =>
+    cases k with
+    | some => exact slot_ok h
+    | none =>
+      rw [Fits] at h
+      obtain ⟨x,y,rfl,u,v⟩ := h
+      exact ⟨_,_,rfl,slot_ok u,ih v⟩
+
+def joinState : S → S → S
+  | .nil,.nil => .nil
+  | .cell none x xs,.cell none y ys => .cell none (joinShape x y) (joinState xs ys)
+  | s,t => joinShape s t
+
+theorem join_ok {s t v} (h : Fits s v ∨ Fits t v) : Fits (joinState s t) v := by
+  induction s generalizing t v <;> try exact either_ok h
+  case nil =>
+    cases t <;> try exact either_ok h
+    exact h.elim id id
+  case cell k a b _ ih =>
+    cases k <;> try exact either_ok h
+    cases t <;> try exact either_ok h
+    case cell l x y =>
+      cases l <;> try exact either_ok h
+      rw [Fits,Fits] at h
+      rcases h with ⟨u,w,rfl,hu,hw⟩|⟨u,w,rfl,hu,hw⟩
+      · exact ⟨_,_,rfl,either_ok (.inl hu),ih (.inl hw)⟩
+      · exact ⟨_,_,rfl,either_ok (.inr hu),ih (.inr hw)⟩
 
 /-- Literal spines and bounded input arrays have the same interface. -/
 def entries : S → Option (Nat × S)
@@ -167,7 +241,7 @@ def scan (model : Model) (p : P) (b : A) (item : S) : Nat → S → Option (S ×
     let (.data t,w) ← bodyPrice model p b (.data (args a item)) | none
     guard ((width t).val < 2^256 && w.val < 2^256)
     let rest ← scan model p b item n (summary t)
-    return (summary (joinShape a rest.1), 2 + (w.val + rest.2))
+    return (summary (joinState a rest.1), 2 + (w.val + rest.2))
 
 def budget (model : Model) (p : P) (b : A) (input : S) : Option Estimate := do
   let pair ← pairArgs input

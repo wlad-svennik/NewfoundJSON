@@ -88,6 +88,53 @@ class PythonApiTests(unittest.TestCase):
             self.assertEqual((b.work, b.admitted), (bound, name == "cached.nfj"))
 
 
+class BlockPlanTests(unittest.TestCase):
+    def test_two_locals_and_exact_admission(self):
+        source = """(
+          total = 0;
+          count = 0;
+          for x in INPUT (total := total+x; count := count+1);
+          {"total":total, "count":count}
+        )"""
+        bounds = nfj.analyze(source, ROWS)
+        with nfj.compile(source, ROWS, max_output_bytes=bounds.output_bytes,
+                         max_work=bounds.work) as plan:
+            for xs in ([], [1, -2, 4], [999]*8):
+                receipt = plan.measure(xs)
+                self.assertEqual(receipt.value, {"total": sum(xs), "count": len(xs)})
+                self.assertLessEqual(receipt.output_bytes, bounds.output_bytes)
+                self.assertLessEqual(receipt.work, bounds.work)
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile(source, ROWS, max_work=bounds.work-1)
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile(source, ROWS, max_output_bytes=bounds.output_bytes-1)
+
+    def test_nested_blocks_and_patterns(self):
+        matrix = dict(ROWS, items=ROWS)
+        src = "(s=0; n=0; for row in INPUT (for x in row (s:=s+x; n:=n+1)); [s,n])"
+        with nfj.compile(src, matrix) as plan:
+            for rows in ([], [[], []], [[3, -5], [], [42]], [[999]*8]*8):
+                r = plan.measure(rows)
+                self.assertEqual(r.value, [sum(map(sum, rows)), sum(map(len, rows))])
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+        fib = "([a,b]=[0,1]; for _ in INPUT ([a,b]:=[b,a+b]); a)"
+        with nfj.compile(fib, ROWS) as p:
+            self.assertEqual([p.run([0]*n) for n in range(9)], [0,1,1,2,3,5,8,13,21])
+        with nfj.compile("([a,[b,c]]=[INPUT,[3,4]]; [b,c]:=[c,b]; a*b+c)", INT) as p:
+            self.assertEqual(p.run(12), 51)
+
+    def test_loop_local_and_budget(self):
+        src = "(s=0; for x in INPUT (twice=x+x; s:=s+twice); s)"
+        with nfj.compile(src, ROWS) as p:
+            self.assertEqual(p.run([2,3]), 10)
+            self.assertEqual(p.run([]), 0)
+        with self.assertRaises(nfj.Uncertified):
+            nfj.compile("(x=1; for y in INPUT (wrong:=x+y); x)", ROWS)
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile("(x=0; for y in INPUT (x:=[x,x]); x)", ROWS, max_output_bytes=1275)
+
+
 class BuiltinFoldTests(unittest.TestCase):
     def test_curried_fold_and_budgets(self):
         src = "F=Fold; ADD={[a,x]:a+x}; SUM=<F> ADD; 0 <SUM> INPUT"

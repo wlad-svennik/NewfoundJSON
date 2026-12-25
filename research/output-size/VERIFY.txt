@@ -178,6 +178,9 @@ test_randomized_traces (test_work.WorkTests.test_randomized_traces) ... ok
 test_repeated_higher_order_application (test_work.WorkTests.test_repeated_higher_order_application) ... ok
 test_stock_comparison (test_work.WorkTests.test_stock_comparison) ... ok
 test_symbolic_map (test_work.WorkTests.test_symbolic_map) ... ok
+test_loop_local_and_budget (test_api.BlockPlanTests.test_loop_local_and_budget) ... ok
+test_nested_blocks_and_patterns (test_api.BlockPlanTests.test_nested_blocks_and_patterns) ... ok
+test_two_locals_and_exact_admission (test_api.BlockPlanTests.test_two_locals_and_exact_admission) ... ok
 test_curried_fold_and_budgets (test_api.BuiltinFoldTests.test_curried_fold_and_budgets) ... ok
 test_growing_results_and_refusal (test_api.BuiltinFoldTests.test_growing_results_and_refusal) ... ok
 test_inside_map_and_fold (test_api.BuiltinFoldTests.test_inside_map_and_fold) ... ok
@@ -198,7 +201,7 @@ test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals
 test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 47 tests in 13.383s
+Ran 50 tests in 12.692s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

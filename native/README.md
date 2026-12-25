@@ -10,6 +10,7 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 ./build.sh
 ./nfj --pretty ../examples/failover.nfj
 ./nfj --pretty ../examples/overlay.nfj
+./nfj --pretty ../examples/baskets.nfj
 ./nfj -e 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
 ./nfj -e 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
 ```
@@ -29,6 +30,7 @@ The evaluator in [Engine.lean](Engine.lean) returns a value together with a proo
 * **Parsing.** The [lexer](Lexer.lean) reads one character at a time. The [parser](Parser.lean) uses an explicit stack of pending grammar tasks. [Lean proves](../research/duplication-depth/native-transfer/ParseTime.lean) that its step budget always suffices. The [cost proof](../research/duplication-depth/native-transfer/FRONTEND.md) includes malformed inputs.
 * **Text interface.** `Native.evalText_sound` in [Main.lean](Main.lean) establishes that a successful text evaluation came from a parsed program that passed the static check for finitary arguments and satisfies the preceding theorem. The syntax tree returned by the parser determines the meaning of the input for this theorem.
 * **Concrete operations.** [Correspondence.lean](Correspondence.lean) defines the named rules, including low-binder restrictions, short-circuiting, key lookup, fallbacks, Map, Fold and deep merge. [Laws.lean](Laws.lean) proves that the last occurrence of a key wins and that addition, subtraction and multiplication of successfully decoded integer operands produce the corresponding Lean integer strings. [Link.lean](Link.lean) proves the compiler's optimised global linking traversal equal to the direct definition.
+* **Local updates.** [Parser.lean](Parser.lean) records steps in reverse order. `restore` wraps the final expression in sequential bindings. `closeLoop` passes writes to enclosing locals through a single `Fold`. [Blocks.lean](../research/level-span/Blocks.lean) proves the interval laws for these generated terms.
 * **Left folds.** `Bridge.fold_step` relates a left fold to its expansion into nested calls. For a lambda callback, [Engine.lean](Engine.lean) uses a tail-recursive loop. `Bridge.Prefix` in [Calls.lean](Calls.lean) records that the accumulator evaluates the prefix already consumed. `fold_focus` justifies each recursive call within that expansion. Other callable values use the expanded expression directly, so very long folds with those callbacks may run out of stack. Use a lambda such as `{[a,x]: a <Merge> x}` for long input arrays.
 * **Trust boundary.** The build imports the original [strong normalisation proof](../lean/NewfoundJSON.lean) directly. Its reduction relation abstracts scalar payloads and key names. The named rules use [Scalar.lean](Scalar.lean) as their executable scalar specification. There is no independent proof of IEEE-754 compatibility, full equivalence to CPython, rejection completeness, the text grammar, the static check for finitary arguments or output formatting. The native build relies on Lean's compiler and runtime and the host toolchain.
 
@@ -60,6 +62,6 @@ python3 wide.py           # large arrays and floating-point cases
 python3 benchmark.py      # one-shot and persistent timings
 ```
 
-`./verify.sh` combines the build and both test commands. The suite includes 59 Python tests and 292 native comparisons covering 161 values, 28 successful static checks and 103 rejections. The comparisons include sequential and simultaneous local bindings, shadowing, nested patterns, malformed input and level clashes. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals, all 200,000 results of an integer map and a fold over 100,000 integers. These tests are empirical checks of compatibility.
+`./verify.sh` combines the build and both test commands. The suite includes 68 Python tests and 336 native comparisons covering 187 values, 28 successful static checks and 121 rejections. The comparisons include sequential and simultaneous local bindings, shadowing, nested patterns, malformed input and level clashes. Errors are compared by acceptance status, as diagnostics differ. The wider tests compare 26,287 floating-point literals, all 200,000 results of an integer map and both a fold and a mutable total over 100,000 integers. These tests are empirical checks of compatibility.
 
 NewfoundJSON is distributed under the [BSD 3-Clause licence](../LICENSE), copyright 2026 R. Gutin.

@@ -218,9 +218,22 @@ For example, this sums a matrix with bounded row count and row length.
 <<Fold> {[total, row]: <<Fold> {[a, x]: a + x}> [total, row]}> [0, INPUT]
 ```
 
-Use a lambda with two plain names in a pair pattern. The checker must
-establish JSON data shapes for the seed, items and accumulator at every
-step. The [ordinary interpreter](../../README.md#fold) also supports
+You can also use [local updates](../../README.md#local-updates).
+The parser carries the written variables as one state through `Fold`.
+
+```text
+(
+  total = 0;
+  count = 0;
+  for x in INPUT (total := total+x; count := count+1);
+  {"total":total, "count":count}
+)
+```
+
+The checker follows nested tuple patterns when it knows the component
+shapes. [`unpack_ok`](FoldShape.lean) justifies substituting those data
+components sequentially. The checker must establish JSON data shapes
+for the seed, items and accumulator at every step. The [ordinary interpreter](../../README.md#fold) also supports
 higher-order accumulators and other callable values.
 
 ### How the bounds are calculated
@@ -233,8 +246,9 @@ refuses that program before the first request.
 1. Infer the seed shape, item shape and maximum length of the array.
 2. At each possible position, analyse the callback on the current
    accumulator and one abstract item. Record the result size and cost.
-   Summarise composite accumulators by byte caps to avoid duplicating
-   their symbolic structure.
+   Keep the outer tuple and summarise each component separately. An
+   integer keeps its numeric bound and a nested composite becomes a byte
+   cap. This prevents repeated copying of a whole symbolic subtree.
 3. Bound the result over **all** prefixes including the empty one.
    A step can shrink its input. Charge two units per iteration for the
    list cell and call, plus binding and evaluating the body. Completion

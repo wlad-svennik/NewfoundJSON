@@ -17,7 +17,7 @@ theorem body_result {m p b a e x z bs v} (ih : Reflects m)
 theorem scan_step {m p b item n a z} (h : scan m p b item (n+1) a = some z) :
     ∃ t w rest, bodyPrice m p b (.data (args a item)) = some (.data t,w) ∧
       scan m p b item n (summary t) = some rest ∧
-      z = (summary (joinShape a rest.1), 2 + (w.val + rest.2)) := by
+      z = (summary (joinState a rest.1), 2 + (w.val + rest.2)) := by
   simp only [scan,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at h
   obtain ⟨q,hq,h⟩ := h
   split at h <;> try contradiction
@@ -37,10 +37,10 @@ theorem scan_result {m p b item n s z e a xs v} (ih : Reflects m) (hb : Rep b e)
     obtain ⟨t,w,rest,price,tail,rfl⟩ := scan_step ok
     apply summary_ok
     cases c with
-    | nil => exact either_ok (.inl ha)
+    | nil => exact join_ok (.inl ha)
     | cons m r c =>
       have hy := body_result ih hb (.data (args_ok ha (els _ (.head _)))) price m r
-      exact either_ok (.inr (ih' tail (summary_ok hy.info)
+      exact join_ok (.inr (ih' tail (summary_ok hy.info)
         (Nat.le_of_succ_le_succ len) (fun _ h => els _ (.tail _ h)) c))
 
 theorem partial_result {x v} (r : Run .call (.ap (.fn "Fold") x) v) :

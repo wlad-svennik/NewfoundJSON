@@ -33,20 +33,38 @@ theorem doneFits (ts s) : Fits (pile s) (done ts s) := by
     omega
   all_goals intros _ _ h;contradiction
 
+-- A target spelling can appear once in every enclosing loop. The parser
+-- still takes linearly many grammar moves. The expanded syntax can now
+-- have quadratic size, including pattern and identifier bytes.
+noncomputable def spaceLeft (gas : Nat) (s : Stack) (v : Nat) :=
+  pile s + gas*atomRate 0 + v + gas*(8*(pending s + gas*atomRate 0 + v))
+
+theorem spend {t op s z v w} (h : reduce t op s = .ok z)
+    (vol : t.utf8ByteSize+w ≤ v) (n : Nat) :
+    spaceLeft n z w ≤ spaceLeft (n+1) s v := by
+  obtain ⟨a,b⟩ := reduce_size h
+  rw [show atomRate t.utf8ByteSize = atomRate 0+t.utf8ByteSize by unfold atomRate;omega] at a b
+  have l : pending z + n*atomRate 0 + w ≤ pending s + (n+1)*atomRate 0 + v := by
+    rw [Nat.succ_mul];omega
+  have r := Nat.mul_le_mul_left n (Nat.mul_le_mul_left 8 l)
+  unfold spaceLeft
+  rw [Nat.succ_mul n (8*_)]
+  rw [Nat.succ_mul n (atomRate 0)] at r ⊢
+  omega
+
 /-- No arbitrary timeout. Every token buys 25 units. Popping a task
     without reading a token strictly decreases the pending weight. -/
 theorem progress (gas : Nat) (ks ts s)
     (space : 25*ts.length+weight ks < gas) :
     ∃ a b, drive gas ks ts s = some (a,b) ∧ b ≤ gas ∧
-      Fits (pile s+gas*atomRate 0+volume ts) a := by
+      Fits (spaceLeft gas s (volume ts)) a := by
   induction gas generalizing ks ts s with
   | zero => omega
   | succ n ih =>
-    rw [Nat.succ_mul]
     cases ks with
     | nil =>
       refine ⟨_,n,rfl,by omega,?_⟩
-      intro ds x e; exact Nat.le_trans (doneFits ts s ds x e) (by omega)
+      intro ds x e; exact Nat.le_trans (doneFits ts s ds x e) (by unfold spaceLeft; omega)
     | cons k ks =>
       rw [weight] at space
       rw [drive]
@@ -57,10 +75,9 @@ theorem progress (gas : Nat) (ks ts s)
         cases eq : reduce "" op s with
         | error => exact ⟨_,n,rfl,by omega,by intro _ _ t;contradiction⟩
         | ok v =>
-          have c := reduce_size eq
-          rw [show "".utf8ByteSize = 0 by rfl] at c
+          have c := spend (v:=volume ts) (w:=volume ts) eq (by rw [show "".utf8ByteSize = 0 from rfl,Nat.zero_add]; exact Nat.le_refl _) n
           obtain ⟨a,b,t,l,f⟩ := ih (extra++ks) ts v (by rw [weight_append];omega)
-          exact ⟨a,b,t,by omega,fun ds x e => Nat.le_trans (f ds x e) (by omega)⟩
+          exact ⟨a,b,t,by omega,fun ds x e => Nat.le_trans (f ds x e) c⟩
       | shift op extra le =>
         cases ts with
         | nil => exact ⟨_,n,rfl,by omega,by intro _ _ t;contradiction⟩
@@ -70,16 +87,15 @@ theorem progress (gas : Nat) (ks ts s)
           cases eq : reduce t op s with
           | error => exact ⟨_,n,rfl,by omega,by intro _ _ t;contradiction⟩
           | ok v =>
-            have c := reduce_size eq
             have inc : volume (t::ts) = t.utf8ByteSize+1+volume ts := rfl
-            rw [show atomRate t.utf8ByteSize = atomRate 0+t.utf8ByteSize by unfold atomRate;omega] at c
+            have c := spend (v:=volume (t::ts)) (w:=volume ts) eq (by omega) n
             obtain ⟨a,b,t,l,f⟩ := ih (extra++ks) ts v
               (by rw [weight_append];omega)
-            exact ⟨a,b,t,by omega,fun ds x e => Nat.le_trans (f ds x e) (by omega)⟩
+            exact ⟨a,b,t,by omega,fun ds x e => Nat.le_trans (f ds x e) c⟩
 
 theorem program_ok (ts) :
     (drive (budget ts) [.top] ts ([],[])).isSome ∧ (program ts).2 ≤ budget ts ∧
-    Fits (1+budget ts*atomRate 0+volume ts) (program ts).1 := by
+    Fits (spaceLeft (budget ts) ([],[]) (volume ts)) (program ts).1 := by
   obtain ⟨a,b,t,l,f⟩ := progress (budget ts) [.top] ts ([],[])
     (by simp [budget,weight,rank])
   rw [program];simp only [t]
@@ -90,7 +106,8 @@ def moves (src : String) := match lex src with
   | .ok ts => (program ts).2
 
 def limit (n : Nat) := 25*(2*n+1)+7
-noncomputable def parsedLimit (n : Nat) := 1+limit n*atomRate 0+8*n
+noncomputable def parsedLimit (n : Nat) :=
+  1+limit n*atomRate 0+8*n + limit n*(8*(0+limit n*atomRate 0+8*n))
 
 theorem parser (src : String) :
     moves src ≤ limit src.utf8ByteSize ∧ Fits (parsedLimit src.utf8ByteSize) (parse src) := by
@@ -102,8 +119,10 @@ theorem parser (src : String) :
     obtain ⟨r,h⟩ := z.2 ts eq
     have l : budget ts ≤ limit src.utf8ByteSize := by unfold budget limit;omega
     have t := program_ok ts
-    exact ⟨Nat.le_trans t.2.1 l,fun ds x e => Nat.le_trans (t.2.2 ds x e)
-      (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_right _ l) _) h)⟩
+    refine ⟨Nat.le_trans t.2.1 l,fun ds x e => Nat.le_trans (t.2.2 ds x e) ?_⟩
+    have inc := Nat.mul_le_mul_right (atomRate 0) l
+    exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add_left inc 1) h)
+      (Nat.mul_le_mul l (Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.add_le_add_left inc 0) h)))
 
 #print axioms progress
 #print axioms parser

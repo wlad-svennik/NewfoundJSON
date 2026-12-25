@@ -1,0 +1,13 @@
+BASKETS = [[120, 80], [], [30, 20, 10]];
+
+(
+  total = 0;
+  largest = 0;
+  for basket in BASKETS (
+    subtotal = 0;
+    for price in basket (subtotal := subtotal + price);
+    total := total + subtotal;
+    largest := <If> [subtotal <GT> largest, subtotal, largest]
+  );
+  {"total": total, "largestBasket": largest}
+)

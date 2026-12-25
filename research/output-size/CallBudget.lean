@@ -42,7 +42,7 @@ theorem scan_cost {m go p b item n s z e a xs} (pred : Predict m go)
     cases xs with
     | nil =>
       exact (charge (Nat.le_refl 1) (ret (n:=0)
-        (Rep.data (Fold.summary_ok (either_ok (t:=rest.1) (.inl ha)))))).weaken (by dsimp; omega)
+        (Rep.data (Fold.summary_ok (Fold.join_ok (t:=rest.1) (.inl ha)))))).weaken (by dsimp; omega)
     | cons x xs =>
       have step := body_ok pred hb (.data (Fold.args_ok ha (els _ (.head _)))) price
       rw [reduceItems]
@@ -50,7 +50,7 @@ theorem scan_cost {m go p b item n s z e a xs} (pred : Predict m go)
       intro y hy
       have r := ih tail (Fold.summary_ok hy.info)
         (Nat.le_of_succ_le_succ len) (fun _ h => els _ (.tail _ h))
-      exact r.mono (Nat.le_refl _) fun _ hv => .data (Fold.summary_ok (either_ok (.inr hv.info)))
+      exact r.mono (Nat.le_refl _) fun _ hv => .data (Fold.summary_ok (Fold.join_ok (.inr hv.info)))
 
 theorem read_array (xs : List E) : asArray (arr xs) = some ⟨xs,rfl⟩ := by
   suffices ∀ (ys acc : List E) (p : ∀ z, arr ys = arr z → arr xs = arr (acc.reverse ++ z)),

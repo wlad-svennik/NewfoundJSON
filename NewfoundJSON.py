@@ -37,6 +37,7 @@ NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 - Prefix application associates to the right: <f> <g> x means <f> (<g> x).
 - Infix calls a <f> b pass [a, b] to f.
 - Local bindings: let x = e; [y, z] = pair in body.
+- Local updates: (sum = 0; for x in xs (sum := sum + x); sum).
 """
 from __future__ import annotations
 
@@ -317,6 +318,57 @@ LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
 BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Merge"} | CMP_GLOBALS
 
 
+def pattern_names(pat: Pat):
+    """Yield leaves in source order, including their level and position."""
+    if isinstance(pat, PVar):
+        yield pat
+    else:
+        for p in pat.pats:
+            yield from pattern_names(p)
+
+
+@dataclass
+class _Block:
+    """A sequence of rebindings and the names written outside this scope."""
+    steps: list[tuple[Pat, Expr]] = field(default_factory=list)
+    declared: set[str] = field(default_factory=set)
+    writes: dict[str, PVar] = field(default_factory=dict)
+
+    def bind(self, pat: Pat, rhs: Expr, update: bool) -> None:
+        for x in pattern_names(pat):
+            if update:
+                if x.name not in self.declared:
+                    self.writes.setdefault(x.name, x)
+            elif x.name in self.declared or x.name in self.writes:
+                raise SyntaxErr(f"pos {x.pos}: already bound or updated '{x.name}', use ':=' to update")
+            else:
+                self.declared.add(x.name)
+        self.steps.append((pat, rhs))
+
+    def finish(self, result: Expr) -> Expr:
+        for pat, rhs in reversed(self.steps):
+            result = App(Lam(pat, result), rhs)
+        return result
+
+    def loop(self, item: Pat, items: Expr, body: _Block, budget: Budget | None) -> None:
+        for x in pattern_names(item):
+            if x.name in body.writes or x.name in body.declared:
+                raise SyntaxErr(f"pos {x.pos}: loop item '{x.name}' is read-only")
+        if not body.writes:
+            raise SyntaxErr("a for body must update an enclosing local")
+        # A single value stays unboxed. Several writes form one simultaneous
+        # tuple rebinding. Each right-hand side remains in the core just once.
+        names = tuple(body.writes.values())
+        if budget:
+            budget.alloc(10 + 3 * len(names))
+        values = tuple(Var(x.name, is_strat=x.is_strat, pos=x.pos) for x in names)
+        state: Pat = names[0] if len(names) == 1 else PTuple(names)
+        seed: Expr = values[0] if len(names) == 1 else Array(values)
+        step = Lam(PTuple((state, item)), body.finish(seed))
+        folded = App(App(Var("Fold", is_global=True), step), Array((seed, items)))
+        self.bind(state, folded, True)
+
+
 class Parser:
     def __init__(self, tokens: list[Token], budget: Budget | None = None):
         # A pre-existing user global named Fold shadows the new primitive
@@ -482,14 +534,70 @@ class Parser:
             return Lit(None)
         if tok.kind == "(":
             self.eat("(")
-            inner = self.parse_expr()
+            block = self.parse_steps(body=False)
+            if block.writes:
+                x = next(iter(block.writes.values()))
+                raise SyntaxErr(f"pos {x.pos}: '{x.name}' needs a local '=' before ':='")
+            result = self.parse_expr()
             self.eat(")")
-            return inner
+            return block.finish(result)
         if tok.kind == "[":
             return self.parse_array()
         if tok.kind == "{":
             return self.parse_brace()
         raise SyntaxErr(f"pos {tok.pos}: unexpected token {tok.kind!r} ({tok.text!r})")
+
+    def starts_step(self) -> bool:
+        # Contextual syntax. A grouped array or a local called "for" is
+        # still an ordinary expression. Look past a possible tuple pattern.
+        if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
+            return True
+        i = 0
+        if self.peek().kind == "[":
+            depth = 0
+            while self.peek(i).kind in ("[", "]", ",", "LOWER", "STRAT"):
+                token = self.peek(i).kind
+                i += 1
+                depth += (token == "[") - (token == "]")
+                if not depth:
+                    break
+            if depth:
+                return False
+        elif self.peek().kind in ("LOWER", "STRAT"):
+            i = 1
+        else:
+            return False
+        return self.peek(i).kind in ("=", ":")
+
+    def parse_steps(self, *, body: bool) -> _Block:
+        block = _Block()
+        while self.starts_step():
+            if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
+                self.eat("LOWER")
+                item = self.parse_pattern()
+                if self.peek().text != "in":
+                    raise SyntaxErr(f"pos {self.peek().pos}: expected 'in' after loop pattern")
+                self.eat("LOWER")
+                items = self.parse_expr()
+                self.eat("(")
+                inner = self.parse_steps(body=True)
+                self.eat(")")
+                block.loop(item, items, inner, self.budget)
+            else:
+                pat = self.parse_pattern()
+                update = self.peek().kind == ":"
+                if update:
+                    self.eat(":")
+                self.eat("=")
+                block.bind(pat, self.parse_expr(), update)
+                if self.budget:
+                    self.budget.alloc(2)
+            if body and self.peek().kind == ")":
+                break
+            self.eat(";")
+        if body and self.peek().kind != ")":
+            raise SyntaxErr(f"pos {self.peek().pos}: expected local binding or update in for body")
+        return block
 
     def parse_let(self) -> Expr:
         """Lower sequential bindings to nested applications, one per pattern."""

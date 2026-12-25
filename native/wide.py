@@ -26,3 +26,5 @@ print('Matched Map over',n,'integers')
 n=100000
 verify('<<Fold> {[a,x]:a+x}> [0,['+','.join(['1']*n)+']]')
 print('Matched Fold over',n,'integers')
+verify('(s=0; for x in [' + ','.join(['1']*n) + '] (s:=s+x); s)')
+print('Matched a local update over',n,'integers')

@@ -44,7 +44,7 @@ The same input attains both work bounds. The [Lean proof](research/output-size/E
 covers success and evaluation errors. Work units count evaluator operations.
 CPU time, memory, parsing and rendering are outside the guarantee.
 
-[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -178,6 +178,7 @@ You can check stratification in one left-to-right pass. Start at level `0` and i
 
 - `{` lowers the level by one and `}` raises it by one.
 - `<` raises the level by one and `>` lowers it by one.
+- `()` and `[]` leave the level unchanged, including the body of a [`for` loop](#local-updates).
 
 In `{$x: $x}`, both occurrences of `$x` are at level `-1`. In `{$x: <$x> $x}`, the `<` raises the first use to level `0`, so the checker rejects it.
 
@@ -274,6 +275,79 @@ Low variables still require finitary values. High variables still obey
 stratification. Neither `let` nor `in` changes the level. The body extends
 as far right as possible, so use parentheses to limit its scope, as in
 `2 * (let x = 3 in x+4)`.
+
+## Local updates
+
+A parenthesised block is an expression. Give a local its initial value with
+`=`, change it with `:=` and finish with the value you want. For example,
+this adds up prices and counts them in one pass.
+
+```text
+INPUT = [120, 80, 30];
+
+(
+  total = 0;
+  count = 0;
+  for price in INPUT (
+    total := total + price;
+    count := count + 1
+  );
+  {"total": total, "count": count}
+)
+```
+
+The result is `{"total": 230, "count": 3}`. You can put the block anywhere
+an expression goes. Ordinary parentheses like `(x + y)` still group expressions.
+
+**Change several values together.** A tuple update evaluates the whole
+right-hand side first. In [fibonacci.nfj](examples/fibonacci.nfj),
+`a` receives the previous `b` while the new `b` uses both previous values.
+
+```text
+FIB = {ticks: (
+  [a, b] = [0, 1];
+  for _ in ticks ([a, b] := [b, a + b]);
+  a
+)};
+
+<FIB> [0, 0, 0, 0, 0, 0, 0, 0]  -- 21
+```
+
+**Scope and order.** Separate steps with `;`. A `for` body consists of
+steps and allows an optional final `;`. A loop visits its array once,
+left to right. Reassigning the source variable leaves the current traversal
+unchanged. The item pattern is read-only. Each iteration gets fresh locals
+and can update surrounding block locals. The body must contain at least
+one such update.
+On an empty array all the initial values survive.
+
+Only names introduced with `=` in the block or an enclosing loop scope
+can be updated. A nested expression block can read surrounding values
+and declare its own locals. Its updates stay inside it. Functions keep
+the values they captured when created. For instance,
+`(x=3; $f={n:x+n}; x:=10; {"answer":<$f> 2})` gives `{"answer":5}`.
+
+**Levels.** The parsers turn each binding and update into a local `let`.
+A `for` becomes one [`Fold`](#fold), carrying just the variables the body
+updates, in order of first write. A single variable travels directly.
+Several travel together as a tuple. The step takes `[state, item]` and
+returns the updated state. The usual purity and level checks apply to the
+resulting expression. [Lean proves](research/level-span/State.lean) that
+executing the resulting bindings agrees with updating a local store in
+source order, with each tuple matched against one completed value.
+
+A low name can hold only finitary data. When a loop updates a function
+and a number together, their combined state contains a function. The
+current purity check cannot extract a plain numeric local from that
+computed tuple. Use two high locals, such as `$f` and `$n`, at the same
+level. A function that is only read stays outside the tuple.
+
+The inserted `Fold` is two levels above the surrounding expression. The
+body stays at the surrounding level, so nested loops can reuse both levels.
+[Lean checks this rule](research/level-span/Blocks.lean). See
+[baskets.nfj](examples/baskets.nfj) for a nested loop with a fresh subtotal
+per basket, and [the hierarchy](research/level-span/#mutable-functions)
+for a loop that updates a function.
 
 ## Functions and lookups
 
@@ -444,10 +518,13 @@ or refusal as the reference generator for every input and depth. The
 compiled checker can process a stream of programs in one session.
 [One theorem](research/duplication-depth/native-transfer/SourceTime.lean) bounds
 generation, verification, evaluation and rendering in the source length alone.
-Lexing and grammar processing take linear work. Exact conversion of a decimal
-floating-point literal adds at most quadratic work in that literal’s length.
-The separate stratification and finitary checks and compiled runtime costs
-remain outside the proof.
+The number of lexer and grammar moves is linear in source length.
+[Block expansion](research/duplication-depth/native-transfer/FRONTEND.md)
+can produce a quadratic syntax tree. The grammar charge counts transitions,
+excluding the internal cost of collecting and copying update targets.
+Exact decimal float conversion adds at most quadratic work in the literal’s
+length. The separate stratification and finitary checks and compiled
+runtime costs remain outside the proof.
 
 One aim of *implicit computational complexity* is to design language rules
 that guarantee bounds on running time. For example, Kazushige Terui’s

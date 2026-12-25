@@ -1,6 +1,6 @@
 import unittest
 
-from demo import check, inline_witness, tower, witness
+from demo import block_witness, check, inline_witness, tower, witness
 from span import Interval, ROOT, measure, nf, span
 
 
@@ -43,6 +43,14 @@ class SpanTests(unittest.TestCase):
         source = (ROOT / "examples/subtotals.nfj").read_text(encoding="utf-8")
         self.assertEqual(span(source), 2)
 
+    def test_mutable_locals(self):
+        self.assertEqual(span("(x=1; x:=2; x)"), 1)
+        self.assertEqual(span("(s=0;for x in INPUT (s:=s+x);s)"), 2)
+        self.assertEqual(span("(s=0;for row in INPUT (for x in row (s:=s+x)); s)"), 2)
+        self.assertEqual(span("(a=0;b=1;for x in INPUT ([a,b]:=[b,a+b]);a)"), 2)
+        self.assertEqual(span("(t=0; for i in INPUT (t:=[t,t]); t)"), 2)
+        self.assertEqual(span("<($f={$x:[$x,$x]};for i in INPUT ($f:={$x:<$f> <$f> $x});$f)> 0"), 3)
+
     def test_first_step(self):
         self.assertEqual(span("INPUT == []"), 1)
         for xs, expected in [("[]", "true"), ("[0]", "false")]:
@@ -52,6 +60,7 @@ class SpanTests(unittest.TestCase):
         for h in range(2, 31):
             self.assertEqual(span(witness(h)), h)
             self.assertEqual(span(inline_witness(h)), h)
+            self.assertEqual(span(block_witness(h)), h)
         for h, n in [(2, 3), (3, 3), (4, 1), (5, 0)]:
             self.assertEqual(check(h, n), tower(h-1, n))
         with self.assertRaises(ValueError):

@@ -78,6 +78,24 @@ It reports numeric bounds for the given schema. `nfj.evaluate` also
 supports higher-order accumulators. The original whole-program syntax
 `<Fold> [{acc: {x: acc + x}}, 0, INPUT]` still works in checked plans.
 
+## Update several locals
+
+`nfj.evaluate` and `nfj.compile` accept the same [block syntax](../README.md#local-updates).
+With the `rows` schema above, the following plan keeps both a sum and a
+count. Each request starts with fresh locals.
+
+```python
+summary = """(
+  total = 0;
+  count = 0;
+  for x in INPUT (total := total+x; count := count+1);
+  {"total": total, "count": count}
+)"""
+with nfj.compile(summary, rows) as plan:
+    assert plan.run([12, -3, 8]) == {"total": 17, "count": 3}
+    assert plan.run([]) == {"total": 0, "count": 0}
+```
+
 ## Handling errors
 
 - `BudgetExceeded` carries `.bounds`. Inspect `.bytes_admitted` and `.work_admitted` on those bounds to see which limit failed.

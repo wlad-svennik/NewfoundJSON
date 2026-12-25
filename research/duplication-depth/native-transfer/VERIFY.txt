@@ -237,7 +237,7 @@ Checking WholeCost
 'Carry.Front.combined_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FrontTests
 Verified nested tuple depth 48 in 1565 query steps, huge widths, empty premises and padding.
-17 valid programs parsed, 20 malformed inputs rejected.
+20 valid programs parsed, 23 malformed inputs rejected.
 Checking FactSpace
 'Carry.Gen.Valid.size' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Saturate
