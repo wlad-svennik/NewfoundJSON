@@ -85,7 +85,9 @@ $$
 
 ### Mixed arithmetic
 
-Consider `a := a*x+1`. The accumulator may have many digits by the end of
+Consider `a := a*(x+1)+1`. The [generator](GENERATION.md#choosing-a-representation-for-arithmetic)
+keeps the digit allowance on `x+1` because it uses only the input item.
+The accumulator may have many digits by the end of
 the fold. At a product of two integers with $u$ and $v$ digits, the result
 has at most $u+v$ digits. Its growth relative to the wider operand is
 therefore at most $\min(u,v)$. It suffices to bound either operand.

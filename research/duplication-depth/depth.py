@@ -18,42 +18,80 @@ FOLD_OPS = {"+", "-", "/"}
 BUILTINS = nf.BUILTINS | TEST_OPS | FOLD_OPS
 
 
+def reads_state(e, state):
+    """Syntactic dependence used to choose a proposal, never to waive a check."""
+    if not state:
+        return False
+    if isinstance(e, nf.Var):
+        return e.name in state
+    if isinstance(e, nf.Lam):
+        return reads_state(e.body, state.difference(names(e.pat)))
+    if isinstance(e, nf.App):
+        return reads_state(e.fn, state) or reads_state(e.arg, state)
+    if isinstance(e, nf.BinOp):
+        return reads_state(e.left, state) or reads_state(e.right, state)
+    if isinstance(e, nf.UnaryOp):
+        return reads_state(e.operand, state)
+    if isinstance(e, nf.Array):
+        return any(reads_state(x, state) for x in e.items)
+    if isinstance(e, nf.Obj):
+        return any(reads_state(v, state) for _, v in e.pairs) or (
+            e.fallback is not None and reads_state(nf.Lam(*e.fallback), state))
+    return False
+
+
+def aliases(pat, arg, state):
+    if isinstance(pat, nf.PTuple) and isinstance(arg, nf.Array):
+        for p, x in zip(pat.pats, arg.items):
+            yield from aliases(p, x, state)
+    elif reads_state(arg, state):
+        yield from names(pat)
+
+
 def structural_program(program):
-    """Match the native projection. Keep the original AST for evaluation.
+    """Choose checked arithmetic nodes for factors built from input data.
 
-    Equality can compare arrays. In a program with a fold, also treat
-    sums, differences and divisions as fresh scalar calls. Products
-    propagate the mark on either operand.
+    A let is an immediate application. A separate two-slot lambda may
+    be a Fold step, whose first pattern binds the previous state.
     """
-    fold = light = False
+    fold = product = False
 
-    def visit(e):
-        nonlocal fold
+    def visit(e, state=frozenset(), arg=None):
+        nonlocal fold, product
         if isinstance(e, nf.Var):
             fold |= e.is_global and e.name == "Fold"
         elif isinstance(e, nf.BinOp):
-            x, y = visit(e.left), visit(e.right)
-            if e.op in TEST_OPS or (light and e.op in FOLD_OPS):
+            product |= e.op == "*"
+            x, y = visit(e.left, state), visit(e.right, state)
+            if e.op in TEST_OPS or (light and e.op in FOLD_OPS and
+                    (not product or reads_state(e, state))):
                 return nf.App(nf.Var(e.op, is_global=True), nf.Array((x, y)))
             return nf.BinOp(e.op, x, y)
         elif isinstance(e, nf.UnaryOp):
-            return nf.UnaryOp(e.op, visit(e.operand))
+            return nf.UnaryOp(e.op, visit(e.operand, state))
         elif isinstance(e, nf.Lam):
-            return nf.Lam(e.pat, visit(e.body))
+            inside = state.difference(names(e.pat))
+            if light and product:
+                if arg is not None:
+                    inside = inside.union(aliases(e.pat, arg, state))
+                elif isinstance(e.pat, nf.PTuple) and len(e.pat.pats) == 2:
+                    inside = inside.union(names(e.pat.pats[0]))
+            return nf.Lam(e.pat, visit(e.body, inside))
         elif isinstance(e, nf.App):
-            return nf.App(visit(e.fn), visit(e.arg))
+            return nf.App(visit(e.fn, state, e.arg), visit(e.arg, state))
         elif isinstance(e, nf.Array):
-            return nf.Array(tuple(visit(x) for x in e.items))
+            return nf.Array(tuple(visit(x, state) for x in e.items))
         elif isinstance(e, nf.Obj):
-            fb = e.fallback
-            return nf.Obj(tuple((k, visit(v)) for k, v in e.pairs),
-                          None if fb is None else (fb[0], visit(fb[1])))
+            fb = visit(nf.Lam(*e.fallback), state) if e.fallback else None
+            return nf.Obj(tuple((k, visit(v, state)) for k, v in e.pairs),
+                          None if fb is None else (fb.pat, fb.body))
         return e
 
     def project():
         defs = tuple((z, visit(e), ts) for z, e, ts in program.defs)
         return nf.Program(defs, visit(program.expr), program.expr_tokens)
 
+    light = False
     result = project()
     if fold:
         light = True

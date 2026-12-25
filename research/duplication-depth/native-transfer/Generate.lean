@@ -72,32 +72,94 @@ def opName : Bridge.E → String
   | .fn op => op
   | _ => ""
 
+/-- Two already checked encodings are available for sums and differences.
+    In mixed programs, prefer rank-preserving arithmetic for input factors.
+    This choice is a proposal only. The gate rechecks every operand and
+    never admits a product through the fresh scalar rule. -/
+inductive Arithmetic where
+  | ranked
+  | additive
+  | mixed (state : List String) (argument : Option Bridge.E)
+
+open Bridge (names) in
+def readsState (state : List String) : Bridge.E → Bool
+  | .v x | .g x | .ref x _ => state.contains x
+  | .cell _ a b | .ap a b => readsState state a || readsState state b
+  | .obj x => readsState state x
+  | .lam p b => readsState (state.filter fun x => !(names p).contains x) b
+  | _ => false
+
+/-- A let is an immediate lambda application. Follow the corresponding
+    components separately when a literal tuple is destructured. -/
+def aliases (state : List String) : P → Bridge.E → List String
+  | .cons p ps, .cell none a rest => aliases state p a ++ aliases state ps rest
+  | p, a => if readsState state a then Bridge.names p else []
+
+def Arithmetic.function (mode : Arithmetic) (f a : Bridge.E) :=
+  match mode, f with
+  | .mixed state _, .lam _ _ => Arithmetic.mixed state (some a)
+  | _, _ => mode
+
+def Arithmetic.enter (mode : Arithmetic) (p : P) : Arithmetic :=
+  match mode with
+  | .mixed state arg =>
+    let outer := state.filter fun x => !(Bridge.names p).contains x
+    let localState := match arg, p with
+      | some a, _ => if state.isEmpty then [] else aliases state p a
+      | none, .cons acc (.cons _ .nil) => Bridge.names acc
+      | _, _ => []
+    .mixed (localState ++ outer) none
+  | m => m
+
+def Arithmetic.fresh (mode : Arithmetic) (op : String) (a : Bridge.E) : Bool :=
+  match mode with
+  | .ranked => false
+  | .additive => true
+  | .mixed state _ =>
+    (op == "+" || op == "-" || op == "/") && !state.isEmpty && readsState state a
+
+/-- The hint only selects a representation for additive operations.
+    Products of ordinary binary arguments always retain their ranks. -/
+theorem product_ranked (mode : Arithmetic) (args : Bridge.E) (i f j w k x l y) :
+    applyOp (mode.fresh "*" args) i "*" f (.array j w (.cell k x (.cell l y .nil))) =
+      .arith i x y := by
+  cases mode <;> rfl
+
+theorem independent_ranked {state : List String} {args : Bridge.E}
+    (h : readsState state args = false) (op : String) (i f a) :
+    applyOp ((Arithmetic.mixed state none).fresh op args) i op f a =
+      applyOp false i op f a := by
+  simp [Arithmetic.fresh,h]
+
+def containsOp (op : String) : Bridge.E → Bool
+  | .fn o => o == op
+  | .ap f a | .cell _ f a => containsOp op f || containsOp op a
+  | .ref _ x | .obj x | .lam _ x => containsOp op x
+  | _ => false
+
+def arithmetic (x : Bridge.E) : Arithmetic :=
+  if !containsOp "Fold" x then .ranked
+  else if containsOp "*" x then .mixed [] none else .additive
+
 /-- The numbering reserves a disjoint interval per native subtree.
     Four bits per decimal digit conservatively covers integer literals. -/
-def translate (light : Bool) (ks : List String) : Bridge.E → Nat → Bool → Nat → Expr
+def translate (mode : Arithmetic) (ks : List String) : Bridge.E → Nat → Bool → Nat → Expr
   | .v x,i,_,_ | .g x,i,_,_ => .var i x
   | .ref x _,i,_,_ => .var i x
   | .lit k s,i,_,_ => .atom i (if k = "int" then 4*s.utf8ByteSize else 0)
   | .fn o,i,_,_ => .prim i (cat o)
-  | .lam p b,i,_,_ => .lam i (pattern p false 0) (translate light ks b (i+1) false 0)
-  | .ap f a,i,_,_ => applyOp light i (opName f) (translate light ks f (i+1) false 0)
-      (translate light ks a (i+1+nodes f) false 0)
+  | .lam p b,i,_,_ => .lam i (pattern p false 0) (translate (mode.enter p) ks b (i+1) false 0)
+  | .ap f a,i,_,_ => applyOp (mode.fresh (opName f) a) i (opName f) (translate (mode.function f a) ks f (i+1) false 0)
+      (translate mode ks a (i+1+nodes f) false 0)
   | .nil,i,row,_ => if row then .nil else .array i 0 .nil
-  | .obj xs,i,_,_ => .obj i (translate light ks xs (i+1) true 0)
+  | .obj xs,i,_,_ => .obj i (translate mode ks xs (i+1) true 0)
   | .cell k a b,i,row,j =>
     let key := match k with | some z => ks.idxOf z+1 | none => j
-    frame i key (1+widthOf b) row (translate light ks a (i+1) false 0)
-      (translate light ks b (i+1+nodes a) true (j+1))
+    frame i key (1+widthOf b) row (translate mode ks a (i+1) false 0)
+      (translate mode ks b (i+1+nodes a) true (j+1))
 
-def hasFold : Bridge.E → Bool
-  | .fn o => o == "Fold"
-  | .ap f a | .cell _ f a => hasFold f || hasFold a
-  | .ref _ x | .obj x | .lam _ x => hasFold x
-  | _ => false
-
-/-- Keep the original ranks for ordinary programs. A fold may use fresh scalar results for addition and subtraction. -/
 def convert (ks : List String) (x : Bridge.E) :=
-  translate (hasFold x) ks x
+  translate (arithmetic x) ks x
 
 def domain (n : Nat) := 8*(n+1)
 def proposeTree (src : String) (d : Nat) (x : Bridge.E) : Request × Nat :=

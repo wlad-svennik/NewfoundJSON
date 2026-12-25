@@ -7,7 +7,7 @@ Lean 4.19.0. Check with lean --trust=0 -DwarningAsError=true on this file.
 
 Main theorem: Depth.certified_sound, for every candidate generator.
 Depth.check_sound additionally proves preservation of the result port.
-The Four, Cells, Filtered, Product, Fibonacci and Scaled examples are checked by kernel reduction.
+The Four, Cells, Filtered, Product, Fibonacci, Scaled and Shifted examples are checked by kernel reduction.
 Depth.Witness exhibits four runs. Depth.Squaring.rejected rules out every
 certificate for the direct squaring fold with a nonempty input array.
 

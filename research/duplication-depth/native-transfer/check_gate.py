@@ -115,6 +115,20 @@ def check_folds(build, stream):
             ])
     check_generated("mixed arithmetic recurrences", cases, build, stream)
 
+    cases = []
+    for xs in ([], [-1], [0, 1], [-7, 1, -1, 3], [10**45, -10**30], [3, -6]*32):
+        for seed in (-7, 0, 10**80):
+            args = json.dumps([seed, xs])
+            for body, factor in (("a*(x+1)+1", lambda x: x+1),
+                                 ("(x-2)*a+1", lambda x: x-2),
+                                 ("a*((x+1)*(x-1))+1", lambda x: (x+1)*(x-1)),
+                                 ("let k=x*x+1 in a*k+1", lambda x: x*x+1)):
+                acc = seed
+                for x in xs:
+                    acc = acc*factor(x)+1
+                cases.append(("<<Fold> {[a,x]:" + body + "}> " + args, acc))
+    check_generated("independent factors", cases, build, stream)
+
     # A homogeneous input needs more rows, but just one callback history.
     cases = []
     counts = set()
@@ -163,6 +177,14 @@ def check(build):
                 "<<Fold> {[a,x]:let y=a in y+y}> [1,[0,0]]",
                 "<<Fold> {[a,x]:a+a}> [2,[0,0]]",
                 "(6/2)*(8/4)",
+                "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]",
+                "<<Fold> {[[a,b],x]:[b,a+b*(x+1)]}> [[0,1],[3,4]]",
+                "<<Fold> {[a,x]:let [y,k]=[a,x+1] in y*k+1}> [2,[3,4]]",
+                "<<Fold> {[a,x]:let a=x+1 in a*a}> [2,[3,4]]",
+                "F={x:x+1}; <<Fold> {[a,x]:a*(<F> x)+1}> [2,[3,4]]",
+                "S={[a,x]:a*(x+1)+1}; <<Fold> S> [2,[3,4]]",
+                "K=2+3; <<Fold> {[a,x]:a*(x+K)+1}> [2,[3,4]]",
+                "(a=2;for x in [3,4] (a:=a*(x+1)+1);a)",
                 "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
                 "K=2*3; 5 * <<Fold> {[a,x]:a*K+x}> [2,[1,2,3]]",
                 "S={v:v*3}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]",
@@ -231,6 +253,13 @@ def check(build):
         bad = propose(src, 2)
         bad["text"] = src.replace(operator, "*")
         invalid.append(bad)
+    # Reusing the independent-factor proposal with a different binding
+    # or turning its outer sum into a product must fail at the gate.
+    shifted = "<<Fold> {[a,x]:a*(x+1)+1}> [2,[3,4]]"
+    for mutation in ["a*(a+1)+1", "a*(x+1)*1"]:
+        bad = propose(shifted, 1)
+        bad["text"] = shifted.replace("a*(x+1)+1", mutation)
+        invalid.append(bad)
     bad = propose(double, 2)
     for (fn, _), results in bad["evidence"]["answers"]:
         if fn["k"] == "test":
@@ -280,7 +309,10 @@ def check(build):
                 [6, "<<Fold> {[a,x]:(a+1)*(-a)}> [2,[0,0]]"],
                 [6, "<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]"],
                 [6, "S={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]"],
-                [6, "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]"],
+                [6, "<<Fold> {[a,x]:a*(a+1)+1}> [2,[3,4]]"],
+                [6, "<<Fold> {[a,x]:let x=a+1 in a*x+1}> [2,[3,4]]"],
+                [6, "<<Fold> {[a,x]:let [b,k]=[a,a+1] in b*k+1}> [2,[3,4]]"],
+                [6, "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,<<Fold> {[y,z]:y+y}> [1,[2,3]]]]"],
                 [6, "(s=2;for x in [0,0] (s:=s*s);s)"],
                 [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]

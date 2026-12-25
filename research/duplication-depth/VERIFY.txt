@@ -32,6 +32,8 @@ Checking Size
 Checking Recurrences
 'Depth.Fibonacci.width' depends on axioms: [propext, Quot.sound]
 'Depth.Affine.width' depends on axioms: [propext, Quot.sound]
+'Depth.Affine.factor_width' depends on axioms: [propext, Quot.sound]
+'Depth.Affine.shifted_width' depends on axioms: [propext, Quot.sound]
 'Depth.Scaled.width' depends on axioms: [propext, Quot.sound]
 'Depth.Squaring.width' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Squaring.rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -54,13 +56,15 @@ Checking Examples
 'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Scaled.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Scaled.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Shifted.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Shifted.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Witness
 'Depth.Witness.product_trace' does not depend on any axioms
 'Depth.Witness.filter_trace' does not depend on any axioms
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms
 ----------------------------------------------------------------------
-Ran 30 tests in 0.672s
+Ran 31 tests in 0.945s
 
 OK
 failover: VERIFIED d=2 size=108

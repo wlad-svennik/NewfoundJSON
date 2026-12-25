@@ -1,8 +1,47 @@
 # [NewfoundJSON](https://github.com/wlad-svennik/NewfoundJSON)
 
-NewfoundJSON extends JSON with higher-order functions. It uses **stratification**, a rule inspired by Quine’s *New Foundations*, to guarantee termination.
+NewfoundJSON extends JSON with higher-order functions. For supported
+transformations, **you can bound output bytes and evaluation work before
+seeing the data**. The checker takes a program and an input schema.
+Lean proves the work bound even on evaluation errors and the byte bound
+for every successful result.
 
-[Native Lean interpreter](native/README.md) · [Lean proof of strong normalisation](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it) · [Level-span hierarchy](research/level-span/)
+[Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
+
+## How fast can a loop’s result grow?
+
+Start with `a = 2` and process the items `[3,4]` from left to right.
+
+```text
+(a = 2; for x in [3,4] (a := a*(x+1)+1); a)
+```
+
+The first step gives $2 \times 4 + 1 = 9$. The second gives
+$9 \times 5 + 1 = 46$. Each multiplier depends only on the current item.
+[Lean proves](research/duplication-depth/Recurrences.lean) that the
+accumulator gains at most `bits(x) + 2` magnitude bits per step, even for
+negative inputs. Change the update to `a := a*a` and the loop still
+terminates, but after $n$ steps its result needs $2^n+1$ bits.
+
+The [duplication-depth checker](research/duplication-depth/#fold) tracks
+successive copies along a computation. Here are its results for loops
+over two or more literal items.
+
+| Update | Minimum depth | Magnitude bits after $n$ steps |
+| --- | --- | --- |
+| `a := a*(x+1)+1` | Depth 1 | Linear in total input bits |
+| `[a,b] := [b,a+b]` from `[0,1]` | Depth 2 | At most $n+1$ per component |
+| `a := a*a` from `2` | Rejected at every depth | Exactly $2^n+1$ |
+
+For programs it accepts at a fixed depth, the checker certifies **polynomial
+work and intermediate sizes** in the [native cost model](research/duplication-depth/native-transfer/).
+A separate [hierarchy theorem](research/level-span/) shows how the range of
+stratification levels controls growth for a fixed program. Each level
+beyond span 1 permits another exponential. Stratification, inspired by
+Quine’s *New Foundations*, also guarantees termination.
+[Lean proof](lean/NewfoundJSON.lean) · [How to check it](lean/README.md#check-it)
+
+For a specific byte limit or work quota, use the schema checker below.
 
 ## How many bytes can a transformation return?
 
@@ -496,13 +535,11 @@ both width bounds and rules out a certificate at any depth for the direct
 squaring fold with a literal seed and nonempty array. The checker also
 rejects `[a,a]` as a repeating step because it doubles the whole value.
 
-Products can appear alongside sums, even in the same update. For example,
-`<<Fold> {[a,x]:a*x+1}> [2,[3,4]]` gives `29` at depth 1. The checker
-can bound the extra digits at each step using the width of `x`. It also
-certifies `[a,b] := [b,a+2*b]` at depth 2. It rejects `(a+1)*(a+1)`
-because both factors can depend on the growing sum. The
-[product rule](research/duplication-depth/#mixed-arithmetic) is conservative.
-Long folds share one callback analysis while the proof charges every turn.
+The checker follows the [product rule](research/duplication-depth/#mixed-arithmetic)
+through local bindings. For example, `<<Fold> {[a,x]:let k=x+1 in a*k+1}> [2,[3,4]]`
+certifies at depth 1. Changing `k=x+1` to `k=a+1` makes it fail.
+The checker [shares one callback analysis](research/duplication-depth/#long-arrays)
+across all items while charging every turn.
 
 ## Stratification
 

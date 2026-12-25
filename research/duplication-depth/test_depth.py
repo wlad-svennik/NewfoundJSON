@@ -120,9 +120,24 @@ class CheckerTests(unittest.TestCase):
                     "<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]",
                     "<<Fold> {[a,x]:(a+1)*(a+1)}> [2,[1,2]]",
                     "S={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[1,2]]",
-                    "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]"]:
+                    "<<Fold> {[a,x]:a*(a+1)+1}> [2,[3,4]]",
+                    "<<Fold> {[a,x]:let x=a+1 in a*x+1}> [2,[3,4]]",
+                    "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,<<Fold> {[y,z]:y+y}> [1,[2,3]]]]"]:
             with self.assertRaisesRegex(DepthError, "additive dependencies", msg=src):
                 check(src, 6)
+
+    def test_independent_factors(self):
+        with patch.object(nf, "eval_expr", side_effect=AssertionError):
+            for body in ["a*(x+1)+1", "(x+1)*a+1", "a*((x+1)*(x-1))+1",
+                         "a*(x*x+1)+1", "let k=x+1 in a*k+1",
+                         "let [y,k]=[a,x+1] in y*k+1", "(a+1)*(x+1)+1"]:
+                self.peak("<<Fold> {[a,x]:" + body + "}> [2,[3,4]]", 1)
+            self.peak("<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]", 1)
+            self.peak("<<Fold> {[a,x]:a*(x+1)+a}> [2,[3,4]]", 2)
+            self.peak("<<Fold> {[a,x]:let a=x+1 in a*a}> [2,[3,4]]", 2)
+            self.peak("F={x:x+1};<<Fold> {[a,x]:a*(<F> x)+1}> [2,[3,4]]", 1)
+            self.peak("S={[a,x]:a*(x+1)+1};<<Fold> S> [2,[3,4]]", 1)
+            self.peak("(a=2;for x in [3,4] (a:=a*(x+1)+1);a)", 1)
 
     def test_fold_feedback(self):
         for src in ["F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]",

@@ -72,21 +72,21 @@ theorem app_le {light : Bool} {i m} (a : i ≤ m) (op x y) :
   unfold applyOp
   repeat' first | split | (simp only [weight,Expr.size,payload,price,numberSpace_zero] at *;omega)
 
-theorem convert_le {light : Bool} {m} {ks : List String} (k : ks.length+1 ≤ m) (x : E)
+theorem convert_le {mode : Arithmetic} {m} {ks : List String} (k : ks.length+1 ≤ m) (x : E)
     (i r j) (l : i+nodes x ≤ m) (b : j+nodes x ≤ m) :
-    weight (translate light ks x i r j) ≤ price m*nodes x+8*content x := by
-  induction x generalizing i r j with
+    weight (translate mode ks x i r j) ≤ price m*nodes x+8*content x := by
+  induction x generalizing mode i r j with
   | ap x y ia ib =>
     rw [nodes] at l b
-    have a := ia (i+1) false 0 (by omega) (by omega)
-    have c := ib (i+1+nodes x) false 0 (by omega) (by omega)
+    have a := ia (mode:=(mode.function x y)) (i+1) false 0 (by omega) (by omega)
+    have c := ib (mode:=mode) (i+1+nodes x) false 0 (by omega) (by omega)
     rw [translate]
-    apply Nat.le_trans (app_le (light:=light) (by omega : i ≤ m) _ _ _)
+    apply Nat.le_trans (app_le (light:=mode.fresh (opName x) y) (by omega : i ≤ m) _ _ _)
     simp only [nodes,content,Nat.mul_add,Nat.mul_one];omega
   | cell key x y ia ib =>
     rw [nodes] at l b
-    have a := ia (i+1) false 0 (by omega) (by omega)
-    have c := ib (i+1+nodes x) true (j+1) (by omega) (by omega)
+    have a := ia (mode:=mode) (i+1) false 0 (by omega) (by omega)
+    have c := ib (mode:=mode) (i+1+nodes x) true (j+1) (by omega) (by omega)
     have w := width_le y
     have q : (match key with | some z => ks.idxOf z+1 | none => j) ≤ m := by
       cases key with
@@ -103,14 +103,14 @@ theorem convert_le {light : Bool} {m} {ks : List String} (k : ks.length+1 ≤ m)
     simp only [nodes,content,Nat.mul_add,Nat.mul_one];omega
   | lam p y ih =>
     rw [nodes] at l
-    have a := ih (i+1) false 0 (by omega) (by omega)
+    have a := ih (mode:=(mode.enter p)) (i+1) false 0 (by omega) (by omega)
     have c := pattern_le p false 0 (by omega : 0+pins p ≤ m)
     have t := num_le (by omega : i ≤ m)
     simp only [translate,weight,pweight,Expr.size,payload,nodes,content,Nat.mul_add,Nat.mul_one,price] at *
     omega
   | obj y ih =>
     rw [nodes] at l
-    have a := ih (i+1) true 0 (by omega) (by omega)
+    have a := ih (mode:=mode) (i+1) true 0 (by omega) (by omega)
     have t := num_le (by omega : i ≤ m)
     simp only [translate,weight,Expr.size,payload,nodes,content,Nat.mul_add,Nat.mul_one,price] at *
     omega
@@ -155,28 +155,28 @@ theorem app_size {light : Bool} (i op a b) :
   unfold applyOp
   repeat' first | split | (simp only [Expr.size];omega)
 
-theorem convert_size {light : Bool} (x : E) (ks i r j) :
-    (translate light ks x i r j).size ≤ 4*bytes x := by
-  induction x generalizing i r j with
+theorem convert_size {mode : Arithmetic} (x : E) (ks i r j) :
+    (translate mode ks x i r j).size ≤ 4*bytes x := by
+  induction x generalizing mode i r j with
   | ap a b ia ib =>
     rw [translate]
-    apply Nat.le_trans (app_size (light:=light) _ _ _ _)
-    have x := ia (i+1) false 0
-    have y := ib (i+1+nodes a) false 0
+    apply Nat.le_trans (app_size (light:=mode.fresh (opName a) b) _ _ _ _)
+    have x := ia (mode:=(mode.function a b)) (i+1) false 0
+    have y := ib (mode:=mode) (i+1+nodes a) false 0
     simp only [bytes,nodes,content] at *;omega
   | cell k a b ia ib =>
     rw [translate.eq_def]
     dsimp only
     apply Nat.le_trans (frame_size _ _ _ _ _ _)
-    have x := ia (i+1) false 0
-    have y := ib (i+1+nodes a) true (j+1)
+    have x := ia (mode:=mode) (i+1) false 0
+    have y := ib (mode:=mode) (i+1+nodes a) true (j+1)
     simp only [bytes,nodes,content] at *;omega
   | lam p b ih =>
-    have x := ih (i+1) false 0
+    have x := ih (mode:=(mode.enter p)) (i+1) false 0
     have y := shape_pattern p false 0
     simp only [translate,Expr.size,bytes,nodes,content] at *;omega
   | obj b ih =>
-    have x := ih (i+1) true 0
+    have x := ih (mode:=mode) (i+1) true 0
     simp only [translate,Expr.size,bytes,nodes,content] at *;omega
   | lit k s => rw [translate];split <;> simp only [Expr.size,bytes,nodes,content] <;> omega
   | _ => cases r <;> simp [translate,Expr.size,bytes,nodes,content] <;> omega
@@ -190,10 +190,10 @@ def annotation (m : Nat) := price m*m+8*m
 theorem converted (x : E) :
     let m := domain (bytes x)
     (tree x).size ≤ m ∧ weight (tree x) ≤ annotation m ∧ nodes x+1 ≤ m := by
-  have a := convert_size (light:=hasFold x) x (keys x) 1 false 0
+  have a := convert_size (mode:=arithmetic x) x (keys x) 1 false 0
   have k := (keys_size x).1
   have nx : 1+nodes x ≤ domain (bytes x) := by unfold domain bytes;omega
-  have u := convert_le (light:=hasFold x) (Nat.le_trans (Nat.succ_le_succ k) (by omega : nodes x+1 ≤ domain (bytes x)))
+  have u := convert_le (mode:=arithmetic x) (Nat.le_trans (Nat.succ_le_succ k) (by omega : nodes x+1 ≤ domain (bytes x)))
     x 1 false 0 nx (by omega)
   refine ⟨by unfold tree convert domain;omega,Nat.le_trans u ?_,by omega⟩
   unfold annotation

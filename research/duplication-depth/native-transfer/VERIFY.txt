@@ -280,7 +280,7 @@ Checking SourceTime
 'Carry.Gen.certificate_sound' depends on axioms: [propext, Quot.sound]
 'Carry.Gen.source_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking GenTests
-Checked 23 generated certificates and fixed points, 13 refusals.
+Checked 26 generated certificates and fixed points, 15 refusals.
 Checked linear syntax accounting on long single tokens, comments and operator chains.
 Checking FactIndex
 'Carry.Gen.Indexed.install_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -313,13 +313,14 @@ Checking Incremental
 Checking Sweep
 'Carry.Gen.Incremental.infer_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastPath
+'Carry.Quick.execution_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.propose_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.generate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.run_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastTests
-Checked incremental table order and depth boundaries for 51 runs, plus invalid syntax.
+Checked incremental table order and depth boundaries for 57 runs, plus invalid syntax.
 Compared 12 evidence variants including shadowed rows and missing keys.
 Checking DepthBoundary
 'Carry.Minimum.guarded' depends on axioms: [propext, Quot.sound]
@@ -332,16 +333,17 @@ Checking MinimumDepth
 'Carry.Quick.minimum_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
-149 checked runs matched, 14 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 37 targeted cases.
+157 checked runs matched, 16 invalid requests rejected, native payload substitution passed.
+Compiled and interpreted drivers agree on 40 targeted cases.
 208 generated filters matched both producers and expected outputs, 207 lower depth limits rejected.
 96 generated folds matched both producers and expected outputs, 75 lower depth limits rejected.
 36 generated additive recurrences matched both producers and expected outputs, 30 lower depth limits rejected.
 36 generated mixed arithmetic recurrences matched both producers and expected outputs, 27 lower depth limits rejected.
+72 generated independent factors matched both producers and expected outputs, 54 lower depth limits rejected.
 4 generated shared Fold histories matched both producers and expected outputs, 4 lower depth limits rejected.
-One-run minima matched 1064 bounded decisions on 152 sources.
-177 streaming results and 5 check-only decisions matched.
-Lean generator matched 149 checked runs and rejected 28 negative cases.
+One-run minima matched 1120 bounded decisions on 160 sources.
+188 streaming results and 5 check-only decisions matched.
+Lean generator matched 157 checked runs and rejected 31 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit
@@ -371,6 +373,30 @@ Carry.FastCheck.validate_eq (r : Request) : FastCheck.validate r = Front.validat
 'Carry.Work.degree_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.minimum_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Carry.Quick.certificate_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Gen.independent_ranked' depends on axioms: [propext]
+'Carry.Gen.product_ranked' depends on axioms: [propext]
+'Carry.Quick.execution_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Rechecked DepthExamples and Instances with the Shifted kernel certificate
+'Depth.Four.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Four.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Cells.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Cells.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Filtered.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Filtered.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Product.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Product.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Fibonacci.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Scaled.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Scaled.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Shifted.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Shifted.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+4   72 events   951 total nodes   1922 total bytes
+[[2, 3], [4, 5]]   84 events   631 total nodes   1388 total bytes
+'Carry.Demo.four_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Carry.Demo.cells_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+Failure and lazy selection passed. All 195 comment cases took one event.
 
 Fibonacci Fold benchmarks at depth 2. The runner times proposal construction
 and validation after two warmups. It excludes process startup and evaluation.
@@ -382,7 +408,7 @@ case depth inference_ms validation_ms combined_ms p95_ms max_ms below_10ms
 64 2 179.424 2942.816 3182.424 3205.929 3205.929 0/3
 Under 10 ms at median 0/2, at p95 0/2
 
-Current executable, python3 benchmark.py --reps 3 --fold 32 64 128 256 512 1024 2048 4096 8192
+62075b5 executable, python3 benchmark.py --reps 3 --fold 32 64 128 256 512 1024 2048 4096 8192
 Fibonacci proposal and verification (case = array length)
 case depth inference_ms validation_ms combined_ms p95_ms max_ms below_10ms
 32 2 0.662 0.177 0.837 0.852 0.852 3/3

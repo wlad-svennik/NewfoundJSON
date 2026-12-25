@@ -51,6 +51,20 @@ theorem certificate_sound {s d r} (h : generate s d = some r) :
     ∃ ds x, Native.Text.parse s = .ok (ds,x) ∧ Aligned ds x r.source :=
   Gen.certificate_sound ((generate_eq s d).symm.trans h)
 
+/-- The choice between fresh and rank-preserving arithmetic is outside
+    the trusted boundary. Even a different producer must supply a verified
+    allowance for every multiplication in the actual native execution. -/
+theorem execution_sound {r : Request} {answer}
+    (ok : execute r = some answer) :
+    Native.evalText r.text = answer ∧
+    ∃ ds x, Native.Text.parse r.text = .ok (ds,x) ∧
+      Aligned ds x r.source ∧ Depth.check r.source r.depth r.evidence = true ∧
+      Measured (countedText r.text) (allowanceFor (parsedSize ds x)) r.depth := by
+  rw [execute_eq] at ok
+  obtain ⟨same,_,ds,x,parse,align,check,measure,_⟩ := checked_transfer ok
+  exact ⟨same,ds,x,parse,align,check,measure⟩
+
+#print axioms execution_sound
 #print axioms propose_eq
 #print axioms generate_eq
 #print axioms run_eq

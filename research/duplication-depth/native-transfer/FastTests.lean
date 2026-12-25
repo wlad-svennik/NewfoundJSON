@@ -11,6 +11,8 @@ def checkExamples : IO Unit := do
     ("<<Fold> {[a,x]:a+x}> [0,[]]",0), ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",1),
     ("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]",1),
     ("<<Fold> {[a,x]:[a,x]}> [0,[1,2]]",1),
+    ("<<Fold> {[a,x]:a*(x+1)+1}> [2,[3,4]]",1),
+    ("<<Fold> {[[a,b],x]:[b,a+b*(x+1)]}> [[0,1],[3,4]]",2),
     ("<<Filter> Not> []",0), ("<<Filter> Not> [false]",1),
     ("<<Filter> Not> <<Filter> Not> [true,false]",2),
     ("let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]] in {<$f> [false,true]}",2),

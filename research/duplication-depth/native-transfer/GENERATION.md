@@ -42,14 +42,32 @@ the pair and callback use one shared copy stamp, `-1`. Every input
 position still contributes a separate flow obligation. Maps and filters
 retain their per-position stamps.
 
-[Generate](Generate.lean) scans the wrapped program for `Fold`. If present,
-the generator treats sums, differences and divisions as fresh scalar
-calls. Equality and inequality use scalar calls for all programs because
-they also compare structured values. Multiplication always keeps the
-larger operand depth. [The width proof](README.md#mixed-arithmetic)
-explains how the checker limits products involving fresh results.
-The mark uses the existing scalar width field and stays within the finite
-tag domain.
+## Choosing a representation for arithmetic
+
+[Generate](Generate.lean) uses the ordinary copy depths for arithmetic
+when the program has no `Fold`. With `Fold` but no product, it treats
+sums, differences and divisions as fresh scalar calls. With both
+operations present, it chooses per expression.
+
+In `a*(x+1)+1` the inner `+` can keep its operand depths. The outer `+`
+reads `a` and gets a fresh scalar. To choose between the two, the generator
+treats the first pattern in a possible two-slot step lambda as state.
+It follows immediate lambda applications, including `let` and destructured
+tuples, and removes shadowed names on entering a scope. `readsState` checks
+the free occurrences in an operand. Equality and inequality continue to
+use scalar calls because they can compare structured values.
+
+These syntactic hints can lose precision, particularly for higher-order
+calls. [independent_ranked and product_ranked](Generate.lean) describe
+the choice made by the translator. The [gate](Gate.lean) then checks the
+actual operators, copy obligations and marks. A factor proposed as
+independent still needs a verified digit allowance. [execution_sound](FastPath.lean)
+covers the result of a validated request from any producer.
+[The width proof](README.md#mixed-arithmetic) bounds each product using
+the smaller digit count. Neither the tag domain nor the inference cap
+depends on the choice of arithmetic representation.
+
+## Size and work
 
 [ConvertSize](ConvertSize.lean) bounds the named tree, key list, positions and annotations obtained from the native parse. The converter reserves four bits per decimal integer digit. [PackSize](PackSize.lean) bounds the resulting evidence in the checker's own size measure. This includes the history entries, integer widths and every occurrence in a result list. These bounds distinguish a generated proposal from an arbitrary supplied certificate, which may contain unlimited padding.
 

@@ -62,10 +62,11 @@ def propagationCost (m d rows ticks : Nat) :=
 def packingCost (m d rows out : Nat) :=
   64*(1+rows)*(1+rows)*(1+tagSize (m+d+1)) + out
 
-/-- One traversal per constructor covers indexing and the worst case
-    of rescanning a spine or the list of field names. -/
+/-- Include rescans of operands and let patterns in mixed arithmetic.
+    Allow a full traversal per site, with scope and pattern scans and
+    string comparisons at each visited node. -/
 def buildCost (p m prep : Nat) :=
-  64*(1+p+m)*(1+p+m)*(1+p+m)+prep*Front.lookupRate m
+  64*(1+p+m)^5 + prep*Front.lookupRate m
 
 def construction (src : String) (d p : Nat) (x : E) :=
   let r := proposeTree src d x

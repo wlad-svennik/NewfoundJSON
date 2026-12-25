@@ -646,4 +646,89 @@ theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.l
 #print axioms accepted
 #print axioms terminates
 end Scaled
+namespace Shifted
+def src : Expr := (.app 1 (.app 2 (.prim 3 .fold) (.lam 4 (.tuple 2 (.next 0 (.name "a") (.next 1 (.name "x") .endp))) (.app 5 (.prim 6 .test) (.array 7 2 (.cell 0 (.arith 8 (.var 9 "a") (.arith 10 (.var 11 "x") (.atom 12 1))) (.cell 1 (.atom 13 1) .nil)))))) (.array 14 2 (.cell 0 (.atom 15 2) (.cell 1 (.array 16 2 (.cell 0 (.atom 17 2) (.cell 1 (.atom 18 3) .nil))) .nil))))
+def ev : Evidence := ⟨2,1,[0, 1, 9, 11],[
+  ⟨⟨2,[]⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨14,[]⟩,[
+  ⟨.arr,14,[],2⟩]⟩,
+  ⟨⟨3,[]⟩,[
+  ⟨.fold,3,[],0⟩]⟩,
+  ⟨⟨4,[]⟩,[
+  ⟨.lam,4,[],9⟩]⟩,
+  ⟨⟨15,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨16,[]⟩,[
+  ⟨.arr,16,[],2⟩]⟩,
+  ⟨⟨17,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨18,[]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨5,[-1]⟩,[
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨1,[]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨6,[-1]⟩,[
+  ⟨.test,6,[-1],0⟩]⟩,
+  ⟨⟨7,[-1]⟩,[
+  ⟨.arr,7,[-1],2⟩]⟩,
+  ⟨⟨8,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨13,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨9,[-1]⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨10,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨11,[-1]⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨12,[-1]⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩],[
+  ⟨⟨⟨.reducer,3,[],0⟩,0⟩,[
+  ⟨.lam,4,[],9⟩]⟩,
+  ⟨⟨⟨.arr,14,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,14,[],2⟩,1⟩,[
+  ⟨.arr,16,[],2⟩]⟩,
+  ⟨⟨⟨.arr,16,[],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,16,[],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,0⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨⟨.arr,3,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[],0⟩]⟩,
+  ⟨⟨⟨.reducer,3,[-1],0⟩,0⟩,[
+  ⟨.lam,4,[-1],9⟩]⟩,
+  ⟨⟨⟨.arr,7,[-1],2⟩,1⟩,[
+  ⟨.scalar,0,[0],0⟩]⟩,
+  ⟨⟨⟨.arr,7,[-1],2⟩,0⟩,[
+  ⟨.scalar,0,[0],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩],[
+  ⟨⟨⟨.fold,3,[],0⟩,⟨.lam,4,[],9⟩⟩,[
+  ⟨.reducer,3,[],0⟩]⟩,
+  ⟨⟨⟨.test,6,[-1],0⟩,⟨.arr,7,[-1],2⟩⟩,[
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨⟨.reducer,3,[],0⟩,⟨.arr,14,[],2⟩⟩,[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩,
+  ⟨⟨⟨.lam,4,[-1],9⟩,⟨.arr,3,[-1],2⟩⟩,[
+  ⟨.scalar,0,[0],1⟩]⟩],[
+  ⟨⟨.reducer,3,[],0⟩,-1⟩,
+  ⟨⟨.lam,4,[],9⟩,-1⟩],[
+  ],[
+  ⟨4,[]⟩],[
+  ⟨.scalar,0,[],0⟩,
+  ⟨.scalar,0,[0],1⟩]⟩
+theorem accepted : check src 1 ev = true := by decide +kernel
+theorem terminates : Acc (fun y x => Step src.lower.program x y) (src.skeleton.label []) :=
+  (check_sound accepted).1
+#print axioms accepted
+#print axioms terminates
+end Shifted
 end Depth

@@ -35,6 +35,31 @@ theorem width (a : Int) (xs : List Int) :
     simp only [List.foldl_cons,List.map_cons,List.sum_cons,List.length_cons]
     omega
 #print axioms width
+
+/-- No bound on the numeric value of a multiplier is needed. Charge the
+    width of the actual factor supplied for each item, including duplicates. -/
+theorem factor_width {α : Type} (factor : α → Int) (a : Int) (xs : List α) :
+    bits (xs.foldl (fun y x => y * factor x + 1) a) ≤
+      bits a + (xs.map (fun x => bits (factor x))).sum + xs.length := by
+  simpa only [List.foldl_map,List.map_map,Function.comp_def,List.length_map] using
+    width a (xs.map factor)
+
+/-- In particular, incrementing each factor costs at most one more bit
+    per item. The result is linear in the total binary input length. -/
+theorem shifted_width (a : Int) (xs : List Int) :
+    bits (xs.foldl (fun y x => y*(x+1)+1) a) ≤ bits a + (xs.map bits).sum + 2*xs.length := by
+  have bound : (xs.map (fun x => bits (x+1))).sum ≤ (xs.map bits).sum + xs.length := by
+    induction xs with
+    | nil => simp
+    | cons x xs ih =>
+      have add := bits_add x 1
+      have one : bits 1 ≤ 1 := bits_min (by decide) (by decide)
+      simp only [List.map_cons,List.sum_cons,List.length_cons]
+      omega
+  have h := factor_width (fun x => x+1) a xs
+  omega
+#print axioms factor_width
+#print axioms shifted_width
 end Depth.Affine
 
 namespace Depth.Scaled
