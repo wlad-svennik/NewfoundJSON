@@ -16,11 +16,26 @@ def check_cli(binary):
         (["-d", "7", "-e", seven], 0), (["--depth", "0", "-e", "1"], 0),
         (["-d", "0", "-e", six], 1), (["-d", "-1", "-e", "1"], 2),
         (["-d"], 2), (["-e"], 2),
+        (["--infer", "-e", seven], 1),
+        (["--infer", "-d", "2", HERE.parent / "examples/four.nfj"], 1),
+        (["--infer", "-e", "["], 1), (["--infer"], 2), (["--infer", "-d", "-1", "-e", six], 2),
     ]:
         result = subprocess.run([binary, *args], capture_output=True, text=True)
         if result.returncode != expected or (
                 expected == 1 and "Rejected by the Lean checker" not in result.stderr):
             raise AssertionError((args, expected, result.returncode, result.stderr))
+    for args, minimum in [
+        ([HERE.parent / "examples/four.nfj"], 3),
+        (["-e", "1/0"], 0), (["-d", "0", "-e", "1"], 0),
+        (["-e", "let x=1 in [x,x]"], 1),
+        (["--depth", "7", "-e", seven], 7),
+    ]:
+        result = subprocess.check_output([binary, "--infer", *args], text=True)
+        if result != f"{minimum}\n":
+            raise AssertionError((args, minimum, result))
+    result = subprocess.check_output([binary, "-d", "7", "--infer", "-e", seven], text=True)
+    if result != "7\n":
+        raise AssertionError(result)
     print("Native file, expression, depth limits and malformed arguments passed.")
 
 
@@ -107,6 +122,22 @@ def check(build):
     items = [[3, four], [2, four], [0, "1/0"], [0, "1+"], [1, "let a=3 in [a,a]"]]
     if stream("--check-stream", items) != [{"certified": b} for b in [True,False,True,False,True]]:
         raise AssertionError("streaming certification")
+    # The exhaustive comparison is a test oracle only. Each --infer-stream
+    # response uses one bounded generation and validation.
+    programs = sources + ["[", "badname", 'DUP = {$x: [$x, $x]}; ' + '<DUP> '*7 + '0']
+    sweep = [[d, s] for s in programs for d in range(7)]
+    decisions = stream("--check-stream", sweep)
+    predictions = stream("--infer-stream", sweep)
+    for i, s in enumerate(programs):
+        row = decisions[7*i:7*i+7]
+        k = next((j for j, answer in enumerate(row) if answer == {"certified": True}), 7)
+        for d, decision in enumerate(row):
+            expected = {"minimum": k} if k <= d else {"rejected": True}
+            if decision != {"certified": k <= d} or predictions[7*i+d] != expected:
+                raise AssertionError((s[:90], d, k, decision, predictions[7*i+d]))
+    if len(decisions) != len(sweep) or len(predictions) != len(sweep):
+        raise AssertionError("missing or extra stream results")
+    print(f"One-run minima matched {len(sweep)} bounded decisions on {len(programs)} sources.")
     print("104 streaming results and five check-only decisions matched.")
     print(f"Lean generator matched {len(pairs)} checked runs and rejected {len(rejected)} negative cases.")
 

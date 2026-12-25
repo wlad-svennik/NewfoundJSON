@@ -321,6 +321,10 @@ duplication depth. It defaults to 6, which covers all 73 programs in the
 [example corpus](native/programs.json). With `-d 2`, the checker rejects this
 example. The ordinary interpreters impose no such limit.
 
+The compiled Lean checker can also [infer the minimum in one run](research/duplication-depth/native-transfer/INCREMENTAL.md#minimum-duplication-depth).
+For the example above, `nfj-depth --infer` prints `3` without evaluating the program.
+Lean proves that the checker accepts exactly the bounds at or above the number it prints.
+
 At any fixed duplication depth, the
 [Lean proof](research/duplication-depth/Certified.lean) gives polynomial bounds
 on reduction steps and intermediate sizes in the formal model. The checker

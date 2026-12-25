@@ -46,7 +46,8 @@ for mod in NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeD
     FrontCheck Padding Branching MatchTime GateTime WholeCost FrontTests \
     FactSpace Saturate Propagate RuleTime Generate PackSize ConvertSize GenBound SourceTime GenTests \
     FactIndex IndexedRules IndexedGenerate IndexWork IndexedTests BenchInference \
-    FastCheck Dependencies TrackedRules Worklist Incremental Sweep FastPath FastTests FastCLI; do
+    FastCheck Dependencies TrackedRules Worklist Incremental Sweep FastPath FastTests \
+    DepthBoundary DepthAgreement DepthValidation MinimumDepth FastCLI; do
   echo "Checking $mod"
   if [[ -f "$proof/$mod.lean" ]]; then cp "$proof/$mod.lean" .; fi
   lean --trust=0 -DwarningAsError=true -o "$mod.olean" -c "$mod.c" "$mod.lean"

@@ -40,7 +40,7 @@ python3 certified.py -d 3 examples/grid.nfj
 python3 certified.py -d 1 -e '<<Map> {x: x+1}> [1,2,3]'
 ```
 
-For `four.nfj`, the analysis reports depth 3 and the certificate verifies at the default limit of 6.
+For `four.nfj`, the analysis reports depth 3 and the certificate verifies at the default limit of 6. To ask Lean for the minimum directly, use the [compiled checker with `--infer`](native-transfer/INCREMENTAL.md#minimum-duplication-depth). It prints `3` for the same file in a single run.
 
 The verification script rebuilds every Lean module with `--trust=0` and warnings as errors, checks the two kernel examples, runs the Python tests, then exercises certificate replay. [VERIFY.txt](VERIFY.txt) records a clean run. To build the Lean files alone use `bash build.sh`. Each run of `certified.py` derives a fresh certificate. The following command checks the same `FOUR` example at depth 2 and should fail.
 

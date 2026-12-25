@@ -22,6 +22,31 @@ The first response is `{"certified":false}` and the second is `{"certified":true
 
 The Python wrapper selects the compiled executable when available. `python3 checked.py --lean` uses Lean for both stages. Without `--lean` the Python worklist constructs a proposal for the same Lean verifier. The interpreted drivers remain available when only the Lean modules have been built.
 
+## Minimum duplication depth
+
+Use `--infer` to print the least duplication depth the Lean checker accepts for a source file or expression. It skips evaluation.
+
+```sh
+.build/nfj-depth --infer ../examples/four.nfj
+.build/nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
+.build/nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; [<DUP> 0, <DUP> 0, <DUP> 0]'
+```
+
+These print `3`, `3` and `1`. In the second program, a zero in the final result has been copied three times along its path. In the third, the three zeros are independent. Each is copied once.
+
+The checker runs inference once at the chosen cap (default 6), validates the evidence once and scans the copy records. Each record gives the history *before* the copy. The required depth is the maximum history length plus one, or zero when there are no copies. The scan takes time linear in the number of records plus their history lengths.
+
+Why can a smaller limit never hide a necessary copy? The first rule that would create a history longer than the limit also requires a copy record whose input history still fits. That record survives and forces rejection. [DepthBoundary](DepthBoundary.lean) proves this for the propagation rules, including copies of captured values and callbacks. [DepthAgreement](DepthAgreement.lean) shows that whenever either run has no such obstruction, both limits produce identical tables. [DepthValidation](DepthValidation.lean) then shows that changing the depth fields preserves validation of those tables.
+
+[MinimumDepth](MinimumDepth.lean) proves two results for every source string.
+
+- If `Quick.minimum src cap` returns `some k`, then `k ≤ cap` and for **every** natural number `b`, `Quick.generate src b` succeeds exactly when `k ≤ b` (`minimum_exact`).
+- It returns `none` exactly when every bound up to and including `cap` fails (`minimum_none`). A refusal can also mean invalid syntax. It gives no answer for larger bounds.
+
+The minimum concerns the Lean source checker. Its static analysis can include paths that evaluation never takes. The theorem makes no minimality claim over arbitrary external certificates. The fixed cap keeps the existing polynomial guarantee applicable to inference and verification. The separate stratification and finitary checks still run when executing a program.
+
+For repeated queries, `--infer-stream` takes the same input pairs as `--check-stream`. Each response is either `{"minimum":k}` with a numeric `k` or `{"rejected":true}`.
+
 ## How inference avoids repeated work
 
 A rule can read an empty entry. For example, in `<f> x`, a call can be discovered before the possible results of its body are known. The rule must run again when the first result arrives. Forgetting this dependency would silently lose valid programs.
