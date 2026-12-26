@@ -751,11 +751,12 @@ bash tests/check_wheel.sh dist/newfoundjson-0.3.0-*.whl
 
 - **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. The result check in `{e}` and the Boolean checks in `Filter` run during evaluation. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
 - **Laziness**: Programs can return functions (e.g., `{x: x + 1}`), and unchosen `If` branches are not evaluated (`<If> [true, 42, 1/0]` → `42`).
-- **Checking for finitary values.** The static checker tracks one bit per expression and checks both branches of `If`. It can reject a call such as `<{n: n + 1}> (<{$x: $x}> 42)` even though the inner call would return a number. The interpreter also checks each low parameter at runtime. For example, `<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes the static checks, then fails when `x` receives a function.
+- **Checking for finitary values.** The static checker tracks one bit per expression and checks both branches of `If`. It can reject a call such as `<{n: n + 1}> (<{$x: $x}> 42)` even though the inner call would return a number; wrapping the callback result in [`{...}`](#callback-results) (`<{n: n + 1}> {<{$x: $x}> 42}`) defers that finitary check to runtime and passes `--check-only`. The interpreter also checks each low parameter at runtime. For example, `<<{$f: {z: <$f> {y: y}}}> {x: x}> null` passes the static checks, then fails when `x` receives a function.
 - **`--sandbox` (Python only)**: Disallows `$` variables and enforces the default limits below. In Python, pass a fresh `Budget` to `run` per program to customize them.
 
 | Resource | Default | Python field | CLI override |
 | --- | ---: | --- | --- |
+| Input UTF-8 bytes | 65,536 | `max_input_bytes` | |
 | Tokens | 2,000 | `max_tokens` | |
 | Delimiter nesting | 64 | `max_nesting` | |
 | Evaluation steps | 5,000 | `max_steps` | `--max-steps` |
@@ -764,7 +765,7 @@ bash tests/check_wheel.sh dist/newfoundjson-0.3.0-*.whl
 | Evaluation depth | 128 | `max_eval_depth` | |
 | Integer bits | 128 | `max_int_bits` | |
 
-These limits do not cap input bytes, string length, total memory, or wall-clock time—use OS-level process limits for untrusted input.
+These limits do not cap string output length beyond node and byte bounds, total memory, or wall-clock time—use OS-level process limits for untrusted input.
 
 ## License and credit
 

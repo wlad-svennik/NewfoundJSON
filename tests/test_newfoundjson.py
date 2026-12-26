@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -311,6 +312,9 @@ class PurityTests(unittest.TestCase):
         ):
             with self.subTest(src=src), self.assertRaises(nj.PurityErr):
                 nj.run(src, check_only=True)
+        promoted = "<{n: n + 1}> {<{$x: $x}> 42}"
+        self.assertIsNone(nj.run(promoted, check_only=True))
+        self.assertEqual(render(promoted), 43)
 
     def test_static_check_visits_every_branch_and_sibling(self):
         for src in ("<If> [true, 42, <{x:x}> {y:y}]", "[{z:z}, <{x:x}> {y:y}]",
@@ -531,6 +535,22 @@ class SandboxTests(unittest.TestCase):
         with self.assertRaises(nj.SandboxErr):
             nj.run("{$f: {$x: <$f> $x}}", sandbox=True, check_only=True)
         self.assertEqual(render('"$x" -- $f', sandbox=True), "$x")
+
+    def test_input_byte_limit_runs_before_lexing(self):
+        exact = '"' + "a" * 65_534 + '"'
+        self.assertEqual(len(exact.encode("utf-8")), 65_536)
+        self.assertEqual(render(exact, sandbox=True), "a" * 65_534)
+
+        oversized = '"' + "a" * 65_535 + '"'
+        with mock.patch.object(nj, "lex", side_effect=AssertionError("lex must not run")):
+            with self.assertRaisesRegex(nj.SandboxErr, "input size limit exceeded"):
+                nj.run(oversized, sandbox=True)
+
+        # Multi-byte UTF-8 payloads are measured in encoded UTF-8 bytes, not code points.
+        self.assertEqual(render('"😀"', sandbox=True, budget=nj.Budget(max_input_bytes=6)), "😀")
+        with mock.patch.object(nj, "lex", side_effect=AssertionError("lex must not run")):
+            with self.assertRaisesRegex(nj.SandboxErr, "6 bytes"):
+                nj.run('"😀a"', sandbox=True, budget=nj.Budget(max_input_bytes=6), check_only=True)
 
     def test_token_and_nesting_limits(self):
         for src, limits in (("[1,2]", {"max_tokens": 4}), ("[[0]]", {"max_nesting": 1})):

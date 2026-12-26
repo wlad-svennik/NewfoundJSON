@@ -106,6 +106,7 @@ class BudgetErr(EvalErr):
 @dataclass
 class Budget:
     """Counters for a single run. These limits do not provide process isolation."""
+    max_input_bytes: int = 65_536
     max_tokens: int = 2_000
     max_nesting: int = 64
     max_steps: int = 5_000
@@ -1440,6 +1441,11 @@ def _run(
     src: str, globals_env: dict[str, Expr] | None, sandbox: bool,
     budget: Budget | None, check_only: bool,
 ) -> Expr | None:
+    if budget is not None and (
+        len(src) > budget.max_input_bytes
+        or len(src.encode("utf-8")) > budget.max_input_bytes
+    ):
+        raise SandboxErr(f"input size limit exceeded ({budget.max_input_bytes} bytes)")
     tokens = lex(src, max_tokens=budget.max_tokens if budget else None)
     precheck_tokens(
         tokens,
@@ -1523,6 +1529,7 @@ def run_self_tests() -> None:
     expect(EvalErr, "<<{$f: {z: <$f> {y: y}}}> {x: x}> null")  # indirect leak caught by runtime backstop
     expect(SandboxErr, "{$f: {$x: <$f> $x}}", sandbox=True)
     expect(SandboxErr, "[" * 100 + "1" + "]" * 100, sandbox=True)
+    expect(SandboxErr, '"' + "a" * 70_000 + '"', sandbox=True)
 
     dup_bomb = "1"
     for i in range(16):
