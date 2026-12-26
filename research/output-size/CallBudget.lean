@@ -140,11 +140,12 @@ def price (model : Model) (f a : A) : Option Estimate :=
   | _,_ => none
 
 theorem eager {model f a z} (ok : price model f a = some z)
-    {g} (h : Rep f g) : g ≠ .fn "If" := by
+    {g} (h : Rep f g) {op} (mem : op ∈ ["If","And","Or"]) : g ≠ .fn op := by
   intro e; subst g
   cases h <;> try cases ok
   case data h => cases h.pure
-  case prim => cases a <;> cases ok
+  case prim =>
+    simp at mem; rcases mem with rfl|rfl|rfl <;> cases a <;> cases ok
 
 theorem price_ok {model go f a z g x} (pred : Predict model go) (runs : Runs go)
     (hf : Rep f g) (ha : Rep a x) (ok : price model f a = some z) :

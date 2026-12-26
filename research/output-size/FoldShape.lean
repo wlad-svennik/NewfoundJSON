@@ -24,13 +24,37 @@ theorem replace_data_pair (e : E) (d q : Dict)
   case ref i | obj i => rw [i d q pure]
   case cell i j | ap i j => rw [i d q pure,j d q pure]
 
+theorem cell_fits_cap {c a r} (h : Fits (.cap c) (.cell none a r)) :
+    Fits (.cap c) a ∧ Fits (.cap c) r := by
+  rw [Fits] at h
+  obtain ⟨hp, hm⟩ := h
+  obtain ⟨pa, pr⟩ := Bool.and_eq_true_iff.mp hp
+  have mr : measure r false false ≤ measure (.cell none a r) false false := by
+    cases r <;> simp [measure, opening, keyCost, lastCost] <;> first | omega | (split <;> omega)
+  have ma : measure a false false ≤ measure (.cell none a r) false false := by
+    simp [measure, opening, keyCost]; split <;> omega
+  exact ⟨⟨pa, Nat.le_trans ma hm⟩, ⟨pr, Nat.le_trans mr hm⟩⟩
+
+theorem cell_fits_many {n s a r} (h : Fits (.many n s) (.cell none a r)) :
+    Fits s a ∧ Fits (.many n s) r := by
+  rw [Fits] at h
+  obtain ⟨xs, eq, len, els⟩ := h
+  cases xs with
+  | nil => cases eq
+  | cons x ys =>
+    injection eq with _ hx hr
+    subst hx hr
+    exact ⟨els _ (.head _), ys, rfl, Nat.le_of_succ_le len, fun y m => els _ (.tail _ m)⟩
+
 -- A loop with several writes passes [[a,b,...],item] to its step.
 -- Substitute data components sequentially, keeping a single copy of
 -- the body. No commutation of substitutions on arbitrary closures.
 def unpackData : P → S → A → Option A
   | .lo x,s,b | .hi x,s,b => some (sub x (.data s) b)
-  | .nil,.nil,b => some b
+  | .nil,.nil,b | .nil,.cap _,b | .nil,.many _ _,b => some b
   | .cons p q,.cell none s t,b => (unpackData p s b).bind (unpackData q t)
+  | .cons p q,.cap c,b => (unpackData p (.cap c) b).bind (unpackData q (.cap c))
+  | .cons p q,.many n s,b => (unpackData p s b).bind (unpackData q (.many n s))
   | _,_,_ => none
 
 theorem unpack_ok {p s b e v bs z} (hb : Rep b e) (ha : Fits s v)
@@ -48,32 +72,52 @@ theorem unpack_ok {p s b e v bs z} (hb : Rep b e) (ha : Fits s v)
     simp [dict] at h
     exact h.2 ▸ ha.pure
   | nil =>
+    cases v <;> cases m
     cases s <;> try cases ok
-    rw [Fits] at ha
-    subst v
-    cases m
-    rw [show dict [] = fun _ => none from rfl,replace_none]
-    exact ⟨hb,by intros; contradiction⟩
+    all_goals
+      rw [show dict [] = fun _ => none from rfl,replace_none]
+      exact ⟨hb,by intros; contradiction⟩
   | cons p q ih jh =>
-    cases s <;> try cases ok
-    case cell k s t =>
-      cases k <;> try cases ok
-      rw [Fits] at ha
-      obtain ⟨a,r,rfl,l,h⟩ := ha
+    cases v <;> try cases m
+    case cell vk a r =>
+      cases vk <;> try cases m
       simp only [bindArgs,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at m
       obtain ⟨xs,mx,ys,my,rfl⟩ := m
-      rw [unpackData,Option.bind_eq_some] at ok
-      obtain ⟨u,hu,hz⟩ := ok
-      obtain ⟨rep,px⟩ := ih hb l hu mx
-      obtain ⟨fin,py⟩ := jh rep h hz my
-      rw [replace_data_pair _ _ _ px] at fin
-      rw [show dict (xs ++ ys) = fun n => (dict xs n).or (dict ys n) from funext (dict_append xs ys)]
-      refine ⟨fin,?_⟩
-      intro k y eq
-      dsimp only at eq
-      cases z : dict xs k with
-      | none => rw [z] at eq; exact py k y eq
-      | some a => rw [z] at eq; cases eq; exact px k _ z
+      have combine : ∀ {s1 s2 u}, Fits s1 a → Fits s2 r →
+          unpackData p s1 b = some u → unpackData q s2 u = some z →
+          Rep z (replace (dict (xs ++ ys)) e) ∧
+          (∀ x y, dict (xs ++ ys) x = some y → pureJSON y = true) := by
+        intro s1 s2 u l h hu hz
+        obtain ⟨rep,px⟩ := ih hb l hu mx
+        obtain ⟨fin,py⟩ := jh rep h hz my
+        rw [replace_data_pair _ _ _ px] at fin
+        rw [show dict (xs ++ ys) = fun n => (dict xs n).or (dict ys n) from funext (dict_append xs ys)]
+        refine ⟨fin,?_⟩
+        intro k y eq
+        dsimp only at eq
+        cases z : dict xs k with
+        | none => rw [z] at eq; exact py k y eq
+        | some a => rw [z] at eq; cases eq; exact px k _ z
+      cases s <;> try cases ok
+      case cap c =>
+        rw [unpackData,Option.bind_eq_some] at ok
+        obtain ⟨u,hu,hz⟩ := ok
+        obtain ⟨l,h⟩ := cell_fits_cap ha
+        exact combine l h hu hz
+      case cell k s t =>
+        cases k <;> try cases ok
+        rw [Fits] at ha
+        obtain ⟨_,_,eq,l,h⟩ := ha
+        injection eq with _ ha1 hr1
+        subst ha1 hr1
+        rw [unpackData,Option.bind_eq_some] at ok
+        obtain ⟨u,hu,hz⟩ := ok
+        exact combine l h hu hz
+      case many n s =>
+        rw [unpackData,Option.bind_eq_some] at ok
+        obtain ⟨u,hu,hz⟩ := ok
+        obtain ⟨l,h⟩ := cell_fits_many ha
+        exact combine l h hu hz
 
 def instantiate (p : P) (b arg : A) : Option A :=
   match arg with

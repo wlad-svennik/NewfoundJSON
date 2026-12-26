@@ -18,14 +18,16 @@ theorem eager_cost {model go f a z g r n arg} (pred : Predict model go) (runs : 
   unfold invoke
   refine charge (Nat.le_refl 1) ?_
   split
-  · exact (eager ok hf rfl).elim
+  · exact (eager ok hf (by simp) rfl).elim
+  · exact (eager ok hf (by simp) rfl).elim
+  · exact (eager ok hf (by simp) rfl).elim
   · exact bind_ok ha fun _ h => price_ok pred runs hf h ok
 
 theorem branch_cost {go c x y a b u i j k}
     (hc : Within (Rep u) i (go c))
     (hx : Within (Rep (.data a)) j (go x))
     (hy : Within (Rep (.data b)) k (go y)) :
-    Within (Rep (.data (joinShape a b))) (3 + (i + max j k))
+    Within (Rep (.data (Fold.joinState a b))) (3 + (i + max j k))
       (tree go (.ap (.fn "If") (arr [c,x,y]))) := by
   rw [show 3+(i + max j k) = 1 + (1 + (1 + (i + max j k))) by omega]
   simp only [tree]
@@ -36,9 +38,36 @@ theorem branch_cost {go c x y a b u i j k}
   refine charge (Nat.le_refl 1) (bind_ok hc ?_)
   intro v _
   split
-  · exact hx.mono (Nat.le_max_left ..) (fun _ h => .data (either_ok (.inl h.info)))
-  · exact hy.mono (Nat.le_max_right ..) (fun _ h => .data (either_ok (.inr h.info)))
+  · exact hx.mono (Nat.le_max_left ..) (fun _ h => .data (Fold.join_ok (.inl h.info)))
+  · exact hy.mono (Nat.le_max_right ..) (fun _ h => .data (Fold.join_ok (.inr h.info)))
   · exact err
+
+theorem logic_cost {go isOr x y u w i j}
+    (hx : Within (Rep u) i (go x))
+    (hy : Within (Rep w) j (go y)) :
+    Within (Rep (.data (.atom false (.num 5)))) (3 + (i + j))
+      (tree go (.ap (.fn (logicName isOr)) (arr [x,y]))) := by
+  have tail : Within (Rep (.data (.atom false (.num 5)))) j
+      (next (go y) fun v =>
+        match v with
+        | .lit "bool" "true" => give (boolLit true)
+        | .lit "bool" "false" => give (boolLit false)
+        | _ => fail "expected a boolean") := by
+    rw [show j = j + 0 by omega]
+    refine bind_ok hy fun v _ => ?_
+    split
+    · exact ret (.data (truth_ok true))
+    · exact ret (.data (truth_ok false))
+    · exact err
+  rw [show 3 + (i + j) = 1 + (1 + (1 + (i + j))) by omega]
+  cases isOr <;> simp only [logicName,tree] <;>
+    refine charge (Nat.le_refl 1) (bind_ok (P:=fun f => f = _) (n:=1) ⟨Nat.le_refl _,rfl⟩ ?_) <;>
+    (rintro _ rfl; change Within _ _ (pay 1 (next (go x) _));
+     refine charge (Nat.le_refl 1) (bind_ok hx ?_); intro v _;
+     split;
+     · first | exact tail | exact ret (.data (truth_ok true))
+     · first | exact ret (.data (truth_ok false)) | exact tail
+     · exact err)
 
 theorem items_cost {go f xs s t k} (els : ∀ x ∈ xs, Fits s x)
     (each : ∀ x, Fits s x → Within (Rep (.data t)) k (go (.ap f x))) :

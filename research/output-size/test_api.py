@@ -44,13 +44,54 @@ class PythonApiTests(unittest.TestCase):
             plan.run([])
 
     def test_size_only_and_refusals(self):
-        src = "<If> [<And> [true, false], 1, 2]"
+        src = "<If> [{z: z}, 1, 2]"
         self.assertEqual(nfj.check_size(src, INT), 1)
         for program, schema in [(src, INT), ("UNBOUND", INT), (MAP, {"type": "array"})]:
             with self.assertRaises(nfj.Uncertified):
                 nfj.compile(program, schema)
         with self.assertRaises(nfj.Uncertified):
             nfj.analyze(MAP, ROWS, max_work=-1)
+
+    def test_short_circuit_logic_and_tuple_unpacking(self):
+        pred = "<<Filter> {x: (x <GT> 0) <And> (x <LT> 100)}> INPUT"
+        with nfj.compile(pred, ROWS) as plan:
+            r = plan.measure([-5, 0, 12, 100, 42, 999])
+            self.assertEqual(r.value, [12, 42])
+            self.assertLessEqual(r.work, plan.bounds.work)
+            self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+        logic_out = '{"ok": (INPUT <GT> 0) <Or> (INPUT == -1), "safe": false <And> (1/0 == 0)}'
+        with nfj.compile(logic_out, INT) as plan:
+            for val, ok in [(-1, True), (0, False), (5, True)]:
+                r = plan.measure(val)
+                self.assertEqual(r.value, {"ok": ok, "safe": False})
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+        branch_block = """(
+          pos = 0;
+          cnt = 0;
+          neg = 0;
+          for x in INPUT (
+            if (x <GT> 0) <And> (x <LT> 100) (pos := pos + x; cnt := cnt + 1)
+            else (neg := neg + 1)
+          );
+          [pos, cnt, neg]
+        )"""
+        with nfj.compile(branch_block, ROWS) as plan:
+            for xs in ([], [-3, 10, 250, 25], [50] * 8):
+                r = plan.measure(xs)
+                expected_pos = sum(x for x in xs if 0 < x < 100)
+                expected_cnt = sum(1 for x in xs if 0 < x < 100)
+                self.assertEqual(r.value, [expected_pos, expected_cnt, len(xs) - expected_cnt])
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+        for schema in (ROWS, {"x-maxEncodedBytes": 24}):
+            with nfj.compile("let [a, b, c] = INPUT in a + b + c", schema) as plan:
+                r = plan.measure([10, 20, 30])
+                self.assertEqual(r.value, 60)
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+                with self.assertRaises(nfj.EvaluationError):
+                    plan.run([10, 20])
 
     def test_session_validation_and_snapshot(self):
         schema = dict(ROWS, items=INT.copy())

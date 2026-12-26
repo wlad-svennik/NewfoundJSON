@@ -202,6 +202,51 @@ theorem fits_sublist {xs ys : List E} {n s} (h : Fits (.many n s) (arr xs))
   cases arr_inj e
   exact ⟨_,rfl,Nat.le_trans sub.length_le b,fun y hy => m y (sub.subset hy)⟩
 
+theorem no_scalar_logic {isOr : Bool} {a kv} :
+    scalarEval (logicName isOr) a ≠ .ok kv := by
+  cases isOr <;> simp only [logicName] <;> intro ok <;>
+    unfold scalarEval at ok <;> (split at ok <;> try contradiction)
+  all_goals
+    rename_i x y _ _ _
+    unfold Num.calculate at ok
+    simp only [Bool.not_false,ite_true,ite_false,reduceCtorEq] at ok
+    split at ok <;> try contradiction
+    cases hx : Num.number x <;> cases hy : Num.number y <;>
+      simp [hx,hy,Num.cmp,bind,Except.bind,pure,Except.pure] at ok
+
+theorem logic_call {isOr : Bool} {x y v}
+    (r : Run .call (.ap (.fn (logicName isOr)) (arr [x,y])) v) :
+    ∃ b, v = boolLit b := by
+  generalize eq : E.fn (logicName isOr) = callee at r
+  generalize args : arr [x,y] = a at r
+  cases r <;> try contradiction
+  case scalar _ h => cases eq; exact (no_scalar_logic h).elim
+  case short => exact ⟨_,rfl⟩
+  case both => exact ⟨_,rfl⟩
+  all_goals cases isOr <;> simp [logicName] at eq
+
+theorem logic_result {isOr : Bool} {x y v}
+    (r : Run .eval (.ap (.fn (logicName isOr)) (arr [x,y])) v) :
+    Fits (.atom false (.num 5)) v := by
+  generalize eq : arr [x,y] = args at r
+  cases r with
+  | lazy _ rf rc =>
+    cases rf
+    obtain ⟨b,rfl⟩ := logic_call (eq ▸ rc)
+    cases b
+    · exact truth_ok false
+    · exact truth_ok true
+  | strict rf ra rc =>
+    cases rf
+    subst args
+    cases ra with | cell _ tail =>
+      cases tail with | cell _ tail =>
+        cases tail
+        obtain ⟨b,rfl⟩ := logic_call rc
+        cases b
+        · exact truth_ok false
+        · exact truth_ok true
+
 theorem if_call {c x y v}
     (r : Run .call (.ap (.fn "If") (arr [c,x,y])) v) :
     Run .eval x v ∨ Run .eval y v := by

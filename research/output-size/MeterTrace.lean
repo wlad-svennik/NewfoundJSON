@@ -121,6 +121,30 @@ theorem dispatch_hit {go g x v} (ih : Runs go) (h : Hit (dispatch go g x) v) :
     cases h; exact .partialFilter (by assumption)
   · exact prim_hit h
 
+theorem chooseLogic_hit {go f a v} {isOr : Bool} (ih : Runs go)
+    (rf : Run .eval f (.fn (logicName isOr)))
+    (h : Hit (chooseLogic go isOr a) v) : Run .eval (.ap f a) v := by
+  unfold chooseLogic at h
+  split at h <;> try solve | cases h
+  rename_i x y
+  change Hit (next (go x) _) v at h
+  obtain ⟨_,hx,rest⟩ := next_hit h
+  cases isOr <;> simp only [logicName,Bool.not_false,Bool.not_true,ite_true,ite_false] at rf rest
+  · split at rest <;> try solve | cases rest
+    · obtain ⟨_,hy,done⟩ := next_hit rest
+      split at done <;> cases done
+      · exact .lazy (xs:=[x,y]) (by simp) rf (.both (by simp) rfl (ih hx) (ih hy))
+      · exact .lazy (xs:=[x,y]) (by simp) rf (.both (by simp) rfl (ih hx) (ih hy))
+    · cases rest
+      exact .lazy (xs:=[x,y]) (by simp) rf (.short (by simp) rfl (ih hx))
+  · split at rest <;> try solve | cases rest
+    · cases rest
+      exact .lazy (xs:=[x,y]) (by simp) rf (.short (by simp) rfl (ih hx))
+    · obtain ⟨_,hy,done⟩ := next_hit rest
+      split at done <;> cases done
+      · exact .lazy (xs:=[x,y]) (by simp) rf (.both (by simp) rfl (ih hx) (ih hy))
+      · exact .lazy (xs:=[x,y]) (by simp) rf (.both (by simp) rfl (ih hx) (ih hy))
+
 theorem invoke_hit {go f a g v arg} (ih : Runs go) (rf : Run .eval f g)
     (ra : ∀ {x}, Hit (arg ()) x → Run .eval a x)
     (h : Hit (invoke go g a arg) v) : Run .eval (.ap f a) v := by
@@ -134,6 +158,8 @@ theorem invoke_hit {go f a g v arg} (ih : Runs go) (rf : Run .eval f g)
     split at branch <;> try solve | cases branch
     · exact .lazy (xs:=[c,x,y]) (by simp) rf (.branchT (ih hc) (ih branch))
     · exact .lazy (xs:=[c,x,y]) (by simp) rf (.branchF (ih hc) (ih branch))
+  · exact chooseLogic_hit (isOr:=false) ih rf h
+  · exact chooseLogic_hit (isOr:=true) ih rf h
   · obtain ⟨_,ha,hd⟩ := next_hit (r:=arg ()) (f:=dispatch go g) h
     exact .strict rf (ra ha) (dispatch_hit ih hd)
 

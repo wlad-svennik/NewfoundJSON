@@ -28,7 +28,9 @@ theorem replay_app {model go f a g x u w z v}
     rw [tree]; apply paid; apply continue_hit hit
     unfold invoke; apply paid
     split
-    · exact (eager ok rep rfl).elim
+    · exact (eager ok rep (by simp) rfl).elim
+    · exact (eager ok rep (by simp) rfl).elim
+    · exact (eager ok rep (by simp) rfl).elim
     · exact continue_hit hitA (replay_call again rep repA ok rc)
 
 theorem replay (m j : Nat) (hj : m ≤ j) : Replay (estimate m) (eval j) := by
@@ -73,6 +75,10 @@ theorem replay (m j : Nat) (hj : m ≤ j) : Replay (estimate m) (eval j) := by
         simp only at p q s; subst_vars
         exact branch_hit (replay_data again c a) (replay_data again h b)
           (replay_data again k d) r
+      case logic h k =>
+        obtain ⟨⟨_,_⟩,a,_,p,⟨_,_⟩,b,_,q,_⟩ := ok
+        simp only at p q; subst_vars
+        exact logic_hit (replay_data again h a) (replay_data again k b) r
       case filter h k =>
         obtain ⟨_,a,⟨_,_⟩,b,⟨n,s⟩,p,_,c,_⟩ := ok
         simp only at p; subst_vars

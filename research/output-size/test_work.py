@@ -54,10 +54,16 @@ class WorkTests(unittest.TestCase):
             check("<<Map> {x: 1/x}> INPUT", ROWS, inputs=[[2,0,5]], work=True)
 
     def test_output_only_does_not_certify_guard(self):
-        expr = "<If> [<And> [true, false], 1, 2]"
-        self.assertEqual(check(expr, INT, inputs=[7])[1], [b"2"])
+        expr = "<If> [{z: z}, 1, 2]"
+        self.assertEqual(check(expr, INT)[0]["bound"], 1)
         with self.assertRaisesRegex(ValueError, "work uncertified"):
             check(expr, INT, work=True)
+        certified, payloads = check("<If> [<And> [true, false], 1, 2]", INT, inputs=[7], work=True)
+        self.assertEqual(payloads, [b"2"])
+        self.assertLessEqual(certified["actualWork"][0], certified["workBound"])
+        short, payloads = check("false <And> (1/0 == 0)", INT, inputs=[7], work=True)
+        self.assertEqual(payloads, [b"false"])
+        self.assertLess(short["actualWork"][0], short["workBound"])
         with self.assertRaises(ValueError):
             check("INPUT", INT, work=True, fuel=1)
         with self.assertRaises(ValueError):

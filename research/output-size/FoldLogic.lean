@@ -19,8 +19,8 @@ theorem scan_step {m p b item n a z} (h : scan m p b item (n+1) a = some z) :
       scan m p b item n (summary t) = some rest ∧
       z = (summary (joinState a rest.1), 2 + (w.val + rest.2)) := by
   simp only [scan,bind,Option.bind_eq_some,Option.pure_def,Option.some.injEq] at h
-  obtain ⟨q,hq,h⟩ := h
-  split at h <;> try contradiction
+  obtain ⟨⟨u,w⟩,hq,h⟩ := h
+  cases u <;> try contradiction
   simp only [Option.bind_eq_some,Option.some.injEq] at h
   obtain ⟨_,_,_,r,eq⟩ := h
   exact ⟨_,_,_,hq,r,eq.symm⟩

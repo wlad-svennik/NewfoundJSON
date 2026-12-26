@@ -57,7 +57,9 @@ def analyse : Nat → A → Option A
     | .map f a => (go f).bind fun fn => (asList (go a)).bind fun p =>
         (asData (go (.ap fn (.data p.2)))).bind fun elt => some (.data (.many p.1 elt))
     | .branch _ a b => (asData (go a)).bind fun x =>
-        (asData (go b)).bind fun y => some (.data (joinShape x y))
+        (asData (go b)).bind fun y => some (.data (Fold.joinState x y))
+    | .logic _ a b => (asData (go a)).bind fun _ =>
+        (asData (go b)).bind fun _ => some (.data (.atom false (.num 5)))
     | _ => none
 
 theorem analyse_ok (m : Nat) : Sound (analyse m) := by
@@ -94,9 +96,12 @@ theorem analyse_ok (m : Nat) : Sound (analyse m) := by
       exact .data (map_ok ih h k hf hs ht r)
     case branch _ h k =>
       obtain ⟨s,hs,t,ht,rfl⟩ := ok
-      exact .data (either_ok (if_result r (Fits s) (Fits t)
+      exact .data (Fold.join_ok (if_result r (Fits s) (Fits t)
         (fun rx => (ih h hs rx).info) (fun ry => (ih k ht ry).info)
         (fun hx => hx.pure) (fun hy => hy.pure)))
+    case logic h k =>
+      obtain ⟨_,_,_,_,rfl⟩ := ok
+      exact .data (logic_result r)
 
 def program (m : Nat) (σ : Store) : Bindings → E → Option S
   | [], t => asData (analyse m (code σ t))

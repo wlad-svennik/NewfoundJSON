@@ -155,9 +155,33 @@ def choose (go : Runner) (a : E) : R :=
       | _ => fail "expected a boolean"
   | _ => fail "If expects three arguments"
 
+def chooseLogic (go : Runner) (isOr : Bool) (a : E) : R :=
+  match a with
+  | .cell none x (.cell none y .nil) =>
+    next (go x) fun u =>
+      match u with
+      | .lit "bool" "true" =>
+        if isOr then give (boolLit true)
+        else next (go y) fun v =>
+          match v with
+          | .lit "bool" "true" => give (boolLit true)
+          | .lit "bool" "false" => give (boolLit false)
+          | _ => fail "expected a boolean"
+      | .lit "bool" "false" =>
+        if !isOr then give (boolLit false)
+        else next (go y) fun v =>
+          match v with
+          | .lit "bool" "true" => give (boolLit true)
+          | .lit "bool" "false" => give (boolLit false)
+          | _ => fail "expected a boolean"
+      | _ => fail "expected a boolean"
+  | _ => fail "And/Or expects two arguments"
+
 def invoke (go : Runner) (g a : E) (arg : Unit → R) : R :=
   pay 1 <| match g with
     | .fn "If" => choose go a
+    | .fn "And" => chooseLogic go false a
+    | .fn "Or" => chooseLogic go true a
     | _ => next (arg ()) (dispatch go g)
 
 /-- Structural recursion walks the native AST. Only calls into computed

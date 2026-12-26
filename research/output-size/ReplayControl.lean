@@ -47,6 +47,57 @@ theorem branch_hit {go c x y v} (hc : ReplaysData go c)
   · rw [show (go c).result = _ from (hc p).1]; exact (hx q).1
   · rw [show (go c).result = _ from (hc p).1]; exact (hy q).1
 
+def LogicChosen (isOr : Bool) (x y v : E) : Prop :=
+  (Run .eval x (boolLit isOr) ∧ v = boolLit isOr) ∨
+  (∃ b, Run .eval x (boolLit (!isOr)) ∧ Run .eval y (boolLit b) ∧ v = boolLit b)
+
+theorem logic_chosen {isOr : Bool} {x y v}
+    (r : Run .call (.ap (.fn (logicName isOr)) (arr [x,y])) v) :
+    LogicChosen isOr x y v := by
+  generalize eq : E.fn (logicName isOr) = callee at r
+  generalize args : arr [x,y] = a at r
+  cases r <;> try contradiction
+  case scalar _ h => cases eq; exact (no_scalar_logic h).elim
+  case short _ hfl g =>
+    cases eq; cases arr_inj args; subst hfl
+    cases isOr <;> exact .inl ⟨g,rfl⟩
+  case both _ hfl g h =>
+    cases eq; cases arr_inj args; subst hfl
+    cases isOr <;> exact .inr ⟨_,g,h,rfl⟩
+  all_goals cases isOr <;> simp [logicName] at eq
+
+theorem logic_hit {go} {isOr : Bool} {x y v}
+    (hx : ReplaysData go x) (hy : ReplaysData go y)
+    (r : Run .eval (.ap (.fn (logicName isOr)) (arr [x,y])) v) :
+    Hit (tree go (.ap (.fn (logicName isOr)) (arr [x,y]))) v := by
+  have choice : LogicChosen isOr x y v := by
+    generalize eq : arr [x,y] = args at r
+    cases r with
+    | lazy _ rf rc => cases rf; cases arr_inj eq; exact logic_chosen rc
+    | strict rf ra rc =>
+      cases rf
+      subst args
+      cases ra with | cell a tail =>
+      cases tail with | cell b tail =>
+      cases tail
+      rcases logic_chosen rc with ⟨p,rfl⟩ | ⟨res,p,q,rfl⟩
+      · rw [← data_id (hx a).2 p] at a
+        exact .inl ⟨a,rfl⟩
+      · rw [← data_id (hx a).2 p] at a
+        rw [← data_id (hy b).2 q] at b
+        exact .inr ⟨res,a,b,rfl⟩
+  cases isOr <;>
+    simp only [logicName,tree,next,give,pay,invoke,chooseLogic,arr,List.foldr_cons,List.foldr_nil,
+      Bool.not_false,Bool.not_true,ite_true,ite_false]
+  · rcases choice with ⟨p,rfl⟩ | ⟨res,p,q,rfl⟩
+    · rw [show (go x).result = _ from (hx p).1]; rfl
+    · rw [show (go x).result = _ from (hx p).1, show (go y).result = _ from (hy q).1]
+      cases res <;> rfl
+  · rcases choice with ⟨p,rfl⟩ | ⟨res,p,q,rfl⟩
+    · rw [show (go x).result = _ from (hx p).1]; rfl
+    · rw [show (go x).result = _ from (hx p).1, show (go y).result = _ from (hy q).1]
+      cases res <;> rfl
+
 theorem loop_complete {go f xs ys}
     (each : ∀ x ∈ xs, ∀ y, Run .eval (.ap f x) y → Hit (go (.ap f x)) y)
     (r : Run .eval (arr (xs.map (E.ap f))) (arr ys)) : Hit (loop go f xs) (arr ys) := by
