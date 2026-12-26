@@ -46,7 +46,7 @@
     },
     "keyword": {
       "name": "keyword.control.nfj",
-      "match": "\\b(?:let|in|for)\\b"
+      "match": "\\b(?:let|in|for|if|else)\\b"
     },
     "constant": {
       "patterns": [

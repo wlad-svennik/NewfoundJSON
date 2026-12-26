@@ -20,9 +20,10 @@ theorem scalar_size {op x k v} (r : scalarEval op x = .ok (k,v)) :
     · intro _;have := digit_size x;omega
     intro u t e _
     subst x
-    exact ⟨sz u + 1,sz t + 1,by omega,by omega,
+    exact ⟨sz u + 1,sz t + 1,
       Nat.le.step (digit_size u),Nat.le.step (digit_size t),
-      by simp only [arr,List.foldr,sz];omega⟩
+      by simp only [arr,List.foldr,sz];omega,
+      fun _ => by simp only [arr,List.foldr,sz];omega⟩
   obtain ⟨h,g⟩ := scalarBound (by omega) p r
   dsimp at h g
   rw [sz];have := byteLe v;omega

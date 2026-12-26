@@ -453,6 +453,90 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(render(src), {"total":10,"biggest":7})
         self.assertEqual(render("(n=1; for row in [[1,2],[],[3]] (for x in row (n:=n+x)); n)"),7)
 
+    def test_conditional_steps_and_lazy_branches(self):
+        # Single-variable if without else, with else, and else-if chain.
+        self.assertEqual(render("(x = 5; if true (x := x + 10); x)"), 15)
+        self.assertEqual(render("(x = 5; if false (x := 1 / 0); x)"), 5)
+        self.assertEqual(render("(x = 5; if false (x := 1 / 0) else (x := x * 2;); x)"), 10)
+        classify = """
+        {n: (
+          tag = "zero";
+          mag = 0;
+          if n <GT> 0 (
+            tag := "pos";
+            mag := n
+          ) else if n <LT> 0 (
+            tag := "neg";
+            mag := -n
+          ) else (
+            mag := 0
+          );
+          [tag, mag]
+        )}
+        """
+        self.assertEqual(render(f"<<Map> {classify}> [-4, 0, 7]"),
+                         [["neg", 4], ["zero", 0], ["pos", 7]])
+
+        # Disjoint writes across branches preserve untouched locals in first-write order.
+        self.assertEqual(
+            render("(a = 1; b = 2; c = 3; if true (t = 10; a := a + t) else (b := 20; c := 30); [a, b, c])"),
+            [11, 2, 3],
+        )
+        self.assertEqual(
+            render("(a = 1; b = 2; c = 3; if false (a := 10) else (t = 5; b := b * t; c := 30); [a, b, c])"),
+            [1, 10, 30],
+        )
+
+        # Conditional updates inside `for` loops and `for` loops inside `if` branches.
+        loop_if = """(
+          pos = 0; neg = 0; biggest = 0;
+          for x in [4, -2, 9, 0, -5, 3] (
+            if x <GT> 0 (
+              pos := pos + x;
+              if x <GT> biggest (biggest := x)
+            ) else if x <LT> 0 (
+              neg := neg - x
+            )
+          );
+          {"pos": pos, "neg": neg, "biggest": biggest}
+        )"""
+        self.assertEqual(render(loop_if, sandbox=True), {"pos": 16, "neg": 7, "biggest": 9})
+        self.assertEqual(
+            render("(s = 0; if true (for x in [2, 3, 4] (s := s + x)); s)"),
+            9,
+        )
+
+        # Higher-order local updates at their binding stratification level.
+        self.assertEqual(
+            render("($f = {n: n + 1}; if true ($f := {n: n * 3}); {<$f> 7})"),
+            21,
+        )
+
+        # Contextual compatibility when locals are named `if` or `else`.
+        self.assertEqual(
+            render("(if = 10; else = 2; if := if + else; if)"),
+            12,
+        )
+
+    def test_invalid_conditional_steps(self):
+        for src in (
+            "(x = 0; if true (); x)",
+            "(x = 0; if true (z = 1); x)",
+            "(if true (x := 1); x)",
+            "(x = 0; y = 0; if true (x = 99; y := x) else (x := 2); [x, y])",
+            "(x = 0; y = 0; if true (x := 2) else (x = 99; y := x); [x, y])",
+            "(s = 0; for x in [1, 2] (if true (x := 0; s := s + 1)); s)",
+            "(x = 0; if 123 (x := 1); x)",
+        ):
+            with self.subTest(src=src):
+                if "123" in src:
+                    self.assertIsNone(nj.run(src, check_only=True))
+                    with self.assertRaises(nj.EvalErr):
+                        nj.run(src)
+                else:
+                    with self.assertRaises(nj.NewfoundJSONErr):
+                        nj.run(src, check_only=True)
+
     def test_lexical_compatibility(self):
         self.assertEqual(render("let for = 1; in = 2 in (for+in)"), 3)
         self.assertEqual(render("(for=0; for x in [3] (for := for+x); for)"), 3)

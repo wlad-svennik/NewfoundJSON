@@ -163,6 +163,37 @@ def expression (ps : List Part) (expected : Option Int) : Grammar Tokens := do
       return ← problem first.line s!"expression at tab level {n}, expected {d}"
   return t.lower []
 
+private def ifSegment : Nat → Part → List Part → Option Int → Grammar Tokens
+  | 0, kw, _, _ => problem kw.line "nested else-if limit"
+  | fuel + 1, kw, more, d => do
+    if d.any (· != kw.col) then
+      return ← problem kw.line "if and its branches must stay at the enclosing tab level"
+    let before := more.takeWhile (fun p => p.head != "else")
+    let after := more.drop before.length
+    let body :: condRev := before.reverse | problem kw.line "missing if body"
+    if body.head != "(" || condRev.isEmpty then
+      return ← problem kw.line "expected condition and (...) after if"
+    if body.col != kw.col then
+      return ← problem kw.line "if and its branches must stay at the enclosing tab level"
+    let cond ← expression condRev.reverse (some kw.col)
+    match after with
+    | [] => return ["if"] ++ cond ++ body.ts
+    | [el, elseBody] =>
+      if elseBody.head != "(" then
+        return ← problem el.line "expected (...) after else"
+      if el.col != kw.col || elseBody.col != kw.col then
+        return ← problem el.line "if and its branches must stay at the enclosing tab level"
+      return ["if"] ++ cond ++ body.ts ++ ["else"] ++ elseBody.ts
+    | el :: nextKw :: nextMore =>
+      if nextKw.head == "if" then
+        if el.col != kw.col || nextKw.col != kw.col then
+          return ← problem el.line "if and its branches must stay at the enclosing tab level"
+        let tail ← ifSegment fuel nextKw nextMore (some kw.col)
+        return ["if"] ++ cond ++ body.ts ++ ["else"] ++ tail
+      else
+        problem el.line "expected (...) or if after else"
+    | el :: _ => problem el.line "missing else body"
+
 /-- Punctuation delimits expression slots. A key labels its value, so its
     own column is irrelevant. Local binders, in contrast, occupy the same
     column as their initialisers. -/
@@ -183,6 +214,8 @@ def segment (rev : List Part) (d : Option Int) (sep : String) : Grammar Tokens :
             return ← problem kw.line "for and its body must stay at the enclosing tab level"
           let xs ← expression back.reverse (some kw.col)
           return ["for"] ++ pat.ts ++ ["in"] ++ xs ++ body.ts
+    if kw.head == "if" && (pat :: rest).any (fun p => p.head == "(") then
+      return ← ifSegment ((pat :: rest).length + 1) kw (pat :: rest) d
     if kw.head == "let" && sep == "=" then
       let xs ← expression (pat::rest) (some kw.col)
       return "let" :: xs

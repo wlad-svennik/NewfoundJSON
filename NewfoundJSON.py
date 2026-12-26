@@ -320,6 +320,9 @@ def precheck_tokens(
 CMP_GLOBALS = {"LT", "GT", "LE", "GE"}
 LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
 BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Filter", "Merge"} | CMP_GLOBALS
+EXPR_START_KINDS = {
+    "(", "[", "{", "<", "STRING", "NUM", "BOOL", "NULL", "UPPER", "LOWER", "STRAT",
+}
 
 
 def pattern_names(pat: Pat):
@@ -374,6 +377,32 @@ class _Block:
         step = Lam(PTuple((state, item)), body.finish(read_state()))
         folded = App(App(Var("Fold", is_global=True), step), Array((read_state(), items)))
         self.bind(state, folded, True)
+
+    def branch(
+        self, cond: Expr, then_block: _Block, else_block: _Block | None, budget: Budget | None
+    ) -> None:
+        if else_block is not None and (
+            (then_block.writes.keys() & else_block.declared)
+            or (else_block.writes.keys() & then_block.declared)
+        ):
+            raise SyntaxErr("branch local shadows an updated outer local")
+        writes = dict(then_block.writes)
+        if else_block is not None:
+            for name, pvar in else_block.writes.items():
+                writes.setdefault(name, pvar)
+        if not writes:
+            raise SyntaxErr("an if step must update an enclosing local")
+        names = tuple(writes.values())
+        if budget:
+            budget.alloc(8 + 3 * len(names))
+        def read_state() -> Expr:
+            values = tuple(Var(x.name, is_strat=x.is_strat, pos=x.pos) for x in names)
+            return values[0] if len(names) == 1 else Array(values)
+        state: Pat = names[0] if len(names) == 1 else PTuple(names)
+        then_expr = then_block.finish(read_state())
+        else_expr = else_block.finish(read_state()) if else_block is not None else read_state()
+        branched = App(Var("If", is_global=True), Array((cond, then_expr, else_expr)))
+        self.bind(state, branched, True)
 
 
 class Parser:
@@ -553,10 +582,18 @@ class Parser:
             return self.parse_brace()
         raise SyntaxErr(f"pos {tok.pos}: unexpected token {tok.kind!r} ({tok.text!r})")
 
+    def _is_if_start(self, offset: int = 0) -> bool:
+        t0, t1 = self.peek(offset), self.peek(offset + 1)
+        return t0.kind == "LOWER" and t0.text == "if" and (
+            t1.kind in EXPR_START_KINDS or (t1.kind == "OP" and t1.text == "-")
+        )
+
     def starts_step(self) -> bool:
-        # Contextual syntax. A grouped array or a local called "for" is
+        # Contextual syntax. A grouped array or a local called "for" or "if" is
         # still an ordinary expression. Look past a possible tuple pattern.
         if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
+            return True
+        if self._is_if_start():
             return True
         return self.pattern_before(("=", ":"))
 
@@ -578,6 +615,24 @@ class Parser:
             return False
         return self.peek(i).kind in delimiters
 
+    def _parse_if_step(self, block: _Block) -> None:
+        self.eat("LOWER")  # "if"
+        cond = self.parse_expr()
+        self.eat("(")
+        then_block = self.parse_steps(body=True)
+        self.eat(")")
+        else_block: _Block | None = None
+        if self.peek().kind == "LOWER" and self.peek().text == "else":
+            self.eat("LOWER")
+            if self._is_if_start():
+                else_block = _Block()
+                self._parse_if_step(else_block)
+            else:
+                self.eat("(")
+                else_block = self.parse_steps(body=True)
+                self.eat(")")
+        block.branch(cond, then_block, else_block, self.budget)
+
     def parse_steps(self, *, body: bool) -> _Block:
         block = _Block()
         while self.starts_step():
@@ -592,6 +647,8 @@ class Parser:
                 inner = self.parse_steps(body=True)
                 self.eat(")")
                 block.loop(item, items, inner, self.budget)
+            elif self._is_if_start():
+                self._parse_if_step(block)
             else:
                 pat = self.parse_pattern()
                 update = self.peek().kind == ":"
@@ -605,7 +662,7 @@ class Parser:
                 break
             self.eat(";")
         if body and self.peek().kind != ")":
-            raise SyntaxErr(f"pos {self.peek().pos}: expected local binding or update in for body")
+            raise SyntaxErr(f"pos {self.peek().pos}: expected local binding or update in block body")
         return block
 
     def parse_let(self) -> Expr:

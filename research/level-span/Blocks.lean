@@ -68,5 +68,39 @@ theorem loop_in_block (δ lo hi outer item items b e) (l : lo ≤ 0) (u : 2 ≤ 
   simp only [closeLoop,block_levels _ _ _ _ _ l v,List.forall_mem_cons,for_levels,l,u,true_and]
   exact ⟨fun h => ⟨⟨h.1,h.2.2⟩,h.2.1⟩,fun h => ⟨h.1.1,h.2,h.1.2⟩⟩
 
+/-- Conditional block updates use `If` one level up and keep the guard and
+    all steps in both branches at the surrounding level. -/
+theorem if_levels (δ lo hi cond b1 b2 ws) :
+    withinBand δ lo hi (branchTerm cond b1 b2 ws) ↔
+      lo ≤ 0 ∧ 1 ≤ hi ∧ withinBand δ lo hi cond ∧
+      (∀ z ∈ b1.steps, withinBand δ lo hi z.2) ∧
+      (∀ z ∈ b2.steps, withinBand δ lo hi z.2) := by
+  have t : withinBand δ lo hi (branchTerm cond b1 b2 ws) ↔
+      lo ≤ 0 ∧ 1 ≤ hi ∧ withinBand δ lo hi cond ∧
+      withinBand δ lo hi (restore b1.steps (stateExpr ws)) ∧
+      withinBand δ lo hi (restore b2.steps (stateExpr ws)) := by
+    simp only [withinBand,branchTerm,arr,List.foldr_cons,List.foldr_nil,band,
+      state_levels,combine,down]
+    omega
+  rw [t]
+  by_cases l : lo ≤ 0
+  · by_cases u : 1 ≤ hi
+    · rw [block_levels _ _ _ _ _ l u, block_levels _ _ _ _ _ l u]
+      have a : withinBand δ lo hi (stateExpr ws) := by
+        rw [withinBand,state_levels]
+        exact ⟨l,by dsimp;omega⟩
+      simp only [a,true_and]
+    · simp [u]
+  · simp [l]
+
+theorem branch_in_block (δ lo hi outer cond b1 b2 e) (l : lo ≤ 0) (u : 1 ≤ hi) :
+    withinBand δ lo hi (restore (closeBranch outer cond b1 b2).steps e) ↔
+      withinBand δ lo hi (restore outer.steps e) ∧ withinBand δ lo hi cond ∧
+      (∀ z ∈ b1.steps, withinBand δ lo hi z.2) ∧
+      (∀ z ∈ b2.steps, withinBand δ lo hi z.2) := by
+  simp only [closeBranch,block_levels _ _ _ _ _ l u,List.forall_mem_cons,if_levels,l,u,true_and]
+  exact ⟨fun h => ⟨⟨h.1,h.2.2⟩,h.2.1⟩,fun h => ⟨h.1.1,h.2,h.1.2⟩⟩
+
 #print axioms loop_in_block
+#print axioms branch_in_block
 end LevelSpan

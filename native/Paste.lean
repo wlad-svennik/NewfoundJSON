@@ -100,6 +100,10 @@ private def startsForConstruct : List String → Bool
   | t :: _ => isPatternStart t
   | [] => false
 
+private def startsIfConstruct : List String → Bool
+  | t :: _ => Text.exprStart t
+  | [] => false
+
 private structure PendingLine where
   tabCol : Nat
   spaces : String
@@ -187,10 +191,16 @@ private def pushToken (st : ConvertState) (lineSpaces : String)
     | some p =>
       let p' := { p with text := p.text ++ rawChunk }
       ({ st with pending := some p' }, p.localFrames)
-  -- Update contextual let/for/delimiter state.
+  -- Update contextual let/for/if/delimiter state.
   let isLetHere := st.slotEmpty && tok == "let" && startsLetConstruct lookahead
   let isForHere := st.slotEmpty && tok == "for" && startsForConstruct lookahead
-  let inFor := if isForHere then true else if tok == "(" && st.inForHeader then false else st.inForHeader
+  let isIfHere := (st.slotEmpty || st.lastTok == some "else") &&
+    tok == "if" && startsIfConstruct lookahead
+  let isElseHere := st.lastTok == some ")" && tok == "else"
+  let inFor :=
+    if isForHere || isIfHere || isElseHere then true
+    else if tok == "(" && st.inForHeader then false
+    else st.inForHeader
   let closingLet := tok == "in" && st.lets > 0
   let lets' :=
     if tok == "=" && st.slotStartsLet then st.lets + 1
@@ -315,7 +325,7 @@ private def inferPieceRoot (ps : List Part) : Option Int :=
   match ps with
   | [] => none
   | first :: _ =>
-    if first.head == "let" || first.head == "for" then
+    if first.head == "let" || first.head == "for" || first.head == "if" then
       some first.col
     else
       match solve (collect ps [] 0 false) with

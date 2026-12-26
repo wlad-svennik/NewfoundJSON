@@ -114,6 +114,21 @@ class TabTests(unittest.TestCase):
         self.value("Filter\n\t{n:n <GT> 0}\n\t\t[-1,0,3]", [3])
         self.value("(\n  n=0;\n  for xs in [[1],[2,3]] (\n"
                    "    for x in xs (\n      n:=n+x\n    )\n  );\n  n\n)", 6)
+        self.value(
+            "(\n"
+            "  pos = 0;\n"
+            "  neg = 0;\n"
+            "  for x in [3, -2, 0, 5] (\n"
+            "    if x <GT> 0 (\n"
+            "      pos := pos + x\n"
+            "    ) else if x <LT> 0 (\n"
+            "      neg := neg - x\n"
+            "    )\n"
+            "  );\n"
+            "  [pos, neg]\n"
+            ")",
+            [8, 2],
+        )
         self.value("Fold\n\t{[$f,$x]:$x}\n\t\t[{x:x},[{x:x+1}]]\n\t\t\t41", 42)
 
     def test_spaces_comments_and_escapes(self):

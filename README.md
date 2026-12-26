@@ -430,8 +430,11 @@ FIB = {ticks: (
 <FIB> [0, 0, 0, 0, 0, 0, 0, 0]  -- 21
 ```
 
-**Scope and order.** Separate steps with `;`. A `for` body consists of
-steps and allows an optional final `;`. A loop visits its array once,
+**Scope and order.** Separate steps with `;`. Loop and branch bodies consist of
+steps and allow an optional final `;`. Use `if cond ( steps )`—with optional
+`else if cond ( steps )` and `else ( steps )` branches—to update enclosing
+locals conditionally; branches are lazy and omitted `else` branches preserve
+previous values. A loop visits its array once,
 left to right. Reassigning the source variable leaves the current traversal
 unchanged. The item pattern is read-only. Each iteration gets fresh locals
 and can update surrounding block locals. The body must contain at least

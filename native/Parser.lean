@@ -74,13 +74,32 @@ def closeLoop (outer : Block) (item : P) (items : E) (b : Block) : Block :=
     writes := note outer.locals b.writes outer.writes
     steps := (statePat b.writes,loopTerm item items b)::outer.steps }
 
+def branchTerm (cond : E) (b1 b2 : Block) (ws : List String) : E :=
+  let state := stateExpr ws
+  .ap (.fn "If") (arr [cond, restore b1.steps state, restore b2.steps state])
+
+def closeBranch (outer : Block) (cond : E) (b1 b2 : Block) : Block :=
+  let ws := note [] b2.writes b1.writes
+  { outer with
+    writes := note outer.locals ws outer.writes
+    steps := (statePat ws, branchTerm cond b1 b2 ws)::outer.steps }
+
 def Block.used (b : Block) (x : String) := b.locals.contains x || b.writes.contains x
 
 -- Restrict lookahead to possible pattern tokens. Parenthesised arrays
--- and named variables called "for" remain ordinary expressions.
+-- and named variables called "for" or "if" remain ordinary expressions.
 def binderToken (s : String) := isVar s || s.startsWith "$"
 def loopStart : List String → Bool
   | "for"::x::_ => x == "[" || binderToken x
+  | _ => false
+
+def exprStart (t : String) : Bool :=
+  ["(","[","{","<","-","true","false","null"].contains t ||
+  t.startsWith "\"" || t.front.isDigit || t.front.isUpper ||
+  isVar t || t.startsWith "$"
+
+def ifStart : List String → Bool
+  | "if"::x::_ => exprStart x
   | _ => false
 
 def assignment : List String → Bool
@@ -115,61 +134,85 @@ inductive Val where
 abbrev Stack := List Val × Bindings
 
 inductive Op where
-  | beginBlock | endBlock | store (update : Bool) | loop
+  | beginBlock | endBlock | store (update : Bool) | loop | branch | branchNoElse
   | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | letOp | defn
   | promote | empty | emptyObj | firstField | field | last | cons | pLast | pCons
 
 def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   let bad := Except.error "invalid syntax stack"
-  match op,s.1 with
-  | .beginBlock,vs => .ok (.block {}::vs,s.2)
-  | .endBlock,.tm x::.block b::vs =>
-    if b.writes.isEmpty then .ok (.tm (restore b.steps x)::vs,s.2)
-    else .error s!"'{b.writes.headD ""}' needs a local '=' before ':='"
-  | .store update,.tm rhs::.pat p::.block b::vs =>
-    if !update && (names p).any b.used then .error "already bound or updated, use ':=' to update"
-    else .ok (.block (b.add p rhs update)::vs,s.2)
-  | .loop,.block b::.tm items::.pat p::.block outer::vs =>
-    if (names p).any b.used then .error "loop item is read-only"
-    else if b.writes.isEmpty then .error "a for body must update an enclosing local"
-    else .ok (.block (closeLoop outer p items b)::vs,s.2)
-  | .nop,_ => .ok s
-  | .name,vs => .ok (.name t::vs,s.2)
-  | .key,vs => .ok (.name (t.drop 1)::vs,s.2)
-  | .builtin,vs => .ok (.tm (.fn t)::vs,s.2)
-  | .value,vs =>
+  match op with
+  | .beginBlock => .ok (.block {}::s.1,s.2)
+  | .endBlock => match s.1 with
+    | .tm x::.block b::vs =>
+      if b.writes.isEmpty then .ok (.tm (restore b.steps x)::vs,s.2)
+      else .error s!"'{b.writes.headD ""}' needs a local '=' before ':='"
+    | _ => bad
+  | .store update => match s.1 with
+    | .tm rhs::.pat p::.block b::vs =>
+      if !update && (names p).any b.used then .error "already bound or updated, use ':=' to update"
+      else .ok (.block (b.add p rhs update)::vs,s.2)
+    | _ => bad
+  | .loop => match s.1 with
+    | .block b::.tm items::.pat p::.block outer::vs =>
+      if (names p).any b.used then .error "loop item is read-only"
+      else if b.writes.isEmpty then .error "a for body must update an enclosing local"
+      else .ok (.block (closeLoop outer p items b)::vs,s.2)
+    | _ => bad
+  | .branch => match s.1 with
+    | .block b2::.block b1::.tm cond::.block outer::vs =>
+      if b1.writes.any b2.locals.contains || b2.writes.any b1.locals.contains then
+        .error "branch local shadows an updated outer local"
+      else if b1.writes.isEmpty && b2.writes.isEmpty then
+        .error "an if step must update an enclosing local"
+      else .ok (.block (closeBranch outer cond b1 b2)::vs,s.2)
+    | _ => bad
+  | .branchNoElse => match s.1 with
+    | .block b1::.tm cond::.block outer::vs =>
+      if b1.writes.isEmpty then .error "an if step must update an enclosing local"
+      else .ok (.block (closeBranch outer cond b1 {})::vs,s.2)
+    | _ => bad
+  | .nop => .ok s
+  | .name => .ok (.name t::s.1,s.2)
+  | .key => .ok (.name (t.drop 1)::s.1,s.2)
+  | .builtin => .ok (.tm (.fn t)::s.1,s.2)
+  | .value =>
     -- Honour earlier definitions of formerly available global names.
-    if (t == "Fold" || t == "Filter") && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::vs,s.2)
-    else (literal t).map (fun x => (.tm x::vs,s.2))
-  | .binder,vs =>
-    if isVar t then .ok (.pat (.lo t)::vs,s.2)
-    else if t.startsWith "$" then .ok (.pat (.hi t)::vs,s.2)
+    if (t == "Fold" || t == "Filter") && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::s.1,s.2)
+    else (literal t).map (fun x => (.tm x::s.1,s.2))
+  | .binder =>
+    if isVar t then .ok (.pat (.lo t)::s.1,s.2)
+    else if t.startsWith "$" then .ok (.pat (.hi t)::s.1,s.2)
     else .error s!"expected binder, found '{t}'"
-  | .promote,.tm x::vs => .ok (.tm (promote x)::vs,s.2)
-  | .neg,.tm x::vs => .ok (.tm (.ap (.fn "neg") x)::vs,s.2)
-  | .app,.tm x::.tm f::vs => .ok (.tm (.ap f x)::vs,s.2)
-  | .infixOp,.tm y::.tm f::.tm x::vs =>
-    .ok (.tm (.ap f (.cell none x (.cell none y .nil)))::vs,s.2)
-  | .lam,.tm x::.pat p::vs => .ok (.tm (.lam p x)::vs,s.2)
-  | .letOp,.tm x::.tm rhs::.pat p::vs => .ok (.tm (.ap (.lam p x) rhs)::vs,s.2)
-  | .defn,.tm x::.name k::vs => .ok (vs,(k,x)::s.2)
-  | .empty,vs => .ok (.tm .nil::vs,s.2)
-  | .emptyObj,vs => .ok (.tm (.obj .nil)::vs,s.2)
-  | .last,.tm x::vs => .ok (.tm (.cell none x .nil)::vs,s.2)
-  | .cons,.tm xs::.tm x::vs => .ok (.tm (.cell none x xs)::vs,s.2)
-  | .pLast,.pat x::vs => .ok (.pat (.cons x .nil)::vs,s.2)
-  | .pCons,.pat xs::.pat x::vs => .ok (.pat (.cons x xs)::vs,s.2)
-  | .firstField,.tm x::.name k::vs => .ok (.tm (.obj (.cell (some k) x .nil))::vs,s.2)
-  | .field,.tm (.obj fs)::.tm x::.name k::vs =>
-    .ok (.tm (.obj (.cell (some k) x fs))::vs,s.2)
-  | .field,.tm (.lam p b)::.tm x::.name k::vs =>
-    .ok (.tm (.cell none (.obj (.cell (some k) x .nil)) (.lam p b))::vs,s.2)
-  | .field,.tm (.cell none (.obj fs) fb)::.tm x::.name k::vs =>
-    .ok (.tm (.cell none (.obj (.cell (some k) x fs)) fb)::vs,s.2)
-  | _,_ => bad
+  | .promote => match s.1 with | .tm x::vs => .ok (.tm (promote x)::vs,s.2) | _ => bad
+  | .neg => match s.1 with | .tm x::vs => .ok (.tm (.ap (.fn "neg") x)::vs,s.2) | _ => bad
+  | .app => match s.1 with | .tm x::.tm f::vs => .ok (.tm (.ap f x)::vs,s.2) | _ => bad
+  | .infixOp => match s.1 with
+    | .tm y::.tm f::.tm x::vs => .ok (.tm (.ap f (.cell none x (.cell none y .nil)))::vs,s.2)
+    | _ => bad
+  | .lam => match s.1 with | .tm x::.pat p::vs => .ok (.tm (.lam p x)::vs,s.2) | _ => bad
+  | .letOp => match s.1 with
+    | .tm x::.tm rhs::.pat p::vs => .ok (.tm (.ap (.lam p x) rhs)::vs,s.2)
+    | _ => bad
+  | .defn => match s.1 with | .tm x::.name k::vs => .ok (vs,(k,x)::s.2) | _ => bad
+  | .empty => .ok (.tm .nil::s.1,s.2)
+  | .emptyObj => .ok (.tm (.obj .nil)::s.1,s.2)
+  | .last => match s.1 with | .tm x::vs => .ok (.tm (.cell none x .nil)::vs,s.2) | _ => bad
+  | .cons => match s.1 with | .tm xs::.tm x::vs => .ok (.tm (.cell none x xs)::vs,s.2) | _ => bad
+  | .pLast => match s.1 with | .pat x::vs => .ok (.pat (.cons x .nil)::vs,s.2) | _ => bad
+  | .pCons => match s.1 with | .pat xs::.pat x::vs => .ok (.pat (.cons x xs)::vs,s.2) | _ => bad
+  | .firstField => match s.1 with
+    | .tm x::.name k::vs => .ok (.tm (.obj (.cell (some k) x .nil))::vs,s.2)
+    | _ => bad
+  | .field => match s.1 with
+    | .tm (.obj fs)::.tm x::.name k::vs => .ok (.tm (.obj (.cell (some k) x fs))::vs,s.2)
+    | .tm (.lam p b)::.tm x::.name k::vs =>
+      .ok (.tm (.cell none (.obj (.cell (some k) x .nil)) (.lam p b))::vs,s.2)
+    | .tm (.cell none (.obj fs) fb)::.tm x::.name k::vs =>
+      .ok (.tm (.cell none (.obj (.cell (some k) x fs)) fb)::vs,s.2)
+    | _ => bad
 
 inductive Task where
-  | sequence (body : Bool) | assign (body : Bool) | afterStep (body : Bool) | enterBody | closeBlock
+  | sequence (body : Bool) | assign (body : Bool) | afterStep (body : Bool) | enterBody | optElse | closeBlock
   | top | expr (minPrec : Nat) | atom | more (minPrec : Nat) (compared : Bool)
   | eat (token : String) | act (op : Op)
   | pat | pTail | binding | afterBind | array | aTail | object (first : Bool) | oTail
@@ -211,11 +254,13 @@ def plan (ts : List String) (task : Task) : Move task :=
       | _ => .shift .value [] (by decide)
   | .sequence body =>
     if loopStart ts then
-      .shift .nop [.pat,.eat "in",.expr 1,.enterBody,.afterStep body] (by simp [weight,rank])
+      .shift .nop [.pat,.eat "in",.expr 1,.enterBody,.act .loop,.afterStep body] (by simp [weight,rank])
+    else if ifStart ts then
+      .shift .nop [.expr 1,.enterBody,.optElse,.afterStep body] (by simp [weight,rank])
     else if bindingStart ts then .expand .nop [.pat,.assign body] (by simp [weight,rank])
     else if body then
-      if t == ")" then .shift .loop [] (by decide)
-      else .fail "expected local binding or update in for body"
+      if t == ")" then .shift .nop [] (by decide)
+      else .fail "expected local binding or update in block body"
     else .expand .nop [.expr 1,.closeBlock] (by simp [weight,rank])
   | .assign body =>
     if t == ":" then
@@ -225,11 +270,18 @@ def plan (ts : List String) (task : Task) : Move task :=
     else .fail "expected '=' or ':='"
   | .afterStep body =>
     if t == ";" then .shift .nop [.sequence body] (by simp [weight,rank])
-    else if body && t == ")" then .shift .loop [] (by decide)
+    else if body && t == ")" then .shift .nop [] (by decide)
     else .fail "expected ';' between steps"
   | .enterBody =>
     if t == "(" then .shift .beginBlock [.sequence true] (by decide)
-    else .fail "expected '(' after loop source"
+    else .fail "expected '(' before block body"
+  | .optElse =>
+    if t == "else" then
+      if ifStart rest then
+        .shift .beginBlock [.eat "if",.expr 1,.enterBody,.optElse,.act .branch] (by simp [weight,rank])
+      else
+        .shift .nop [.enterBody,.act .branch] (by simp [weight,rank])
+    else .expand .branchNoElse [] (by simp [weight,rank])
   | .closeBlock =>
     if t == ")" then .shift .endBlock [] (by decide)
     else .fail "expected ')'"

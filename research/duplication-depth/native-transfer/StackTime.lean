@@ -126,6 +126,30 @@ theorem loop_size (o p x b) :
 theorem loop_reserve (o p x b) : nameCost (closeLoop o p x b).writes ≤
     nameCost b.writes + nameCost o.writes := note_cost _ _ _
 
+theorem branch_size (o c b1 b2) :
+    stepsSize (closeBranch o c b1 b2).steps ≤
+      stepsSize o.steps + bytes c + stepsSize b1.steps + stepsSize b2.steps +
+        8*(nameCost b1.writes + nameCost b2.writes) + 20 := by
+  unfold closeBranch
+  dsimp only
+  generalize hws : note [] b2.writes b1.writes = ws
+  have w : nameCost ws ≤ nameCost b2.writes + nameCost b1.writes := hws ▸ note_cost _ _ _
+  have u := pat_cost ws
+  have v := expr_cost ws
+  have t1 := restore_size b1.steps (stateExpr ws)
+  have t2 := restore_size b2.steps (stateExpr ws)
+  simp only [stepsSize,branchTerm,arr,List.foldr_cons,List.foldr_nil,bytes,nodes,
+    content,pins,pBytes,keyWidth,show "If".utf8ByteSize = 2 from rfl] at *
+  omega
+
+theorem branch_reserve (o c b1 b2) : nameCost (closeBranch o c b1 b2).writes ≤
+    nameCost b1.writes + nameCost b2.writes + nameCost o.writes := by
+  unfold closeBranch
+  dsimp only
+  have w := note_cost [] b2.writes b1.writes
+  have z := note_cost o.locals (note [] b2.writes b1.writes) o.writes
+  omega
+
 theorem add_size (b : Block) (p x u) : stepsSize (b.add p x u).steps =
     2 + pins p + pBytes p + bytes x + stepsSize b.steps := by cases u <;> rfl
 
@@ -150,31 +174,83 @@ def pile (s : Stack) :=
   (s.1.map valSize).sum + parsedSize s.2 .nil
 def pending (s : Stack) := (s.1.map reserve).sum
 
-set_option maxHeartbeats 6000000 in
+theorem atomRate_ge (m : Nat) : 32 + m ≤ atomRate m := by
+  unfold atomRate; omega
+
 theorem reduce_size {t op s z} (h : reduce t op s = .ok z) :
     pile z ≤ pile s + atomRate t.utf8ByteSize + 8 * pending s ∧
     pending z ≤ pending s + atomRate t.utf8ByteSize := by
+  suffices ∀ k, (∀ v, literal t = .ok v → bytes v ≤ k) → 32 + t.utf8ByteSize ≤ k →
+      pile z ≤ pile s + k + 8 * pending s ∧ pending z ≤ pending s + k from
+    this _ (fun _ ht => literal_size ht) (atomRate_ge _)
+  intro k hsize ha
   obtain ⟨vs,ds⟩ := s
-  unfold reduce at h
-  dsimp only at h
-  simp only [Except.map] at h
-  split at h
+  have hd := drop_le t
+  cases op
+  case store update =>
+    unfold reduce at h; dsimp only at h
+    split at h <;> try contradiction
+    rename_i rhs pat b vs
+    split at h <;> try contradiction
+    cases h
+    have l := add_reserve b pat rhs update
+    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize,add_size] at *
+    omega
+  case loop =>
+    unfold reduce at h; dsimp only at h
+    split at h <;> try contradiction
+    rename_i b items p outer vs
+    split at h <;> try contradiction
+    split at h <;> try contradiction
+    cases h
+    have l := loop_reserve outer p items b
+    have m := loop_size outer p items b
+    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize] at *
+    omega
+  case branch =>
+    unfold reduce at h; dsimp only at h
+    split at h <;> try contradiction
+    rename_i b2 b1 cond outer vs
+    split at h <;> try contradiction
+    split at h <;> try contradiction
+    cases h
+    have l := branch_reserve outer cond b1 b2
+    have m := branch_size outer cond b1 b2
+    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize] at *
+    omega
+  case branchNoElse =>
+    unfold reduce at h; dsimp only at h
+    split at h <;> try contradiction
+    rename_i b1 cond outer vs
+    split at h <;> try contradiction
+    cases h
+    have l := branch_reserve outer cond b1 {}
+    have m := branch_size outer cond b1 {}
+    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize,
+      stepsSize,nameCost,List.map_nil,List.sum_nil] at *
+    omega
+  case value =>
+    unfold reduce at h; dsimp only [Except.map] at h
+    split at h
+    · cases h
+      simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize,
+        bytes,nodes,content]
+      omega
+    · cases ht : literal t <;> rw [ht] at h
+      · contradiction
+      · rename_i v
+        have size := hsize v ht
+        cases h
+        simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize]
+        omega
   all_goals
+    unfold reduce at h
+    dsimp only at h
     repeat' first | contradiction | split at h
   all_goals
-    try (rename_i v ht; have size := literal_size ht)
     cases h
-    have := drop_le t
-    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize,atomRate] at *
+    simp only [pile,pending,List.map_cons,List.sum_cons,valSize,reserve,parsedSize] at *
     try rw [restore_size]
-    try
-      rename_i update rhs pat b vs _
-      have l := add_reserve b pat rhs update
-      rw [add_size]
-    try
-      rename_i b items p outer vs _ _
-      have l := loop_reserve outer p items b
-      have m := loop_size outer p items b
     first
     | omega
     | (simp only [promote,bytes,nodes,content,pins,pBytes,keyWidth,stepsSize,nameCost,List.map_nil,List.sum_nil,
