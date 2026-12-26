@@ -5,8 +5,8 @@ The order export below attaches the order to each item. A two-item sample takes
 items. The checker finds the threshold without evaluating any order.
 
 ```text
-ORDER = <INPUT> "order";
-ITEMS = <INPUT> "items";
+ORDER := <INPUT> "order";
+ITEMS := <INPUT> "items";
 <<Map> {item: {"order": ORDER, "item": item}}> ITEMS
 ```
 
@@ -221,7 +221,7 @@ reusable reducer and calls it inside an object. Each callback gets the
 running total and the next line together as a pair.
 
 ```text
-TOTAL = <Fold> {[total, line]:
+TOTAL := <Fold> {[total, line]:
   total + ((<line> "units") * (<line> "unitCents") - (<line> "discountCents"))
 };
 {"currency": "GBP", "totalCents": <TOTAL> [0, INPUT]}
@@ -253,9 +253,9 @@ The parser carries the written variables as one state through `Fold`.
 
 ```text
 (
-  total = 0;
-  count = 0;
-  for x in INPUT (total := total+x; count := count+1);
+  total := 0;
+  count := 0;
+  for x in INPUT (total = total+x; count = count+1);
   {"total":total, "count":count}
 )
 ```
@@ -312,8 +312,8 @@ It looks up the customer's tier, multiplies the seat count by that tier's
 weight and overrides one nested setting.
 
 ```text
-WEIGHTS = {"free": 1, "pro": 4, "business": 8, tier: 1};
-BASE = {"limits": {"requests": 100, "burst": 5}, "audit": true};
+WEIGHTS := {"free": 1, "pro": 4, "business": 8, tier: 1};
+BASE := {"limits": {"requests": 100, "burst": 5}, "audit": true};
 BASE <Merge> {
   "limits": {"requests": (<INPUT> "seats") * (<WEIGHTS> <INPUT> "tier")}
 }
@@ -423,18 +423,18 @@ A field named `💡` uses two Unicode escapes in the native output.
 ## Supported transformations
 
 The symbolic evaluator handles literal data, arrays, records, globals,
-literal and dynamic lookups, single-name `let`, lambdas and applications with
+literal and dynamic lookups (including `.field`), local `:=` bindings and `=` updates, lambdas and applications with
 low or high binders. It supports direct `<<Map> f> xs` and `<<Filter> p> xs` over bounded arrays,
-nested maps, [bounded folds](#bounded-left-fold), and `<If> [condition, yes, no]`. The condition need not be
-analysable. Only its two possible output branches affect this bound.
+nested maps, [bounded folds](#bounded-left-fold), short-circuit `<And>` and `<Or>`, and `<If> [condition, yes, no]` (including `if` / `else` expressions and block update steps). The condition need not be
+analysable for byte-only plans. Only its two possible output branches affect the byte bound.
 An array of length at most n is analysed using one symbolic item.
 
 The [sensor example](examples/07-sensors/transform.nfj) passes a formatter
 as a higher-order argument and reuses the resulting closure. The tests
 also cover Church iteration, shadowing and duplicate-key lookups.
 The analysis can decline programs accepted by ordinary NewfoundJSON.
-Examples include tuple binders beyond pairs of plain names, functions returned as output,
-short-circuit `And` or `Or` as result expressions, and mapping a fixed
+Examples include general higher-order tuple binders outside data unpacking, functions returned as output,
+and mapping a fixed
 array literal. Unsupported result paths fail closed.
 `--fuel` bounds the depth of symbolic evaluation, with a default of 256.
 It gives no limit on the total amount of analysis work.

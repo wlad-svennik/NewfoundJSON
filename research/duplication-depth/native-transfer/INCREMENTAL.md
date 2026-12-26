@@ -15,7 +15,7 @@ bash verify.sh --keep
 These print `4` and `[2, 3, 4]`. For repeated requests keep a process open. Each stream request still specifies its own limit in a JSON pair containing the depth and a string of source code.
 
 ```sh
-printf '%s\n' '[0,"let x=1 in [x,x]"]' '[1,"let x=1 in [x,x]"]' | .build/nfj-depth --check-stream
+printf '%s\n' '[0,"x:=1; [x,x]"]' '[1,"x:=1; [x,x]"]' | .build/nfj-depth --check-stream
 ```
 
 The first response is `{"certified":false}` and the second is `{"certified":true}`. Both uses of `x` require a copy. Depth 1 permits them. This mode checks the certificate against the parsed source. Use `--stream` to include the ordinary finitary and stratification checks and execution. A certified program can give a language error such as division by zero.
@@ -28,8 +28,8 @@ Use `--infer` to print the least duplication depth the Lean checker accepts for 
 
 ```sh
 .build/nfj-depth --infer ../examples/four.nfj
-.build/nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
-.build/nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; [<DUP> 0, <DUP> 0, <DUP> 0]'
+.build/nfj-depth --infer -e 'DUP := {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
+.build/nfj-depth --infer -e 'DUP := {$x: [$x, $x]}; [<DUP> 0, <DUP> 0, <DUP> 0]'
 ```
 
 These print `3`, `3` and `1`. In the second program, a zero in the final result has been copied three times along its path. In the third, the three zeros are independent. Each is copied once.

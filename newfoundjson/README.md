@@ -11,16 +11,23 @@ toolchain, then run `python3 -m pip install .` at the repository root.
 The source build checks the Lean proofs. Use `python3 -m pip wheel .` to build
 a wheel for another machine with the same OS, architecture and compatible C runtime.
 
-## Read a tab-indented program
+## Format braced `.nfj` or read tab-indented `.nfjt`
 
-The wheel also installs `nfj`. It selects [tab syntax](../native/TABS.md)
+The wheel also installs `nfj`. Use `nfj.format_nfj(source)` (or `nfj --fmt`)
+to format ordinary braced `.nfj` source to canonical `4 * depth` stratification
+(where `{` indents `+4` spaces, `(` and `[` stay flush at `+0`, and newline
+step boundaries receive explicit `;`). Ordinary `.nfj` also supports postfix
+dot-lookup (`m.net.port` for `<m> "net"` / `<<m> "net"> "port"`), expression
+`if cond ( yes ) else ( no )`, and block `if` / `else if` / `else` steps.
+
+`nfj` selects [tab syntax](../native/TABS.md)
 for filenames ending in `.nfjt` or with `--tabs`. From Python, translate
 once and pass the ordinary source to any of the existing APIs.
 
 ```python
 import newfoundjson as nfj
 
-source = "INC =\n\tλx\n\tx + 1\nINC\n\t41"
+source = "INC :=\n\tλx\n\tx + 1\nINC\n\t41"
 program = nfj.from_tabs(source)
 assert nfj.evaluate(program) == 42
 ```
@@ -35,7 +42,7 @@ layout translation.
 ```python
 import newfoundjson as nfj
 
-loop = "(a=2; for x in [3,4] (a:=a*(x+1)+1); a)"
+loop = "(a:=2; for x in [3,4] (a=a*(x+1)+1); a)"
 assert nfj.infer_depth(loop) == 1
 assert nfj.evaluate(loop, max_depth=1) == 46
 ```
@@ -47,7 +54,7 @@ a nonnegative integer to change it. Zero is a valid limit.
 `evaluate` checks depth **only when you supply a limit**. With a limit,
 the Lean worker certifies and runs the same parse. It raises `Uncertified`
 if it cannot find a certificate, including for the loop above with the
-update changed to `a:=a*a`. Certification can succeed for a program that
+update changed to `a=a*a`. Certification can succeed for a program that
 later raises `EvaluationError`, such as `1/0`.
 
 The installed command supports source files and inline expressions.
@@ -90,6 +97,7 @@ floats, booleans and `None`. Keep program source separate from input values.
 | Function | Result |
 | --- | --- |
 | `nfj.evaluate(source)` | Decoded JSON for a trusted, self-contained native program. No quota checks. |
+| `nfj.format_nfj(source)` | Formatted `.nfj` source aligned to `4 * depth` braced stratification. |
 | `nfj.infer_depth(source, max_depth=6)` | Minimum certified duplication depth within the limit. No evaluation. |
 | `nfj.evaluate(source, max_depth=d)` | Decoded JSON after depth certification, or an exception. |
 | `nfj.check_size(source, schema)` | Upper bound in compact UTF-8 bytes. Works for some programs with no work certificate. |
@@ -126,7 +134,7 @@ with nfj.compile("<<Filter> {x: x <GT> 0}> INPUT", rows,
 The [Filter bound](../research/output-size/README.md#filter) includes
 the cost of testing items that are dropped. When a function parameter
 returns JSON, [`{e}`](../README.md#callback-results) lets you return the
-result directly. For example, `nfj.evaluate("AT1={$f:{<$f> 1}}; <AT1> {n:n+1}")`
+result directly. For example, `nfj.evaluate("AT1:={$f:{<$f> 1}}; <AT1> {n:n+1}")`
 returns `2`.
 
 ## Add up a column
@@ -143,7 +151,7 @@ with nfj.compile(total, rows, max_output_bytes=19, max_work=356) as plan:
 ```
 
 [Fold](../README.md#fold) applies the callback to each pair of accumulator
-and item, from left to right. You can bind `SUM = <Fold> {[a,x]: a+x};`
+and item, from left to right. You can bind `SUM := <Fold> {[a,x]: a+x};`
 and reuse `<SUM> [0, xs]` inside a map, record or another fold.
 The [checker](../research/output-size/README.md#bounded-left-fold) needs
 bounded arrays of at most 4,096 items per fold and JSON accumulators.
@@ -159,9 +167,9 @@ count. Each request starts with fresh locals.
 
 ```python
 summary = """(
-  total = 0;
-  count = 0;
-  for x in INPUT (total := total+x; count := count+1);
+  total := 0;
+  count := 0;
+  for x in INPUT (total = total+x; count = count+1);
   {"total": total, "count": count}
 )"""
 with nfj.compile(summary, rows) as plan:

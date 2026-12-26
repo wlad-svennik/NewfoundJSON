@@ -78,7 +78,7 @@ The [native Lean evaluator](../native/README.md#what-lean-proves) uses this theo
 
 ## Reproduce the examples
 
-The [paid orders](../examples/paid.nfj) certificate combines selection with a checked callback result. Other certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, shadowing and the [local binding swap](../README.md#local-bindings). The [subtotals certificate](../examples/subtotals.nfj) uses a partially applied Fold inside Map and again on the result. Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones. The swap checks the nested lambda applications produced by expanding both forms of `let`.
+The [paid orders](../examples/paid.nfj) certificate combines selection with a checked callback result. Other certificates cover failover, overlay, the compass grid, four turns, a nested pattern with both kinds of variable, shadowing and the [local binding swap](../README.md#local-bindings). The [subtotals certificate](../examples/subtotals.nfj) uses a partially applied Fold inside Map and again on the result. Each certificate checks both the final expression and a collection containing every top-level definition, including unused ones. The swap checks the nested lambda applications produced by expanding local `:=` bindings and `=` updates.
 
 The optional [exporter](export_examples.py) uses Python 3.10+ and imports the parser from a trusted local checkout. It expands closed globals by Lean definitions and converts variables to de Bruijn indices. It does not embed Python evaluation results. The generated proofs use Lean's `decide` on the formal checker. The exporter itself is outside Lean's trusted proof.
 

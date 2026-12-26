@@ -23,9 +23,9 @@ At span 3, square a function on every step. After $m$ steps the
 function applies `DUP` exactly $2^m$ times.
 
 ```text
-DUP = {$x: [$x,$x]};
-TWICE = {$f: {$x: <$f> <$f> $x}};
-F = <<Fold> {[$f,i]: <TWICE> $f}> [DUP, INPUT];
+DUP := {$x: [$x,$x]};
+TWICE := {$f: {$x: <$f> <$f> $x}};
+F := <<Fold> {[$f,i]: <TWICE> $f}> [DUP, INPUT];
 <F> 0
 ```
 
@@ -38,7 +38,7 @@ At span 4, change the seed to `TWICE` and the last line to
 One loop at span 2 can double a tree each time through the input.
 
 ```text
-(a = 0; for _ in INPUT (a := [a,a]); a)
+(a := 0; for _ in INPUT (a = [a,a]); a)
 ```
 
 At span 3, double the number of times a function acts. An assignment
@@ -47,8 +47,8 @@ one twice. The outer angle brackets let us apply the final function to 0.
 
 ```text
 <(
-  $f = {$x: [$x,$x]};
-  for _ in INPUT ($f := {$x: <$f> <$f> $x});
+  $f := {$x: [$x,$x]};
+  for _ in INPUT ($f = {$x: <$f> <$f> $x});
   $f
 )> 0
 ```
@@ -169,7 +169,7 @@ and its comparison with System T remain a paper argument.
 ## Measuring the span
 
 Start each root at 0. Use the [core rules](../../lean/NewfoundJSON.lean)
-after desugaring `let`, blocks, `{e}` and arithmetic. An application raises the function
+after desugaring local bindings, blocks, `if`/`else`, `.field`, `{e}` and arithmetic. An application raises the function
 child by one, leaving the argument unchanged. Lambda bodies and object
 fields go down one. Array entries stay put. Include the object field-list
 terminator even for an empty object. Treat the external data parameter
@@ -188,9 +188,9 @@ function position in `B` spans $[-1,1]$, while its argument spans
 $[-2,0]$. Thus `B` spans $[-2,1]$. The same calculation gives `C` span 4.
 
 ```text
-A = {$f: {$x: <$f> <$f> $x}};
-B = <A> A;
-C = <B> A;
+A := {$f: {$x: <$f> <$f> $x}};
+B := <A> A;
+C := <B> A;
 C
 ```
 

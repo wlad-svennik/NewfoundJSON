@@ -55,10 +55,10 @@ These print `4` and `{"subtotals": [200, 0, 60], "total": 260}`. [FoldEval](Fold
 
 ## Why the certificate applies to this program
 
-Consider `let x=3*3 in (x*x)*x`. The last multiplication receives `81` and `9`. A count of syntax nodes alone cannot distinguish those operands from integers with thousands of digits.
+Consider `(x := 3*3; (x*x)*x)`. The last multiplication receives `81` and `9`. A count of syntax nodes alone cannot distinguish those operands from integers with thousands of digits.
 
 1. Either [Lean](FastPath.lean) or [Python](checked.py) proposes a named checker tree, a key table and evidence. The request also contains the original text. The gate checks proposals from either producer.
-2. [Lean](Gate.lean) parses the text with the native parser. [The matcher](Relate.lean) constructs a proof of [alignment](Transfer.lean) with that particular tree. It checks binding, patterns, code sites, applications, collections, object fallbacks and the correspondence between cached definitions and outer lets. It also checks two size limits and runs the existing Boolean depth checker.
+2. [Lean](Gate.lean) parses the text with the native parser. [The matcher](Relate.lean) constructs a proof of [alignment](Transfer.lean) with that particular tree. It checks binding, patterns, code sites, applications, collections, object fallbacks and the correspondence between cached definitions and outer bindings. It also checks two size limits and runs the existing Boolean depth checker.
 3. The checked path performs the same finitary and stratification checks as the ordinary interpreter and calls `Native.run` on that same parse. [The replay theorem](Request.lean) starts with the decoded request. It requires no parser agreement assumption.
 4. [The instrumented engine](Clock.lean) records each argument to `evaluate` and each evaluated pair `.ap g u` passed to strict dispatch. The example therefore records `81 * 9`, even though the original source never contains `81`. The build regenerates this engine from [the original](../../../native/Engine.lean) with [instrument.py](instrument.py) and compares it byte for byte. [Lean proves](NativeBound.lean) that erasing the trace preserves every result and error, even without a certificate.
 
@@ -93,7 +93,7 @@ $$
 
 ### Mixed arithmetic
 
-Consider `a := a*(x+1)+1`. The [generator](GENERATION.md#choosing-a-representation-for-arithmetic)
+Consider `a = a*(x+1)+1`. The [generator](GENERATION.md#choosing-a-representation-for-arithmetic)
 keeps the digit allowance on `x+1` because it uses only the input item.
 The accumulator may have many digits by the end of
 the fold. At a product of two integers with $u$ and $v$ digits, the result

@@ -117,7 +117,7 @@ Thus both the step count and cumulative cost under every fixed-degree polynomial
 
 | Program | Certified depth | Steps to data in the exhibited run |
 |---|---:|---:|
-| `FOUR = <TWICE> TWICE`, then `<<FOUR> INC> 0` | 3 | 18 |
+| `FOUR := <TWICE> TWICE`, then `<<FOUR> INC> 0` | 3 | 18 |
 | `<<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]` | 2 | 16 |
 | `<<Filter> Not> [true,false]` | 1 | 5 |
 | `<<Fold> {[a,x]:a*x}> [1,[1,2]]` | 1 | 6 |
@@ -135,7 +135,7 @@ The [paid orders](../../examples/paid.nfj) example uses a callback and checks at
 |---|---:|---|
 | `<<Filter> Not> []` | 0 | `[]` |
 | `<<Filter> Not> [true,false]` | 1 | `[false]` |
-| `let [x]=<<Filter> Not> [true,false] in [x,x]` | 2 | `[false,false]` |
+| `[x] := <<Filter> Not> [true,false]; [x,x]` | 2 | `[false,false]` |
 
 The last example depends on an item moving from slot 1 to slot 0.
 A checker that leaves each survivor in its original slot can miss the
@@ -173,7 +173,7 @@ and exercise function values moving into slot zero.
 ## Fold
 
 Both producers support `Fold`, partial applications such as
-`SUM = <Fold> {[s,x]:s+x}` and the `for` loops that expand to folds.
+`SUM := <Fold> {[s,x]:s+x}` and the `for` loops that expand to folds.
 The step lambda takes a two-element pattern `{[acc,item]: ...}`.
 Each use of an accumulator component must pass the ordinary copy checks,
 including when the value comes back from the previous step.
@@ -208,7 +208,7 @@ The interpreter executes the original loop and the proof charges each turn.
 | `<<Fold> {[a,x]:a+x}> [0,[1]]` | 0 | `1` |
 | `<<Fold> {[a,x]:a+x}> [0,[1,2,3]]` | 1 | `6` |
 | `<<Fold> {[[s,n],x]:[s+x,n+1]}> [[0,0],[2,3]]` | 1 | `[5,2]` |
-| `(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)` | 2 | `10` |
+| `(s:=0;for row in [[1,2],[3,4]] (for x in row (s=s+x));s)` | 2 | `10` |
 | [fibonacci.nfj](../../examples/fibonacci.nfj) | 2 | `21` |
 | `<<Fold> {[a,x]:a+a}> [1,[0,0,0]]` | 2 | `8` |
 | `<<Fold> {[a,x]:a*x+1}> [2,[3,4]]` | 1 | `29` |
@@ -233,7 +233,7 @@ python3 depth.py -d 12 -e '<<Fold> {[a,x]:a*a}> [2,[0,0]]'
 
 ### Mixed arithmetic
 
-The update `a := a*(x+1)+1` changes 2 into 9 and then 46 on `[3,4]`.
+The update `a = a*(x+1)+1` changes 2 into 9 and then 46 on `[3,4]`.
 Both `x+1` and `a+1` are sums, but only the second can feed the previous
 state back into both factors.
 
@@ -255,14 +255,14 @@ can account for a sum, difference or division in either of two ways.
 
 Multiplication always preserves operand depth and marks. It requires
 **at least one unmarked factor** for every possible pair of operands.
-Copies and negation preserve marks. Naming the factor `let k=x+1` works,
-as does reversing the product. Changing it to `let k=a+1` fails because
+Copies and negation preserve marks. Naming the factor `k := x+1` works,
+as does reversing the product. Changing it to `k := a+1` fails because
 the two factors can both depend on the growing state. A shared helper
 or a nested fold may also cause conservative rejection when the analysis
 cannot keep an independent factor unmarked.
 
 [Affine.factor_width](Recurrences.lean) proves that, for any fixed
-function $f$ of the item, the update $a := a f(x)+1$ gives
+function $f$ of the item, the update $a = a f(x)+1$ gives
 
 $$
 \operatorname{bits}(a_n) \le \operatorname{bits}(a_0)
@@ -273,7 +273,7 @@ This charges the widths of the actual factors. For $f(x)=x+1$,
 [shifted_width](Recurrences.lean) bounds the result by the seed width
 plus the total item widths plus $2n$. The proof covers arbitrary signed
 integers. [Scaled.width](Recurrences.lean) bounds the widest component
-of `[a,b] := [b,a+b*2]` by its initial maximum plus $2n$ bits.
+of `[a,b] = [b,a+b*2]` by its initial maximum plus $2n$ bits.
 
 ### Structural duplication
 
@@ -282,7 +282,7 @@ would double the number of copies of the seed. Counting uses alone
 would miss a helper that does the copying.
 
 ```text
-DUP = {y:[y,y]};
+DUP := {y:[y,y]};
 <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]
 ```
 

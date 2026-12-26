@@ -55,7 +55,7 @@ itself is computed.
 In this example the two parameters have the same spelling.
 
 ```text
-APPLY =
+APPLY :=
 →λ$x
 →→λ$x
 →$x
@@ -81,7 +81,7 @@ start at a different column at each use.
 - A line starts with zero or more tabs, then optional spaces. A tab
   interleaved with the code or after a leading space is an error.
   Blank lines and `--` comments are ignored. Strings use JSON escapes.
-- A definition starts with `NAME =`. A semicolon ends it explicitly.
+- A definition starts with `NAME :=`. A semicolon ends it explicitly.
   Otherwise the first new line at column zero after a complete RHS layout
   begins the next definition or the result. Indent a whole RHS by an extra
   tab if its continuation would start at such a boundary. Each closed

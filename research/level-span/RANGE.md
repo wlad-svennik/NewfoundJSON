@@ -44,8 +44,8 @@ $A_0(x)=x+1$ and $A_{i+1}(x)=A_i^{x+1}(1)$, writing powers for iteration.
 Then the diagonal $n\mapsto A_n(n)$ is the Ackermann diagonal.
 
 ```text
-SUCC = {x: x+1};
-NEXT = {[$f,i]: {x: <<Fold> {[$a,j]: <$f> $a}> [1, <Range> (x+1)]}};
+SUCC := {x: x+1};
+NEXT := {[$f,i]: {x: <<Fold> {[$a,j]: <$f> $a}> [1, <Range> (x+1)]}};
 <<<Fold> NEXT> [SUCC, <Range> INPUT]> INPUT
 ```
 

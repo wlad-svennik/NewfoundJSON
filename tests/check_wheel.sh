@@ -27,6 +27,8 @@ env/bin/python -m pip check
     nfj --tabs-html "$repo/examples/fibonacci.nfjt" > fib.html
     [[ $(<fib.html) == *$'<span>\t</span>    [a, b]'* ]]
     nfj --to-nfj "$repo/examples/fibonacci.nfjt" > fib.nfj
+    nfj --fmt "$repo/examples/fibonacci.nfj" > fib.fmt.nfj
+    [[ $(nfj fib.fmt.nfj) == 21 ]]
     [[ $(nfj-depth --infer fib.nfj) == 2 ]]
     python -I - "$repo/examples/fibonacci.nfjt" <<'PY'
 import sys
@@ -34,7 +36,7 @@ from pathlib import Path
 import newfoundjson as nfj
 
 program = nfj.from_tabs(Path(sys.argv[1]).read_text())
-assert nfj.evaluate(program, max_depth=2) == 21
+assert nfj.evaluate(nfj.format_nfj(program), max_depth=2) == 21
 assert nfj.infer_depth(program) == 2
 schema = {"type": "array", "maxItems": 8, "items": {"type": "integer", "x-maxEncodedBytes": 3}}
 with nfj.compile(nfj.from_tabs("Map\n\t{x:x+1}\n\t\tINPUT"), schema,

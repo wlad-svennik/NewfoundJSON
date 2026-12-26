@@ -102,14 +102,15 @@ def examples(root):
     readme = (root / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r"^```text\n(.*?)^```", readme, re.S | re.M)
     failover = (root / "examples/failover.nfj").read_text(encoding="utf-8")
-    if failover != blocks[0]:
+    if failover not in blocks:
         raise ValueError("README has changed: check the failover block first")
+    idx = blocks.index(failover)
     yield "Failover", failover
     yield "Overlay", (root / "examples/overlay.nfj").read_text(encoding="utf-8")
     yield "Subtotals", (root / "examples/subtotals.nfj").read_text(encoding="utf-8")
     yield "Paid", (root / "examples/paid.nfj").read_text(encoding="utf-8")
-    yield "Compass", blocks[1]
-    yield "FourTurns", blocks[2]
+    yield "Compass", blocks[idx + 1]
+    yield "FourTurns", blocks[idx + 2]
     yield "MixedPattern", '<{[$f, [x, $g]]: [x, {y: <$g> <$f> y}]}> [{a:a}, [7, {b:b}]]'
     yield "Shadowing", '<{$x: [{$x: $x}, $x]}> 7'
     yield "LetBindings", 'x := 3; y := 4; [x, y] = [y, x]; [x, y]'

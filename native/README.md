@@ -13,13 +13,13 @@ From the `native` directory, use Bash with Lean 4.19.0 and `leanc` on your path.
 ./nfj --check-only ../examples/fibonacci.nfjt
 ./nfj --pretty ../examples/overlay.nfj
 ./nfj --pretty ../examples/baskets.nfj
-./nfj -e 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
-./nfj -e 'TWICE = {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
+./nfj -e 'x := 3; y := 4; [x, y] = [y, x]; [x, y]'
+./nfj -e 'TWICE := {$f: {$x: <$f> <$f> $x}}; <<<TWICE> TWICE> {x:x+1}> 0'
 ```
 
 The [local bindings](../README.md#local-bindings) example prints `[4, 3]`. The parser translates each binding into a lambda application before checking levels and the requirement that low variables receive [finitary values](../README.md#the-stratification-rule). A tuple binds all its names at once. The last command prints `4`.
 
-Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it.
+Use `./nfj` to read one complete program from stdin. Use `./nfj --batch` for one single-line program per line. In batch mode the first error stops the process. Put flags before the filename or `-e`. Use `--check-only` to parse and check a program without evaluating it, and `--fmt` to format `.nfj` source according to the `4 * depth` braced stratification rule.
 
 The [tab reader](TABS.md) recognises `.nfjt` or `--tabs`. The command-line
 entry point is in [CLI.lean](CLI.lean). [Main.lean](Main.lean) provides

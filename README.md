@@ -444,7 +444,7 @@ and declare its own locals. Its updates stay inside it. Functions keep
 the values they captured when created. For instance,
 `(x:=3; $f:={n:x+n}; x=10; {"answer":<$f> 2})` gives `{"answer":5}`.
 
-**Levels.** The parsers turn each binding and update into a local `let`.
+**Levels.** The parsers turn each binding and update into a lambda application.
 A `for` becomes one [`Fold`](#fold), carrying just the variables the body
 updates, in order of first write. A single variable travels directly.
 Several travel together as a tuple. The step takes `[state, item]` and
@@ -614,7 +614,7 @@ In `<ID> ID`, the first `ID` sits at level `1` and the second at `0`. Because to
 
 ### Complexity and sign convention
 
-The Python prototype checks levels in one pass over the parsed expression after expanding `let`. It takes $O(N)$ expected time using a per-name stack of binding levels. A separate pass checks for finitary arguments to low parameters. Evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
+The Python prototype checks levels in one pass over the parsed expression after expanding local bindings. It takes $O(N)$ expected time using a per-name stack of binding levels. A separate pass checks for finitary arguments to low parameters. Evaluation can take much longer. Internally, Python tracks `depth = -level`, so its error for `{$x: <$x> $x}` reports `bound at 1, used at 0` rather than `-1` and `0`.
 
 ### Implicit computational complexity
 

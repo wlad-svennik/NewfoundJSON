@@ -2,7 +2,7 @@
 
 Fix a duplication depth $d$. The reference Lean function [`generate`](Generate.lean) takes NewfoundJSON source and a depth. It either returns a checked request containing the certificate or declines to certify the program. The cost bound depends on the UTF-8 source length alone. It covers both outcomes.
 
-For example, consider `let x=1 in [x,x]`. The two uses of `x` each require a copy. The generator records these as separate copy obligations. At depth zero the checker rejects the proposal. At depth one it accepts. No evaluation of the original program is needed to construct the evidence.
+For example, consider `(x := 1; [x,x])`. The two uses of `x` each require a copy. The generator records these as separate copy obligations. At depth zero the checker rejects the proposal. At depth one it accepts. No evaluation of the original program is needed to construct the evidence.
 
 ## Statements
 
@@ -52,7 +52,7 @@ operations present, it chooses per expression.
 In `a*(x+1)+1` the inner `+` can keep its operand depths. The outer `+`
 reads `a` and gets a fresh scalar. To choose between the two, the generator
 treats the first pattern in a possible two-slot step lambda as state.
-It follows immediate lambda applications, including `let` and destructured
+It follows immediate lambda applications, including `:=` bindings and destructured
 tuples, and removes shadowed names on entering a scope. `readsState` checks
 the free occurrences in an operand. Equality and inequality continue to
 use scalar calls because they can compare structured values.
@@ -82,7 +82,7 @@ cd research/duplication-depth/native-transfer
 bash verify.sh --keep
 python3 checked.py --lean ../examples/four.nfj
 python3 checked.py --lean -d 1 -e '<<Map> {x:x+1}> [1,2,3]'
-python3 checked.py --lean -d 1 -e 'let x=1 in [x,x]'
+python3 checked.py --lean -d 1 -e 'x:=1; [x,x]'
 ```
 
 These return `4`, `[2, 3, 4]` and `[1, 1]`. The first command uses the default limit of 6. Adding `-d 2` to that command or changing the last limit to 0 causes rejection.
