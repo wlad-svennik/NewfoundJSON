@@ -147,6 +147,25 @@ original variable names, including shadowed high names. Otherwise it
 uses the free layout rules above, including column qualification.
 For concise handwritten code you can continue to use `λ` and juxtaposition.
 
+## Pasting snippets and editor setup
+
+When editing `.nfjt` files, `--paste-tabs COL` converts an ordinary `.nfj`
+snippet or shifts an existing `.nfjt` snippet so its root expression aligns at
+tab column `COL`, preserving post-tab spaces and comments without emitting
+tabs-only lines:
+
+```sh
+./native/nfj --paste-tabs 1 examples/fibonacci.nfj
+./native/nfj --reindent-tabs 2 examples/fibonacci.nfjt
+```
+
+Use `--reindent-tabs COL` to shift the minimum leading tab count of a `.nfjt`
+block directly to `COL`. For VS Code, see
+[editors/vscode-nfj](../editors/vscode-nfj/README.md), which configures
+literal tabs, disables trailing-whitespace trimming on `.nfjt`, keeps the
+current `\t` prefix plus `+2` spaces on `Enter` after `(` and `[`, and binds
+**Paste & Re-Align to Current Tab Column** (`Ctrl+Shift+V` / `Cmd+Shift+V`).
+
 ## Using existing tools
 
 `--to-nfj` translates without evaluating or requiring a closed program.

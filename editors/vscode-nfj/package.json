@@ -1,0 +1,120 @@
+{
+  "name": "vscode-nfj",
+  "displayName": "NewfoundJSON",
+  "description": "Syntax highlighting, stratification-preserving .nfjt editing, CLI diagnostics, and tab-column paste alignment for NewfoundJSON (.nfj and .nfjt).",
+  "version": "0.3.0",
+  "publisher": "newfoundjson",
+  "license": "BSD-3-Clause",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:nfj",
+    "onLanguage:nfjt"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "nfj",
+        "aliases": [
+          "NewfoundJSON",
+          "nfj"
+        ],
+        "extensions": [
+          ".nfj"
+        ],
+        "configuration": "./language-configuration.nfj.json"
+      },
+      {
+        "id": "nfjt",
+        "aliases": [
+          "NewfoundJSON (Tab Layout)",
+          "nfjt"
+        ],
+        "extensions": [
+          ".nfjt"
+        ],
+        "configuration": "./language-configuration.nfjt.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "nfj",
+        "scopeName": "source.nfj",
+        "path": "./syntaxes/nfj.tmLanguage.json"
+      },
+      {
+        "language": "nfjt",
+        "scopeName": "source.nfjt",
+        "path": "./syntaxes/nfjt.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[nfj]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 2
+      },
+      "[nfjt]": {
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4,
+        "editor.autoIndent": "advanced",
+        "editor.renderWhitespace": "boundary",
+        "files.trimTrailingWhitespace": false
+      }
+    },
+    "commands": [
+      {
+        "command": "nfj.checkDocument",
+        "title": "NewfoundJSON: Check Current File (--check-only)"
+      },
+      {
+        "command": "nfj.convertToTabs",
+        "title": "NewfoundJSON: Convert .nfj to Tab Layout (--to-tabs)"
+      },
+      {
+        "command": "nfj.convertToNfj",
+        "title": "NewfoundJSON: Expand Tab Layout to .nfj (--to-nfj)"
+      },
+      {
+        "command": "nfj.inferDepth",
+        "title": "NewfoundJSON: Infer Minimum Duplication Depth (nfj-depth --infer)"
+      },
+      {
+        "command": "nfj.pasteAlignedTabs",
+        "title": "NewfoundJSON: Paste & Re-Align to Current Tab Column"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "nfj.pasteAlignedTabs",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorTextFocus && editorLangId == nfjt"
+      }
+    ],
+    "configuration": {
+      "title": "NewfoundJSON",
+      "properties": {
+        "nfj.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the native `nfj` executable (auto-detected from workspace `./native/nfj` or `PATH` if empty)."
+        },
+        "nfj.depthExecutablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to `nfj-depth` (auto-detected from workspace or `PATH` if empty)."
+        },
+        "nfj.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run `--check-only` automatically whenever a `.nfj` or `.nfjt` file is saved."
+        }
+      }
+    }
+  }
+}

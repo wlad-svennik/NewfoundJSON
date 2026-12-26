@@ -1,6 +1,8 @@
 """Regression tests for the verified layout reader. Run after ./native/build.sh."""
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -149,6 +151,160 @@ class TabTests(unittest.TestCase):
         self.assertIn("<span>\t</span>  &lt;script&gt; &amp;", page)
         self.assertIn("<span>\t</span><span>\t</span>  arg\n  end", page)
         self.assertNotIn("<script>", page)
+
+    def test_paste_tabs_corpus_is_trim_safe(self):
+        def unqualify(rendered):
+            return re.sub(r"\$[tm]\d+_", "$", rendered)
+
+        programs = json.loads((ROOT / "native" / "programs.json").read_text())
+        programs.extend(p.read_text() for p in EXAMPLES.glob("*.nfj"))
+        for src in programs:
+            with self.subTest(src=src):
+                pasted = nfj.paste_tabs(src, col=0)
+                trimmed = "\n".join(line.rstrip(" \t") for line in pasted.split("\n"))
+                self.assertEqual(pasted, trimmed)
+                expected = cli(src=src)
+                self.assertEqual(unqualify(cli("--tabs", src=trimmed)), expected)
+                # Also verify shifting to column 2 keeps every program valid.
+                shifted = nfj.paste_tabs(src, col=2)
+                self.assertEqual(
+                    shifted,
+                    "\n".join(line.rstrip(" \t") for line in shifted.split("\n")),
+                )
+                self.assertEqual(unqualify(cli("--tabs", src=shifted)), expected)
+
+    def test_paste_and_reindent_cross_column_snippets(self):
+        # 1. Paste a handwritten .nfjt lambda (rootCol = 0, minTabs = 1) into an object at col 1.
+        fib_lines = (EXAMPLES / "fibonacci.nfjt").read_text().splitlines()
+        fib_lambda = "\n".join(fib_lines[1:8])
+        aligned_lam = nfj.paste_tabs(fib_lambda, col=1)
+        self.assertTrue(aligned_lam.startswith("\t\tλticks ("))
+        self.assertIn("\n\t\t    [a, b] := [b, a + b]\n", aligned_lam)
+        wrapped = "BOX = {\n\t  \"fib\":\n" + aligned_lam + "\n}\n<BOX> \"fib\"\n\t[0,0,0,0,0,0,0,0]"
+        self.value(wrapped, 21)
+
+        # 2. Paste an ordinary .nfj multi-line block/object into a .nfjt object at col 1.
+        nfj_snippet = (
+            "{\n"
+            "  \"sum\": (\n"
+            "    total = 0;\n"
+            "    for x in [10, 20, 12] (\n"
+            "      total := total + x\n"
+            "    );\n"
+            "    total\n"
+            "  )\n"
+            "}"
+        )
+        pasted_obj = nfj.paste_tabs(nfj_snippet, col=1)
+        self.assertIn("\t\t  \"sum\": (", pasted_obj)
+        self.assertIn("\t\t      total := total + x", pasted_obj)
+        host = "OUTER = {\n\t  \"nested\": " + pasted_obj.lstrip("\t") + "\n}\nOUTER"
+        self.value(host, {"nested": {"sum": 42}})
+
+        # 3. Shift a multi-line juxtaposed field from col 2 down to col 1 preserving spaces.
+        field_col2 = "\t  \"/orders\":  $resolve\n\t\t  \"lon\""
+        field_col1 = nfj.paste_tabs(field_col2, col=1)
+        self.assertEqual(field_col1, "  \"/orders\":  $resolve\n\t  \"lon\"")
+
+        # 4. Convert `--to-tabs` aligned output into free-layout `.nfjt` embeddable inside free layout.
+        aligned_infix = to_tabs("2 <{[a,b]:a+b}> 3")
+        pasted_infix = nfj.paste_tabs(aligned_infix, col=1)
+        self.value("{\n\t  \"five\": " + pasted_infix.lstrip("\t") + "\n}", {"five": 5})
+
+        # 5. Tab-indented JSON array converts cleanly instead of failing array column check.
+        tab_json = "[\n\t1,\n\t2\n]"
+        self.value("{\n\t  \"arr\": " + nfj.paste_tabs(tab_json, col=1).lstrip("\t") + "\n}",
+                   {"arr": [1, 2]})
+
+        # 6. Physical --reindent-tabs shifts min leading tabs directly and preserves post-tab spaces.
+        reindented = nfj.reindent_tabs(fib_lambda, col=3)
+        self.assertTrue(reindented.startswith("\t\t\tλticks ("))
+        self.assertIn("\n\t\t\t    [a, b] := [b, a + b]\n", reindented)
+        with self.assertRaises(ValueError):
+            nfj.paste_tabs("1", col=-1)
+        with self.assertRaises(nfj.NewfoundJSONError):
+            nfj.reindent_tabs("F\n \t1", col=1)
+        p = subprocess.run([NATIVE, "--paste-tabs", "bad"], input="1", text=True, capture_output=True)
+        self.assertEqual(p.returncode, 2)
+
+
+class EditorSupportTests(unittest.TestCase):
+    def test_vscode_manifest_and_enter_rules(self):
+        ext_dir = ROOT / "editors" / "vscode-nfj"
+        pkg = json.loads((ext_dir / "package.json").read_text(encoding="utf-8"))
+        langs = {item["id"]: item for item in pkg["contributes"]["languages"]}
+        self.assertEqual(langs["nfj"]["extensions"], [".nfj"])
+        self.assertEqual(langs["nfjt"]["extensions"], [".nfjt"])
+
+        defaults = pkg["contributes"]["configurationDefaults"]["[nfjt]"]
+        self.assertIs(defaults["editor.insertSpaces"], False)
+        self.assertEqual(defaults["editor.renderWhitespace"], "boundary")
+        self.assertIs(defaults["files.trimTrailingWhitespace"], False)
+
+        commands = {c["command"] for c in pkg["contributes"]["commands"]}
+        self.assertTrue({
+            "nfj.checkDocument",
+            "nfj.convertToTabs",
+            "nfj.convertToNfj",
+            "nfj.inferDepth",
+            "nfj.pasteAlignedTabs",
+        }.issubset(commands))
+
+        nfjt_cfg = json.loads((ext_dir / "language-configuration.nfjt.json").read_text(encoding="utf-8"))
+        paren_rule = nfjt_cfg["onEnterRules"][0]
+        pattern = re.compile(paren_rule["beforeText"])
+        self.assertIsNotNone(pattern.match("\tλticks ("))
+        self.assertIsNotNone(pattern.match("\t  for _ in ticks ("))
+        self.assertIsNone(pattern.match("\t  \tbad ("))
+        self.assertEqual(paren_rule["action"], {"indent": "none", "appendText": "  "})
+
+        for grammar in ("nfj.tmLanguage.json", "nfjt.tmLanguage.json"):
+            data = json.loads((ext_dir / "syntaxes" / grammar).read_text(encoding="utf-8"))
+            self.assertIn("repository", data)
+
+    @unittest.skipUnless(shutil.which("node") and NATIVE.exists(), "requires node and native/nfj")
+    def test_vscode_paste_helper_end_to_end(self):
+        helper = ROOT / "editors" / "vscode-nfj" / "lib" / "nfjt.js"
+        script = f"""
+const assert = require("assert");
+const {{ execFileSync }} = require("child_process");
+const nfjt = require({json.dumps(str(helper))});
+
+// 1. Inside `(` block at 1 tab + 2 spaces: targetCol is 1 and 2-space indent is preserved.
+const prefix1 = "FIB =\\n\\tλticks (\\n\\t  ";
+const info1 = nfjt.inferCursorTabColumn(prefix1);
+assert.strictEqual(info1.targetCol, 1);
+const aligned1 = execFileSync({json.dumps(str(NATIVE))}, ["--paste-tabs", String(info1.targetCol)], {{
+  input: "[a, b] = [0, 1];\\na",
+  encoding: "utf8",
+}});
+const edit1 = nfjt.preparePasteEdit(prefix1, aligned1);
+const doc1 = prefix1.slice(0, prefix1.length - edit1.replaceLinePrefixChars) + edit1.text + "\\n\\t)\\nFIB\\n\\t[]";
+assert.strictEqual(
+  execFileSync({json.dumps(str(NATIVE))}, ["--tabs"], {{ input: doc1, encoding: "utf8" }}).trim(),
+  "0"
+);
+
+// 2. Inline after `"normal": ` inside top-level `{{`: targetCol is 1, no illegal mid-line tab!
+const prefix2 = "{{\\n  \\"normal\\": ";
+const info2 = nfjt.inferCursorTabColumn(prefix2);
+assert.strictEqual(info2.targetCol, 1);
+const aligned2 = execFileSync({json.dumps(str(NATIVE))}, ["--paste-tabs", String(info2.targetCol)], {{
+  input: "PROXY\\n\\tORIGIN",
+  encoding: "utf8",
+}});
+const edit2 = nfjt.preparePasteEdit(prefix2, aligned2);
+const doc2 = "ORIGIN = 42\\nPROXY = {{x: x}}\\n" + prefix2 + edit2.text + "\\n}}";
+assert.deepStrictEqual(
+  JSON.parse(execFileSync({json.dumps(str(NATIVE))}, ["--tabs"], {{ input: doc2, encoding: "utf8" }})),
+  {{ normal: 42 }}
+);
+
+// 3. Diagnostic parser extracts 0-based line numbers.
+const diag = nfjt.parseDiagnostic("a\\nb\\nc", "NewfoundJSON: line 2: tabs must precede all spaces and code");
+assert.strictEqual(diag.line, 1);
+"""
+        subprocess.run(["node", "-e", script], check=True, timeout=15)
 
 
 if __name__ == "__main__":

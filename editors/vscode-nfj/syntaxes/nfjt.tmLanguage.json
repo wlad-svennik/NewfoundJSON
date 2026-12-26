@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "NewfoundJSON (Tab Layout)",
+  "scopeName": "source.nfjt",
+  "patterns": [
+    { "include": "source.nfj#comment" },
+    { "include": "source.nfj#string" },
+    { "include": "#illegalTab" },
+    { "include": "#leadingTabs" },
+    { "include": "#lambda" },
+    { "include": "source.nfj#definition" },
+    { "include": "source.nfj#builtin" },
+    { "include": "source.nfj#keyword" },
+    { "include": "source.nfj#constant" },
+    { "include": "source.nfj#number" },
+    { "include": "source.nfj#variable" },
+    { "include": "source.nfj#operator" }
+  ],
+  "repository": {
+    "leadingTabs": {
+      "name": "punctuation.whitespace.leading.tab.nfjt",
+      "match": "^\\t+"
+    },
+    "illegalTab": {
+      "name": "invalid.illegal.tab-after-space.nfjt",
+      "match": "(?<=[^\\t\\r\\n])\\t+"
+    },
+    "lambda": {
+      "name": "keyword.operator.lambda.nfjt",
+      "match": "λ"
+    }
+  }
+}

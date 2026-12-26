@@ -11,7 +11,8 @@ from . import _checker as _c
 from . import _depth
 
 __all__ = [
-    "evaluate", "from_tabs", "infer_depth", "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
+    "evaluate", "from_tabs", "paste_tabs", "reindent_tabs", "infer_depth",
+    "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
     "NewfoundJSONError", "Uncertified", "BudgetExceeded", "EvaluationError", "InputError",
 ]
 
@@ -106,6 +107,25 @@ def from_tabs(source: str) -> str:
     if proc.returncode:
         raise NewfoundJSONError(proc.stderr.decode().strip() or f"nfj exited with {proc.returncode}")
     return proc.stdout.decode().removesuffix("\n")
+
+
+def _tab_shift_flag(flag: str, source: str, col: int) -> str:
+    if type(col) is not int or col < 0:
+        raise ValueError("col must be a nonnegative integer")
+    proc = subprocess.run([_c.NATIVE, flag, str(col)], input=source.encode(), capture_output=True)
+    if proc.returncode:
+        raise NewfoundJSONError(proc.stderr.decode().strip() or f"nfj exited with {proc.returncode}")
+    return proc.stdout.decode()
+
+
+def paste_tabs(source: str, col: int = 0) -> str:
+    """Convert or shift a `.nfj` or `.nfjt` snippet to target tab column `col`."""
+    return _tab_shift_flag("--paste-tabs", source, col)
+
+
+def reindent_tabs(source: str, col: int = 0) -> str:
+    """Shift leading tabs of a `.nfjt` snippet so its base column becomes `col`."""
+    return _tab_shift_flag("--reindent-tabs", source, col)
 
 
 def evaluate(program: str, *, max_depth: int | None = None) -> Any:

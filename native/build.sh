@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
 export LEAN_PATH=.build
-modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main TabGrammar TabRows Layout LayoutProof CLI)
+modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main TabGrammar TabRows Layout LayoutProof Paste CLI)
 pids=()
 objects=()
 for m in "${modules[@]}"; do

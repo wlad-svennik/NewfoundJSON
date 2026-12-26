@@ -1,0 +1,104 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "NewfoundJSON",
+  "scopeName": "source.nfj",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#definition" },
+    { "include": "#builtin" },
+    { "include": "#keyword" },
+    { "include": "#constant" },
+    { "include": "#number" },
+    { "include": "#variable" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-dash.nfj",
+      "match": "--[^\\r\\n]*"
+    },
+    "string": {
+      "name": "string.quoted.double.nfj",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.nfj",
+          "match": "\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4})"
+        },
+        {
+          "name": "invalid.illegal.unrecognized-string-escape.nfj",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "definition": {
+      "match": "\\b([A-Z][A-Za-z0-9_]*)\\s*(=)(?!=)",
+      "captures": {
+        "1": { "name": "entity.name.function.definition.nfj" },
+        "2": { "name": "keyword.operator.assignment.nfj" }
+      }
+    },
+    "builtin": {
+      "name": "support.function.builtin.nfj",
+      "match": "\\b(?:If|And|Or|Not|Map|Fold|Filter|Merge|LT|GT|LE|GE)\\b"
+    },
+    "keyword": {
+      "name": "keyword.control.nfj",
+      "match": "\\b(?:let|in|for)\\b"
+    },
+    "constant": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.nfj",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.nfj",
+          "match": "\\bnull\\b"
+        }
+      ]
+    },
+    "number": {
+      "name": "constant.numeric.json.nfj",
+      "match": "(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
+    },
+    "variable": {
+      "patterns": [
+        {
+          "name": "variable.other.stratified.nfj",
+          "match": "\\$[a-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "entity.name.type.global.nfj",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "variable.other.low.nfj",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "operator": {
+      "patterns": [
+        {
+          "name": "keyword.operator.update.nfj",
+          "match": ":="
+        },
+        {
+          "name": "keyword.operator.comparison.nfj",
+          "match": "==|!="
+        },
+        {
+          "name": "keyword.operator.arithmetic.nfj",
+          "match": "[+\\-*/]"
+        },
+        {
+          "name": "punctuation.section.application.nfj",
+          "match": "[<>]"
+        }
+      ]
+    }
+  }
+}
