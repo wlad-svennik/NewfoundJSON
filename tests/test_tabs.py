@@ -242,6 +242,35 @@ class TabTests(unittest.TestCase):
         p = subprocess.run([NATIVE, "--paste-tabs", "bad"], input="1", text=True, capture_output=True)
         self.assertEqual(p.returncode, 2)
 
+    def test_braced_formatter_corpus_idempotency_and_parity(self):
+        programs = json.loads((ROOT / "native" / "programs.json").read_text(encoding="utf-8"))
+        programs.extend(p.read_text(encoding="utf-8") for p in sorted(EXAMPLES.glob("*.nfj")))
+        programs.append(
+            "-- header comment\n"
+            "ARR = [\n"
+            "  1, -- first\n"
+            "  2,\n"
+            "  {\"nested\": [3, 4]}\n"
+            "];\n"
+            "ARR -- trailing\n"
+        )
+        for src in programs:
+            with self.subTest(src=src):
+                formatted = nfj.format_nfj(src)
+                self.assertEqual(nfj.format_nfj(formatted), formatted)
+                self.assertEqual(formatted, prototype.format_nfj(src))
+                self.assertEqual(
+                    [(t.kind, t.text) for t in prototype.lex(src)],
+                    [(t.kind, t.text) for t in prototype.lex(formatted)],
+                )
+                self.assertEqual(cli(src=formatted), cli(src=src))
+        for comment in ("-- header comment", "-- first", "-- trailing"):
+            self.assertIn(comment, nfj.format_nfj(programs[-1]))
+        with self.assertRaises(nfj.NewfoundJSONError):
+            nfj.format_nfj("1 +")
+        bad_combo = subprocess.run([NATIVE, "--fmt", "--tabs"], input="1", text=True, capture_output=True)
+        self.assertEqual(bad_combo.returncode, 2)
+
 
 class EditorSupportTests(unittest.TestCase):
     def test_vscode_manifest_and_enter_rules(self):

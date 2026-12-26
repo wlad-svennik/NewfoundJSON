@@ -1466,6 +1466,438 @@ def eval_expr(
 # 8. Public API & Self-Test Suite
 # =============================================================================
 
+def format_nfj(src: str, *, budget: Budget | None = None) -> str:
+    """Format ordinary braced `.nfj` source according to the `4 * depth` stratum rule."""
+    if budget is not None and (
+        len(src) > budget.max_input_bytes
+        or len(src.encode("utf-8")) > budget.max_input_bytes
+    ):
+        raise SandboxErr(f"input size limit exceeded ({budget.max_input_bytes} bytes)")
+    norm = src.replace("\r\n", "\n").replace("\r", "\n")
+    tokens = lex(norm, max_tokens=budget.max_tokens if budget else None)
+    precheck_tokens(
+        tokens,
+        sandbox=False,
+        max_nesting=budget.max_nesting if budget else None,
+    )
+    Parser(tokens, budget).parse_program()
+
+    raw_items: list[tuple[str, Any, Any]] = []
+    for line in norm.split("\n"):
+        stripped = line.lstrip()
+        if not stripped:
+            if raw_items and raw_items[-1][0] != "blank":
+                raw_items.append(("blank", None, None))
+            continue
+        pos = 0
+        seen_code = False
+        while pos < len(line):
+            m = TOKEN_SPEC.match(line, pos)
+            assert m is not None
+            kind = m.lastgroup
+            text = m.group()
+            pos = m.end()
+            if kind == "WS":
+                continue
+            if kind == "COMMENT":
+                raw_items.append(("comment", text, seen_code))
+                break
+            raw_items.append(("tok", text, None))
+            seen_code = True
+    if raw_items and raw_items[-1][0] == "blank":
+        raw_items.pop()
+
+    close_for = {"{": "}", "[": "]", "(": ")", "<": ">"}
+    closers = {"}", "]", ")", ">"}
+    stack: list[tuple[str, str, list[tuple[Any, ...]]]] = []
+    cur: list[tuple[Any, ...]] = []
+    for tag, a, b in raw_items:
+        if tag == "comment":
+            cur.append(("comment", a, b))
+        elif tag == "blank":
+            cur.append(("blank",))
+        else:
+            if a in close_for:
+                stack.append((a, close_for[a], cur))
+                cur = []
+            elif a in closers and stack and stack[-1][1] == a:
+                op, cl, parent = stack.pop()
+                parent.append(("group", op, cl, cur))
+                cur = parent
+            else:
+                cur.append(("atom", a))
+    while stack:
+        op, cl, parent = stack.pop()
+        parent.append(("group", op, cl, cur))
+        cur = parent
+    tree = cur
+
+    unary_preds = {"{", "(", "[", "<", ">", ",", ":", ";", "=", "+", "-", "*", "/", "==", "!=", "in"}
+
+    def is_unary_minus(prev: str | None) -> bool:
+        return prev is None or prev in unary_preds
+
+    def needs_space(prev: str, prev_u: bool, curr: str, nxt: str | None) -> bool:
+        if prev == "-" and curr.startswith("-"):
+            return True
+        if prev == ":" and curr == "=":
+            return False
+        if prev == "." or curr == ".":
+            return False
+        if prev_u:
+            return False
+        if prev in ("{", "(", "[", "<"):
+            return False
+        if curr in ("}", ")", "]", ">", ",", ";"):
+            return False
+        if curr == ":":
+            return nxt == "="
+        return True
+
+    def is_var(t: str) -> bool:
+        return bool(t) and (t[0].islower() or t[0] == "_") and t not in ("true", "false", "null")
+
+    def is_binder_tok(t: str) -> bool:
+        return is_var(t) or t.startswith("$")
+
+    def is_expr_start(t: str) -> bool:
+        return (
+            t in ("(", "[", "{", "<", "-", "true", "false", "null")
+            or t.startswith('"')
+            or (bool(t) and (t[0].isdigit() or t[0].isupper()))
+            or is_var(t)
+            or t.startswith("$")
+        )
+
+    def is_slot_start(prev: str | None) -> bool:
+        return prev is None or prev in ("{", "(", "[", "<", ",", ":", ";", "=", "in")
+
+    def collect_flat(ns: list[tuple[Any, ...]]) -> list[str] | None:
+        out: list[str] = []
+        for n in ns:
+            if n[0] == "atom":
+                out.append(n[1])
+            elif n[0] == "comment":
+                return None
+            elif n[0] == "group":
+                inner = collect_flat(n[3])
+                if inner is None:
+                    return None
+                out.append(n[1])
+                out.extend(inner)
+                out.append(n[2])
+        return out
+
+    def has_disallowed_inline(ts: list[str]) -> bool:
+        prev: str | None = None
+        for i, t in enumerate(ts):
+            nxt = ts[i + 1] if i + 1 < len(ts) else None
+            if t == ";":
+                return True
+            if t == "for" and is_slot_start(prev) and nxt is not None and (nxt == "[" or is_binder_tok(nxt)):
+                return True
+            if t == "if" and (is_slot_start(prev) or prev == "else") and nxt is not None and is_expr_start(nxt):
+                return True
+            prev = t
+        return False
+
+    def join_inline(ts: list[str]) -> str:
+        parts: list[str] = []
+        prev: str | None = None
+        prev_u = False
+        for i, t in enumerate(ts):
+            nxt = ts[i + 1] if i + 1 < len(ts) else None
+            u = t == "-" and is_unary_minus(prev)
+            if prev is not None and needs_space(prev, prev_u, t, nxt):
+                parts.append(" ")
+            parts.append(t)
+            prev = t
+            prev_u = u
+        return "".join(parts)
+
+    def inline_nodes(ns: list[tuple[Any, ...]], max_len: int = 72) -> str | None:
+        ts = collect_flat(ns)
+        if ts is None or has_disallowed_inline(ts):
+            return None
+        s = join_inline(ts)
+        return s if len(s) <= max_len else None
+
+    def is_trivia(n: tuple[Any, ...]) -> bool:
+        return n[0] in ("comment", "blank")
+
+    def first_code(ns: list[tuple[Any, ...]], start: int = 0) -> tuple[Any, ...] | None:
+        for i in range(start, len(ns)):
+            if not is_trivia(ns[i]):
+                return ns[i]
+        return None
+
+    def starts_let_nodes(ns: list[tuple[Any, ...]], start: int = 0) -> bool:
+        i = start
+        while i < len(ns) and is_trivia(ns[i]):
+            i += 1
+        if i >= len(ns):
+            return False
+        n = ns[i]
+        if n[0] == "group" and n[1] == "[":
+            return True
+        if n[0] == "atom" and is_binder_tok(n[1]):
+            fc = first_code(ns, i + 1)
+            return fc is not None and fc[0] == "atom" and fc[1] == "="
+        return False
+
+    def split_segments(sep: str, respect_let: bool, ns: list[tuple[Any, ...]]) -> list[tuple[list[tuple[Any, ...]], bool]]:
+        segs: list[tuple[list[tuple[Any, ...]], bool]] = []
+        cur_seg: list[tuple[Any, ...]] = []
+        let_depth = 0
+        slot_empty = True
+        i = 0
+        while i < len(ns):
+            n = ns[i]
+            if is_trivia(n):
+                cur_seg.append(n)
+                i += 1
+            elif n[0] == "group":
+                cur_seg.append(n)
+                slot_empty = False
+                i += 1
+            else:
+                t = n[1]
+                if t == sep and (not respect_let or let_depth == 0):
+                    if i + 1 < len(ns) and ns[i + 1][0] == "comment" and ns[i + 1][2]:
+                        cur_seg.append(ns[i + 1])
+                        i += 2
+                    else:
+                        i += 1
+                    segs.append((cur_seg, True))
+                    cur_seg = []
+                    slot_empty = True
+                else:
+                    is_let = respect_let and slot_empty and t == "let" and starts_let_nodes(ns, i + 1)
+                    is_in = respect_let and let_depth > 0 and t == "in"
+                    if is_let:
+                        let_depth += 1
+                    elif is_in:
+                        let_depth -= 1
+                    slot_empty = t in (",", ":", ";", "=") or is_in
+                    cur_seg.append(n)
+                    i += 1
+        if cur_seg:
+            segs.append((cur_seg, False))
+        return segs
+
+    def split_top_colon(ns: list[tuple[Any, ...]]) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]] | None:
+        for i, n in enumerate(ns):
+            if n[0] == "atom" and n[1] == ":":
+                fc = first_code(ns, i + 1)
+                if fc is not None and fc[0] == "atom" and fc[1] == "=":
+                    continue
+                return ns[:i], ns[i + 1 :]
+        return None
+
+    def strip_trailing_trivia(ns: list[tuple[Any, ...]]) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+        k = len(ns)
+        while k > 0 and is_trivia(ns[k - 1]):
+            k -= 1
+        return ns[:k], ns[k:]
+
+    def next_atom_after(ns: list[tuple[Any, ...]], start: int = 0) -> str | None:
+        for i in range(start, len(ns)):
+            n = ns[i]
+            if n[0] == "atom":
+                return n[1]
+            if n[0] == "group":
+                return n[1]
+        return None
+
+    lines: list[str] = []
+    cur_indent = ""
+    cur_text = ""
+    prev_tok: str | None = None
+    prev_unary = False
+
+    def flush_line() -> None:
+        nonlocal cur_indent, cur_text, prev_tok, prev_unary
+        if cur_text:
+            lines.append(cur_indent + cur_text)
+            cur_indent = ""
+            cur_text = ""
+            prev_tok = None
+            prev_unary = False
+
+    def emit_blank() -> None:
+        flush_line()
+        if lines and lines[-1] != "":
+            lines.append("")
+
+    def emit_comment(depth: int, text: str, inline: bool) -> None:
+        nonlocal cur_indent, cur_text, prev_tok, prev_unary
+        if inline and cur_text:
+            lines.append(cur_indent + cur_text + " " + text)
+            cur_indent = ""
+            cur_text = ""
+            prev_tok = None
+            prev_unary = False
+        else:
+            flush_line()
+            lines.append((" " * (4 * depth)) + text)
+
+    def push_raw_token(depth: int, tok: str, nxt: str | None) -> None:
+        nonlocal cur_indent, cur_text, prev_tok, prev_unary
+        u = tok == "-" and is_unary_minus(prev_tok)
+        if not cur_text:
+            cur_indent = " " * (4 * depth)
+            cur_text = tok
+        else:
+            sep = " " if needs_space(prev_tok or "", prev_unary, tok, nxt) else ""
+            cur_text = cur_text + sep + tok
+        prev_tok = tok
+        prev_unary = u
+
+    def push_inline_group(depth: int, open_tok: str, close_tok: str, rendered: str) -> None:
+        nonlocal cur_indent, cur_text, prev_tok, prev_unary
+        if not cur_text:
+            cur_indent = " " * (4 * depth)
+            cur_text = rendered
+        else:
+            sep = " " if needs_space(prev_tok or "", prev_unary, open_tok, None) else ""
+            cur_text = cur_text + sep + rendered
+        prev_tok = close_tok
+        prev_unary = False
+
+    def open_multi_line(depth: int, open_tok: str, children: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
+        push_raw_token(depth, open_tok, None)
+        if children and children[0][0] == "comment" and children[0][2]:
+            emit_comment(depth, children[0][1], True)
+            return children[1:]
+        flush_line()
+        return children
+
+    def emit_group_multi(depth: int, open_tok: str, close_tok: str, children: list[tuple[Any, ...]]) -> None:
+        if open_tok == "<":
+            push_raw_token(depth, "<", next_atom_after(children))
+            emit_nodes(depth, children, False, 0, True)
+            push_raw_token(depth, ">", None)
+        elif open_tok == "{":
+            inner_depth = depth + 1
+            children = open_multi_line(depth, "{", children)
+            segs = split_segments(",", False, children)
+            if len(segs) > 1:
+                emit_separated_segments(inner_depth, ",", segs)
+            else:
+                colon_split = split_top_colon(children)
+                if colon_split is not None:
+                    lhs, rhs = colon_split
+                    fc = first_code(lhs)
+                    is_string_key = fc is not None and fc[0] == "atom" and fc[1].startswith('"')
+                    if is_string_key:
+                        emit_nodes(inner_depth, children, False, 0, True)
+                    else:
+                        emit_nodes(inner_depth, lhs, False, 0, True)
+                        push_raw_token(inner_depth, ":", None)
+                        rhs_codes = [x for x in rhs if not is_trivia(x)]
+                        lead_has_comment = False
+                        for x in rhs:
+                            if not is_trivia(x):
+                                break
+                            if x[0] == "comment":
+                                lead_has_comment = True
+                        attach_opener = (
+                            not lead_has_comment
+                            and len(rhs_codes) == 1
+                            and rhs_codes[0][0] == "group"
+                            and rhs_codes[0][1] in ("{", "(", "[")
+                        )
+                        if attach_opener:
+                            emit_nodes(inner_depth, rhs, False, 0, False)
+                        elif rhs and rhs[0][0] == "comment" and rhs[0][2]:
+                            emit_comment(inner_depth, rhs[0][1], True)
+                            emit_nodes(inner_depth, rhs[1:], False, 0, True)
+                        else:
+                            flush_line()
+                            emit_nodes(inner_depth, rhs, False, 0, True)
+                else:
+                    emit_nodes(inner_depth, children, False, 0, True)
+            flush_line()
+            push_raw_token(depth, "}", None)
+        elif open_tok == "[":
+            children = open_multi_line(depth, "[", children)
+            emit_separated_segments(depth, ",", split_segments(",", False, children))
+            flush_line()
+            push_raw_token(depth, "]", None)
+        else:
+            children = open_multi_line(depth, "(", children)
+            emit_separated_segments(depth, ";", split_segments(";", True, children))
+            flush_line()
+            push_raw_token(depth, ")", None)
+
+    def emit_separated_segments(depth: int, sep: str, segs: list[tuple[list[tuple[Any, ...]], bool]]) -> None:
+        for seg_nodes, has_sep in segs:
+            core, trailing_trivia = strip_trailing_trivia(seg_nodes)
+            if not core:
+                emit_nodes(depth, trailing_trivia, False, 0, True)
+            else:
+                emit_nodes(depth, core, False, 0, True)
+                if has_sep:
+                    push_raw_token(depth, sep, None)
+                emit_nodes(depth, trailing_trivia, False, 0, False)
+                flush_line()
+
+    def emit_nodes(depth: int, ns: list[tuple[Any, ...]], let_broken: bool, let_depth: int, slot_empty: bool) -> None:
+        i = 0
+        while i < len(ns):
+            n = ns[i]
+            if n[0] == "blank":
+                emit_blank()
+                i += 1
+            elif n[0] == "comment":
+                emit_comment(depth, n[1], n[2])
+                i += 1
+            elif n[0] == "group":
+                rendered = inline_nodes([n], 72)
+                if rendered is not None:
+                    push_inline_group(depth, n[1], n[2], rendered)
+                else:
+                    emit_group_multi(depth, n[1], n[2], n[3])
+                slot_empty = False
+                i += 1
+            else:
+                t = n[1]
+                if t == ";":
+                    push_raw_token(depth, ";", None)
+                    if i + 1 < len(ns) and ns[i + 1][0] == "comment" and ns[i + 1][2]:
+                        emit_comment(depth, ns[i + 1][1], True)
+                        i += 2
+                    else:
+                        flush_line()
+                        i += 1
+                    let_broken = let_broken or let_depth > 0
+                    slot_empty = True
+                else:
+                    is_let = slot_empty and t == "let" and starts_let_nodes(ns, i + 1)
+                    is_in = let_depth > 0 and t == "in"
+                    if is_let:
+                        let_depth += 1
+                    elif is_in:
+                        let_depth -= 1
+                    push_raw_token(depth, t, next_atom_after(ns, i + 1))
+                    if is_in and let_broken and let_depth == 0:
+                        if i + 1 < len(ns) and ns[i + 1][0] == "comment" and ns[i + 1][2]:
+                            emit_comment(depth, ns[i + 1][1], True)
+                            i += 2
+                        else:
+                            flush_line()
+                            i += 1
+                        let_broken = False
+                    else:
+                        i += 1
+                    slot_empty = t in (",", ":", ";", "=") or is_in
+
+    top_segs = split_segments(";", True, tree)
+    emit_separated_segments(0, ";", top_segs)
+    flush_line()
+    return "\n".join(lines) + "\n"
+
+
 def run(
     src: str,
     globals_env: dict[str, Expr] | None = None,
@@ -1614,6 +2046,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-e", "--expr", help="Evaluate expression directly from the command line")
     ap.add_argument("--sandbox", action="store_true", help="Forbid $-variables and enforce resource budgets")
     ap.add_argument("--check-only", action="store_true", help="Check scope, stratification and finitary arguments without evaluating")
+    ap.add_argument("--fmt", action="store_true", help="Format ordinary braced .nfj source to 4 * depth stratified columns")
     ap.add_argument("--tabs", action="store_true", help="Use the native tab reader (automatic for .nfjt files)")
     ap.add_argument("--pretty", action="store_true", help="Pretty-print finitary JSON output")
     ap.add_argument("--max-steps", type=int, default=5_000, help="Step budget in --sandbox mode (default: 5000)")
@@ -1638,6 +2071,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.sandbox:
             budget = Budget(max_steps=args.max_steps, max_output_nodes=args.max_output)
         tabs = args.tabs or (args.expr is None and bool(args.file and args.file.endswith(".nfjt")))
+        if args.fmt:
+            if tabs or args.check_only or args.pretty:
+                raise SyntaxErr("--fmt cannot be combined with --tabs, .nfjt, --check-only, or --pretty")
+            sys.stdout.write(format_nfj(src, budget=budget))
+            return 0
         res = run(src, sandbox=args.sandbox, budget=budget, check_only=args.check_only, tabs=tabs)
         if args.check_only:
             print("OK")

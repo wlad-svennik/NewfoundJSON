@@ -770,5 +770,54 @@ class IntegrationTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
 
 
+    def test_braced_stratified_formatter_and_cli(self):
+        messy = (
+            'S = { -- D0\n'
+            '  $x: { -- D1\n'
+            '      $y: {\n'
+            '  $z:\n'
+            '    < <$x> {$z} > ( -- 0-shift\n'
+            '      $raw = <$y> $z;\n'
+            '      if ($raw == null) ($raw := 0);\n'
+            '      $raw\n'
+            '    )\n'
+            ' }\n'
+            '}\n'
+            '};\n'
+            '{"esc": "\\u2603\\n--", "neg": - -1, "s": [<<<S> {a: {b: a + b}}> {c: c}> 5, <<<S> {a: {b: a + b}}> {c: null}> 5]}'
+        )
+        formatted = nj.format_nfj(messy)
+        self.assertEqual(nj.format_nfj(formatted), formatted)
+        self.assertIn("S = { -- D0\n    $x: { -- D1\n        $y: {\n            $z:\n", formatted)
+        self.assertIn(
+            "            <<$x> {$z}> ( -- 0-shift\n"
+            "            $raw = <$y> $z;\n"
+            "            if ($raw == null) ($raw := 0);\n"
+            "            $raw\n"
+            "            )\n",
+            formatted,
+        )
+        self.assertIn('"\\u2603\\n--"', formatted)
+        self.assertIn("- -1", formatted)
+        self.assertEqual(
+            [(t.kind, t.text) for t in nj.lex(messy)],
+            [(t.kind, t.text) for t in nj.lex(formatted)],
+        )
+        self.assertEqual(render(formatted), {"esc": "☃\n--", "neg": 1, "s": [10, 5]})
+        self.assertEqual(self.cli("--fmt", stdin=messy).stdout, formatted)
+        self.assertIn("SyntaxErr", self.cli("--fmt", "--pretty", "-e", "1", status=1).stderr)
+
+        corpus = json.loads((ROOT / "native" / "programs.json").read_text(encoding="utf-8"))
+        corpus.extend(p.read_text(encoding="utf-8") for p in sorted((ROOT / "examples").glob("*.nfj")))
+        for src in corpus:
+            with self.subTest(src=src):
+                out = nj.format_nfj(src)
+                self.assertEqual(nj.format_nfj(out), out)
+                self.assertEqual(
+                    [(t.kind, t.text) for t in nj.lex(src)],
+                    [(t.kind, t.text) for t in nj.lex(out)],
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ from . import _checker as _c
 from . import _depth
 
 __all__ = [
-    "evaluate", "from_tabs", "paste_tabs", "reindent_tabs", "infer_depth",
+    "evaluate", "format_nfj", "from_tabs", "paste_tabs", "reindent_tabs", "infer_depth",
     "analyze", "compile", "check_size", "Plan", "Bounds", "Receipt",
     "NewfoundJSONError", "Uncertified", "BudgetExceeded", "EvaluationError", "InputError",
 ]
@@ -95,6 +95,14 @@ def infer_depth(program: str, *, max_depth: int = 6) -> int:
     if type(depth) is not int or not 0 <= depth <= max_depth:
         raise RuntimeError("invalid nfj-depth minimum")
     return depth
+
+
+def format_nfj(source: str) -> str:
+    """Format ordinary braced `.nfj` source according to the `4 * depth` stratum rule."""
+    proc = subprocess.run([_c.NATIVE, "--fmt"], input=source.encode(), capture_output=True)
+    if proc.returncode:
+        raise NewfoundJSONError(proc.stderr.decode().strip() or f"nfj exited with {proc.returncode}")
+    return proc.stdout.decode()
 
 
 def from_tabs(source: str) -> str:

@@ -1,6 +1,7 @@
 import Main
 import LayoutProof
 import Paste
+import Format
 
 namespace Native.Layout
 open Bridge NewfoundJSON.Language
@@ -74,7 +75,12 @@ end Native.Layout
 
 def report (src : String) (checkOnly pretty tabs toNFJ html : Bool)
     (toLayout : Bool := false)
-    (pasteCol : Option (Bool × Nat) := none) : IO UInt32 := do
+    (pasteCol : Option (Bool × Nat) := none)
+    (fmtOnly : Bool := false) : IO UInt32 := do
+  if fmtOnly then
+    match Native.Format.formatNfj src with
+    | .ok out => IO.print out; return 0
+    | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
   if let some (reindentOnly, col) := pasteCol then
     let res := if reindentOnly then Native.Layout.reindentTabs col src
       else Native.Layout.pasteTabs col src
@@ -93,13 +99,14 @@ def report (src : String) (checkOnly pretty tabs toNFJ html : Bool)
   | .ok s => IO.println s; return 0
   | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
 
-def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --to-nfj | --to-tabs | --tabs-html | --paste-tabs COL | --reindent-tabs COL] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--to-tabs converts a stratified ordinary program to tab layout.\n--paste-tabs COL converts or shifts a .nfj/.nfjt snippet to tab column COL.\n--reindent-tabs COL shifts leading tabs of a .nfjt snippet so its base column is COL.\n--tabs-html prints an HTML preview with highlighted tabs."
+def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --fmt | --to-nfj | --to-tabs | --tabs-html | --paste-tabs COL | --reindent-tabs COL] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--fmt formats braced .nfj source to 4 * depth stratified columns.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--to-tabs converts a stratified ordinary program to tab layout.\n--paste-tabs COL converts or shifts a .nfj/.nfjt snippet to tab column COL.\n--reindent-tabs COL shifts leading tabs of a .nfjt snippet so its base column is COL.\n--tabs-html prints an HTML preview with highlighted tabs."
 
 def main (args : List String) : IO UInt32 := do
   try
     let mut flags := args
     let mut pretty := false
     let mut checkOnly := false
+    let mut fmtOnly := false
     let mut tabs := false
     let mut toNFJ := false
     let mut html := false
@@ -109,6 +116,7 @@ def main (args : List String) : IO UInt32 := do
       match flags with
       | "--pretty"::xs => pretty := true; flags := xs
       | "--check-only"::xs => checkOnly := true; flags := xs
+      | "--fmt"::xs => fmtOnly := true; flags := xs
       | "--tabs"::xs => tabs := true; flags := xs
       | "--to-nfj"::xs => toNFJ := true; tabs := true; flags := xs
       | "--to-tabs"::xs => toLayout := true; flags := xs
@@ -127,11 +135,13 @@ def main (args : List String) : IO UInt32 := do
     if toLayout && (tabs || checkOnly || pretty) then IO.eprintln usage; return 2
     if pasteCol.isSome && (tabs || checkOnly || pretty || toLayout || toNFJ || html) then
       IO.eprintln usage; return 2
+    if fmtOnly && (tabs || checkOnly || pretty || toLayout || toNFJ || html || pasteCol.isSome) then
+      IO.eprintln usage; return 2
     match flags with
     | ["--help"] | ["-h"] => IO.println usage; return 0
     | ["--batch"] =>
-      if tabs || toLayout || pasteCol.isSome then
-        IO.eprintln "tab layout requires a complete program"; return 2
+      if tabs || toLayout || pasteCol.isSome || fmtOnly then
+        IO.eprintln "tab layout or --fmt requires a complete program"; return 2
       let stream ← IO.getStdin
       repeat
         let line ← stream.getLine
@@ -140,7 +150,7 @@ def main (args : List String) : IO UInt32 := do
         (← IO.getStdout).flush
         if status != 0 then return status
       return 0
-    | ["-e",src] | ["--expr",src] => report src checkOnly pretty tabs toNFJ html toLayout pasteCol
+    | ["-e",src] | ["--expr",src] => report src checkOnly pretty tabs toNFJ html toLayout pasteCol fmtOnly
     | [] | ["-"] =>
       let stream ← IO.getStdin
       let mut input := ""
@@ -148,10 +158,11 @@ def main (args : List String) : IO UInt32 := do
         let line ← stream.getLine
         if line.isEmpty then break
         input := input ++ line
-      report input checkOnly pretty tabs toNFJ html toLayout pasteCol
+      report input checkOnly pretty tabs toNFJ html toLayout pasteCol fmtOnly
     | [path] =>
       if path.startsWith "-" then IO.eprintln usage; return 2
-      report (← IO.FS.readFile path) checkOnly pretty (tabs || path.endsWith ".nfjt") toNFJ html toLayout pasteCol
+      if fmtOnly && path.endsWith ".nfjt" then IO.eprintln usage; return 2
+      report (← IO.FS.readFile path) checkOnly pretty (tabs || path.endsWith ".nfjt") toNFJ html toLayout pasteCol fmtOnly
     | _ => IO.eprintln usage; return 2
   catch err =>
     IO.eprintln (toString err)
