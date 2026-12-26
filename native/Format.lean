@@ -1,10 +1,10 @@
 import Main
 
 /-!
-Deterministic `4 * depth` braced stratified formatter for ordinary `.nfj` source.
-- `{` increases multiline indentation by `+4` spaces (`+1` stratum); `}` decreases by `-4`.
-- `(` / `)` and `[` / `]` add `+0` spaces when broken across lines (staying flush on the
-  active stratum column).
+Stratified formatter for ordinary `.nfj` source.
+- Signed depth counts open braces minus open angle brackets. Parentheses
+  and square brackets leave it unchanged. A line starts at four spaces per
+  positive depth. Depths at or below zero print at the left margin.
 - Compact single-line groups (`<= 72` chars and free of `;`, contextual `for`/`if`, and
   `--` comments) stay inline.
 - Preserves all `--` comments and raw JSON string/number spellings verbatim.
@@ -67,7 +67,7 @@ private def scanLineTokens (fuel : Nat) (cs : List Char) (seenCode addSemi : Boo
     | '!' :: '=' :: more =>
       scanLineTokens fuel more true addSemi (.tok "!=" :: acc)
     | c :: more =>
-      if "{}()<>[]:,;=+-*/.".contains c then
+      if "{}()<>[]:,;=+-*/".contains c then
         scanLineTokens fuel more true addSemi (.tok (String.mk [c]) :: acc)
       else if c.isDigit then
         let (numCs, tail) := takeNumber more false [c]
@@ -138,7 +138,6 @@ private def needsSpace (prev : String) (prevUnary : Bool) (curr : String)
     (next : Option String) : Bool :=
   if prev == "-" && curr.startsWith "-" then true
   else if prev == ":" && curr == "=" then false
-  else if prev == "." || curr == "." then false
   else if prevUnary then false
   else if ["{", "(", "[", "<"].contains prev then false
   else if ["}", ")", "]", ">", ",", ";"].contains curr then false
@@ -258,8 +257,8 @@ private structure Emitter where
   prevTok : Option String := none
   prevUnary : Bool := false
 
-private def indentStr (depth : Nat) : String :=
-  String.mk (List.replicate (4 * depth) ' ')
+private def indentStr (depth : Int) : String :=
+  String.mk (List.replicate (4 * depth.toNat) ' ')
 
 private def Emitter.hasCur (em : Emitter) : Bool :=
   !em.curText.isEmpty
@@ -279,7 +278,7 @@ private def Emitter.emitBlank (em : Emitter) : Emitter :=
   | [] | "" :: _ => em
   | _ => { em with linesRev := "" :: em.linesRev }
 
-private def Emitter.emitComment (em : Emitter) (depth : Nat) (text : String)
+private def Emitter.emitComment (em : Emitter) (depth : Int) (text : String)
     (inline : Bool) : Emitter :=
   if inline && em.hasCur then
     let line := em.curIndent ++ em.curText ++ " " ++ text
@@ -292,7 +291,7 @@ private def Emitter.emitComment (em : Emitter) (depth : Nat) (text : String)
     let em := em.flushLine
     { em with linesRev := (indentStr depth ++ text) :: em.linesRev }
 
-private def Emitter.pushRawToken (em : Emitter) (depth : Nat) (tok : String)
+private def Emitter.pushRawToken (em : Emitter) (depth : Int) (tok : String)
     (nextTok : Option String) : Emitter :=
   let u := tok == "-" && isUnaryMinus em.prevTok
   if !em.hasCur then
@@ -308,7 +307,7 @@ private def Emitter.pushRawToken (em : Emitter) (depth : Nat) (tok : String)
       prevTok := some tok
       prevUnary := u }
 
-private def Emitter.pushInlineGroup (em : Emitter) (depth : Nat) (openTok closeTok rendered : String) : Emitter :=
+private def Emitter.pushInlineGroup (em : Emitter) (depth : Int) (openTok closeTok rendered : String) : Emitter :=
   if !em.hasCur then
     { em with
       curIndent := indentStr depth
@@ -328,7 +327,7 @@ private def nextAtomAfter : List Node → Option String
   | .group op _ _ :: _ => some op
   | _ :: rest => nextAtomAfter rest
 
-private def openMultiLine (em : Emitter) (depth : Nat) (openTok : String)
+private def openMultiLine (em : Emitter) (depth : Int) (openTok : String)
     (children : List Node) : Emitter × List Node :=
   let em := em.pushRawToken depth openTok none
   match children with
@@ -336,11 +335,11 @@ private def openMultiLine (em : Emitter) (depth : Nat) (openTok : String)
   | _ => (em.flushLine, children)
 
 mutual
-private partial def emitGroupMulti (em : Emitter) (depth : Nat)
+private partial def emitGroupMulti (em : Emitter) (depth : Int)
     (openTok _closeTok : String) (children : List Node) : Emitter :=
   if openTok == "<" then
     let em := em.pushRawToken depth "<" (nextAtomAfter children)
-    let em := emitNodes em depth children
+    let em := emitNodes em (depth - 1) children
     em.pushRawToken depth ">" none
   else if openTok == "{" then
     let innerDepth := depth + 1
@@ -397,7 +396,7 @@ private partial def emitGroupMulti (em : Emitter) (depth : Nat)
     let em := em.flushLine
     em.pushRawToken depth ")" none
 
-private partial def emitSeparatedSegments (em : Emitter) (depth : Nat)
+private partial def emitSeparatedSegments (em : Emitter) (depth : Int)
     (sep : String) : List Segment → Emitter
   | [] => em
   | seg :: more =>
@@ -412,7 +411,7 @@ private partial def emitSeparatedSegments (em : Emitter) (depth : Nat)
         em.flushLine
     emitSeparatedSegments em depth sep more
 
-private partial def emitNodes (em : Emitter) (depth : Nat) (ns : List Node) : Emitter :=
+private partial def emitNodes (em : Emitter) (depth : Int) (ns : List Node) : Emitter :=
   match ns with
   | [] => em
   | n :: rest =>
@@ -438,17 +437,49 @@ private partial def emitNodes (em : Emitter) (depth : Nat) (ns : List Node) : Em
         emitNodes em depth rest
 end
 
-/-- Format braced `.nfj` source to canonical `4 * depth` stratified columns. -/
-def formatNfj (src : String) : Except String String := do
+private def renderSource (src : String) : String :=
   let norm := (src.replace "\r\n" "\n").replace "\r" "\n"
-  discard <| Text.parse norm
   let semiLines := Text.implicitSemiLines norm
   let raw := scanRawItems norm semiLines
   let tree := buildTree raw
   let topSegs := splitSegments ";" tree
   let em := emitSeparatedSegments {} 0 ";" topSegs
   let em := em.flushLine
-  let out := String.intercalate "\n" em.linesRev.reverse ++ "\n"
+  String.intercalate "\n" em.linesRev.reverse ++ "\n"
+
+deriving instance DecidableEq for Bridge.P
+deriving instance DecidableEq for Bridge.E
+
+/-- Reparse the result to check that formatting preserved the named program. -/
+def formatNfj (src : String) : Except String String := do
+  let original ← Text.parse src
+  let out := renderSource src
+  let formatted ← Text.parse out
+  if formatted ≠ original then throw "formatting changed the parsed program"
   return out
+
+/-- Every successful formatting preserves all global definitions and the result. -/
+theorem formatNfj_preserves_parse {src out : String} (h : formatNfj src = .ok out) :
+    Text.parse out = Text.parse src := by
+  unfold formatNfj at h
+  cases hi : Text.parse src with
+  | error => rw [hi] at h; contradiction
+  | ok input =>
+    rw [hi] at h
+    simp only [Except.bind, bind] at h
+    cases ho : Text.parse (renderSource src) with
+    | error => rw [ho] at h; contradiction
+    | ok output =>
+      rw [ho] at h
+      simp only [Except.bind, bind, pure, Except.pure] at h
+      split at h
+      · contradiction
+      · rename_i same
+        simp at same
+        subst output
+        cases h
+        exact ho
+
+#print axioms formatNfj_preserves_parse
 
 end Native.Format

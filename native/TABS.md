@@ -94,6 +94,10 @@ start at a different column at each use.
   slots. A field key labels the first line of its value. A complete **value**
   in an object is one column inside the opening brace. Its first function
   can therefore be level with the brace, as in `PROXY`.
+- Use `:=` for initial bindings and `=` for updates. Within a single column,
+  the [ordinary line-break rules](../README.md#line-breaks-and-formatting)
+  also apply to `if` and `for` blocks. A prefix call or unary minus may
+  start the result on a fresh line.
 - Parentheses and arrays preserve the column. So do `for` bodies. Use
   spaces for the extra visual indent inside a loop. A closing delimiter
   on a fresh line must align with its opener in tabs.

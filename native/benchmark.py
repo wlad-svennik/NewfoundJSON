@@ -24,7 +24,7 @@ def cases():
         text = (PY/'examples'/f'{name}.nfj').read_text(encoding='utf-8')
         assert '--' not in text
         yield name, text.replace('\n',' ').encode()+b'\n', 150
-    yield 'Church 16', (b'TWO = {$f: {$x: <$f> <$f> $x}}; '
+    yield 'Church 16', (b'TWO := {$f: {$x: <$f> <$f> $x}}; '
         b'<<<<TWO> TWO> TWO> {x: x+1}> 0\n'), 200
     yield 'Map 1000', ('<<Map> {x:x*x+3}> [' + ','.join(map(str,range(1000)))+']\n').encode(), 10
     yield 'Divide 1000', ('<<Map> {x:x/3}> [' + ','.join(map(str,range(1000)))+']\n').encode(), 10

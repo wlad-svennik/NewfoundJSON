@@ -63,7 +63,7 @@ private def scanChunks (fuel : Nat) (cs : List Char)
     | '!' :: '=' :: more =>
       scanChunks fuel more (("!=", prefixSpaces ++ "!=") :: acc)
     | c :: more =>
-      if "{}()<>[]:,;=+-*/.".contains c then
+      if "{}()<>[]:,;=+-*/".contains c then
         let tok := String.mk [c]
         scanChunks fuel more ((tok, prefixSpaces ++ tok) :: acc)
       else if c.isDigit then
@@ -235,7 +235,7 @@ def nfjToTabs (col : Nat) (src : String) : Except String String := do
       { r with chunks := r.chunks ++ [(";", ";")] }
     else
       r
-  -- Collect all remaining code tokens for exact contextual `let` / `for` lookahead.
+  -- Collect all remaining code tokens for contextual `if` / `for` lookahead.
   let mut remainingToks : List String :=
     rawLines.foldr (fun r acc => r.chunks.map Prod.fst ++ acc) []
   let mut st : ConvertState := { baseCol := (col : Int) }

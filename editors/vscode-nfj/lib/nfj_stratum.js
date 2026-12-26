@@ -6,6 +6,7 @@ const TOKEN_TYPES = [
   "nfjStratum2",
   "nfjStratum3",
   "nfjStratum4",
+  "nfjStratumNegative",
   "nfjStratumMismatch",
   "nfjLowVar",
   "nfjGlobal",
@@ -187,585 +188,225 @@ function tokenizeNfj(source) {
 }
 
 function stratumTypeForDepth(depth) {
-  if (depth < 0) return "nfjStratumMismatch";
-  return `nfjStratum${Math.min(4, depth)}`;
+  return depth < 0 ? "nfjStratumNegative" : `nfjStratum${Math.min(4, depth)}`;
 }
 
-/**
- * Scan tokens to extract a pattern starting at `idx` followed by one of `stopTexts`
- * (where `":"` only matches standalone `":"` and `":="` matches `":"` followed by `"="`).
- * Returns `{ binderTokens, endIdx, stop }` or `null`.
- */
-function matchPatternBefore(tokens, idx, stopModes) {
-  const binderTokens = [];
-  let pos = idx;
-  if (pos >= tokens.length) return null;
-
-  function parsePat() {
-    const t = tokens[pos];
-    if (!t) return false;
-    if (isBinderTok(t)) {
-      binderTokens.push(t);
-      pos += 1;
-      return true;
-    }
-    if (t.text === "[") {
-      pos += 1;
-      if (!parsePat()) return false;
-      while (pos < tokens.length && tokens[pos].text === ",") {
-        pos += 1;
-        if (!parsePat()) return false;
+// Keep each group as a single item in its parent. A nested block has its own
+// bindings and statement boundaries, including when it occurs inside an RHS.
+function groupTokens(tokens) {
+  const root = { text: "", depth: 0, items: [] };
+  const stack = [root];
+  for (const tok of tokens) {
+    const parent = stack[stack.length - 1];
+    if (CLOSERS.has(tok.text)) {
+      if (CLOSING_FOR[parent.text] === tok.text) {
+        parent.endLine = tok.line;
+        stack.pop();
       }
-      if (pos >= tokens.length || tokens[pos].text !== "]") return false;
-      pos += 1;
-      return true;
+      continue;
     }
-    return false;
+    parent.items.push(tok);
+    if (Object.hasOwn(CLOSING_FOR, tok.text)) {
+      tok.depth = parent.depth + (tok.text === "{" ? 1 : tok.text === "<" ? -1 : 0);
+      tok.items = [];
+      stack.push(tok);
+    }
   }
-
-  if (!parsePat()) return null;
-  const next = tokens[pos];
-  if (!next) return null;
-  if (stopModes.includes(":=") && next.text === ":" && tokens[pos + 1] && tokens[pos + 1].text === "=") {
-    return { binderTokens, endIdx: pos, stop: ":=" };
-  }
-  if (stopModes.includes(":") && next.text === ":" && (!tokens[pos + 1] || tokens[pos + 1].text !== "=")) {
-    return { binderTokens, endIdx: pos, stop: ":" };
-  }
-  if (stopModes.includes("=") && next.text === "=") {
-    return { binderTokens, endIdx: pos, stop: "=" };
-  }
-  if (stopModes.includes("in") && next.text === "in") {
-    return { binderTokens, endIdx: pos, stop: "in" };
-  }
-  return null;
+  return root;
 }
 
-function countTrailingDotFields(tokens, idx) {
-  let count = 0;
-  let k = idx + 1;
-  while (
-    k + 1 < tokens.length &&
-    tokens[k].text === "." &&
-    ["lower", "upper", "bool", "null"].includes(tokens[k + 1].kind)
-  ) {
-    count += 1;
-    k += 2;
+// Compute expression boundaries, not values or precedence. A prefix and a
+// binary operator both need an operand. A grouped operand is already one item.
+// At a statement boundary, '-' and '<' on the next line start a new expression.
+// Inside an iterator or a condition a newline has no such significance.
+function expressionEnds(items) {
+  const free = [];
+  const stmt = [];
+  const conditional = [];
+  for (let i = items.length - 1; i >= 0; --i) {
+    const t = items[i];
+    if (!isExprStartTok(t)) continue;
+    if (t.text === "-" || t.text === "<") {
+      free[i] = free[i + 1];
+      stmt[i] = stmt[i + 1];
+      continue;
+    }
+    let end = i + 1;
+    if (t.text === "if") {
+      const then = free[i + 1];
+      if (items[then]?.text === "(" && items[then + 1]?.text === "else") {
+        const otherwise = then + 2;
+        const tail = items[otherwise]?.text === "(" ? otherwise + 1 : conditional[otherwise];
+        if (tail !== undefined) {
+          end = conditional[i] = tail;
+        }
+      }
+    }
+    const op = items[end];
+    free[i] = stmt[i] = end;
+    if (!op || !["+", "-", "*", "/", "==", "!=", "<"].includes(op.text)) continue;
+    free[i] = free[end + 1];
+    const last = items[end - 1];
+    if ((op.text === "-" || op.text === "<") && op.line > (last.endLine ?? last.line)) continue;
+    stmt[i] = stmt[end + 1];
   }
-  return count;
+  return { free, stmt };
 }
 
-/**
- * Single-pass stratum & scope analysis for ordinary braced `.nfj`:
- * - Tracks `{`/`}` (`+1`/`-1`) and `<`/`>` (`-1`/`+1`) outside strings/comments.
- * - Colors `$high` binders/uses by stratum depth (`D0`-`D4`), distinguishes `low`
- *   and `UPPER` globals/built-ins, and flags `$high` stratum mismatches immediately.
- * - Collects multi-line `( ... )` spans for `0`-shift visual rail decorations.
- */
+// Destructuring patterns are visited once, in source order. Keep this
+// iterative so deep arrays in a document can't exhaust the JS call stack.
+function patternLeaves(pattern) {
+  const todo = [pattern];
+  const names = [];
+  while (todo.length) {
+    const t = todo.pop();
+    if (isBinderTok(t)) names.push(t);
+    else if (t?.text === "[") {
+      for (let i = t.items.length - 1; i >= 0; --i) {
+        if (t.items[i].text !== ",") todo.push(t.items[i]);
+      }
+    } else return null;
+  }
+  return names;
+}
+
 function analyzeNfjStrata(source) {
-  const tokens = tokenizeNfj(source);
+  const root = groupTokens(tokenizeNfj(source));
   const semanticTokens = [];
   const diagnostics = [];
   const multilineParenBlocks = [];
-
-  // Per-name stack of `{ isStrat, depth }` bindings.
   const env = new Map();
   const shadowedGlobals = new Set();
 
-  function pushBinding(tok, depth, frameNames, modMask) {
-    if (frameNames.has(tok.text)) {
-      diagnostics.push({
-        line: tok.line,
-        character: tok.character,
-        length: tok.length,
-        message: `duplicate binder '${tok.text}'`,
-      });
-    } else {
-      frameNames.add(tok.text);
-    }
-    const isStrat = tok.kind === "strat";
-    const typeName = isStrat ? stratumTypeForDepth(depth) : "nfjLowVar";
-    if (isStrat && depth < 0) {
-      diagnostics.push({
-        line: tok.line,
-        character: tok.character,
-        length: tok.length,
-        message: `stratified binder '${tok.text}' cannot be introduced at negative stratum (${depth})`,
-      });
-    }
-    semanticTokens.push({
-      line: tok.line,
-      character: tok.character,
-      length: tok.length,
-      tokenType: typeName,
-      typeIndex: TYPE_INDEX[typeName],
-      modifiers: modMask,
-    });
-    return { name: tok.text, isStrat, depth };
+  function mark(tok, tokenType, modifiers = 0) {
+    const { line, character, length } = tok;
+    semanticTokens.push({ line, character, length, tokenType, typeIndex: TYPE_INDEX[tokenType], modifiers });
   }
 
-  function activateBindings(entries, scopeList) {
-    for (const entry of entries) {
-      if (!env.has(entry.name)) env.set(entry.name, []);
-      env.get(entry.name).push(entry);
-      scopeList.push(entry.name);
+  function error(tok, message) {
+    const { line, character, length } = tok;
+    diagnostics.push({ line, character, length, message });
+  }
+
+  function use(tok, depth, modifiers = 0) {
+    if (tok.kind !== "strat") {
+      mark(tok, "nfjLowVar", modifiers);
+      return;
+    }
+    const bound = env.get(tok.text)?.at(-1);
+    if (bound === undefined) {
+      error(tok, `unbound stratified variable '${tok.text}'`);
+    } else if (bound !== depth) {
+      error(tok, `stratification clash on '${tok.text}' (bound at D${bound}, used at D${depth})`);
+    }
+    mark(tok, bound === depth ? stratumTypeForDepth(depth) : "nfjStratumMismatch", modifiers);
+  }
+
+  function declare(names, depth, modifiers) {
+    const seen = new Set();
+    for (const tok of names) {
+      if (seen.has(tok.text)) error(tok, `duplicate binder '${tok.text}'`);
+      seen.add(tok.text);
+      mark(tok, tok.kind === "strat" ? stratumTypeForDepth(depth) : "nfjLowVar", modifiers);
     }
   }
 
-  function popScopeList(scopeList) {
-    for (let j = scopeList.length - 1; j >= 0; j -= 1) {
-      const stack = env.get(scopeList[j]);
-      if (stack && stack.length > 0) stack.pop();
-    }
-    scopeList.length = 0;
-  }
-
-  const bracketStack = [];
-  const topActiveNames = [];
-  let pendingForBinders = null;
-  let pendingBlockBinders = null;
-  let pendingTopGlobal = null;
-  let depth = 0;
-  let slotEmpty = true;
-  const declaredTokenIndices = new Set();
-  const modifiedTokenIndices = new Set();
-
-  function activeScopeNames() {
-    if (bracketStack.length === 0) return topActiveNames;
-    return bracketStack[bracketStack.length - 1].activeNames;
-  }
-
-  function inBlockContainer() {
-    if (bracketStack.length === 0) return true;
-    const top = bracketStack[bracketStack.length - 1];
-    return top.open === "(" || (top.open === "{" && top.isBlockBody);
-  }
-
-  function isBuiltinInfixAt(idx) {
-    return (
-      idx + 2 < tokens.length &&
-      tokens[idx].text === "<" &&
-      tokens[idx + 1].kind === "upper" &&
-      ["Or", "And", "Merge", "LT", "GT", "LE", "GE"].includes(tokens[idx + 1].text) &&
-      tokens[idx + 2].text === ">"
-    );
-  }
-
-  function scanStepPatternAt(startIdx) {
-    const pat = matchPatternBefore(tokens, startIdx, [":=", "="]);
-    if (!pat) return;
-    if (pat.stop === ":=") {
-      const seen = new Set();
-      const entries = [];
-      for (const bTok of pat.binderTokens) {
-        for (let idx = startIdx; idx < pat.endIdx; idx += 1) {
-          if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-        }
-        entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration));
-      }
-      pendingBlockBinders = {
-        bracketDepth: bracketStack.length,
-        afterAssignIdx: pat.endIdx + 2,
-        entries,
-      };
-    } else {
-      for (const bTok of pat.binderTokens) {
-        for (let idx = startIdx; idx < pat.endIdx; idx += 1) {
-          if (tokens[idx] === bTok) modifiedTokenIndices.add(idx);
-        }
-      }
+  function activate(frame, names) {
+    for (const tok of names) {
+      if (tok.kind === "upper") shadowedGlobals.add(tok.text);
+      if (tok.kind !== "strat") continue;
+      if (!env.has(tok.text)) env.set(tok.text, []);
+      env.get(tok.text).push(frame.depth);
+      frame.active.push(tok.text);
     }
   }
 
-  // Check for top-level `pat := rhs` at index 0.
-  scanStepPatternAt(0);
-
-  for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i];
-    const prev = i > 0 ? tokens[i - 1] : null;
-    const next = i + 1 < tokens.length ? tokens[i + 1] : null;
-
-    // Handle implicit newline statement boundaries in block containers & top-level defs.
-    if (prev && tok.line > prev.line) {
-      const isCont =
-        ["+", "*", "/", "==", "!=", ".", ";", ")", "}", "]", ","].includes(tok.text) ||
-        isBuiltinInfixAt(i);
-      if (!isCont && !["(", "[", "{", "<", ":", "="].includes(prev.text)) {
-        if (bracketStack.length === 0 && pendingTopGlobal) {
-          shadowedGlobals.add(pendingTopGlobal);
-          pendingTopGlobal = null;
-          slotEmpty = true;
-        }
-        if (inBlockContainer()) {
-          if (
-            pendingBlockBinders &&
-            pendingBlockBinders.bracketDepth === bracketStack.length &&
-            i > pendingBlockBinders.afterAssignIdx
-          ) {
-            activateBindings(pendingBlockBinders.entries, activeScopeNames());
-            pendingBlockBinders = null;
-          }
-          slotEmpty = true;
-          scanStepPatternAt(i);
-        }
-      }
+  function enter(group) {
+    const frame = {
+      ...group, index: 0, active: [], pending: null,
+      block: group === root || group.text === "{" || group.text === "(",
+    };
+    if (group.loopNames) activate(frame, group.loopNames);
+    if (group.text === "(" && group.endLine > group.line) {
+      multilineParenBlocks.push({ startLine: group.line, endLine: group.endLine, depth: group.depth });
     }
+    return frame;
+  }
 
-    // Top-level global definition `UPPER := rhs`
-    if (
-      bracketStack.length === 0 &&
-      slotEmpty &&
-      tok.kind === "upper" &&
-      next &&
-      next.text === ":" &&
-      tokens[i + 2] &&
-      tokens[i + 2].text === "="
-    ) {
-      semanticTokens.push({
-        line: tok.line,
-        character: tok.character,
-        length: tok.length,
-        tokenType: "nfjGlobal",
-        typeIndex: TYPE_INDEX.nfjGlobal,
-        modifiers: MOD_BIT.declaration | MOD_BIT.readonly,
-      });
-      pendingTopGlobal = tok.text;
-      slotEmpty = false;
+  const stack = [enter(root)];
+  while (stack.length) {
+    const frame = stack[stack.length - 1];
+    const { items, depth, index: i } = frame;
+    if (i >= items.length) {
+      for (const name of frame.active) env.get(name).pop();
+      stack.pop();
       continue;
     }
-
-    // Postfix `.field` property token is a string key, not a variable reference.
-    if (prev && prev.text === "." && ["lower", "upper", "bool", "null"].includes(tok.kind)) {
-      slotEmpty = false;
-      continue;
+    // A declaration does not scope over its own RHS. Defer shadowing until
+    // that expression ends, even when it contains another block or lambda.
+    if (frame.pending && i === frame.pending.end) {
+      activate(frame, frame.pending.names);
+      frame.pending = null;
     }
+    const t = items[i];
+    const next = items[i + 1];
+    const after = items[i + 2];
+    frame.index++;
 
-    // Already processed as part of a pre-scanned binder pattern.
-    if (declaredTokenIndices.has(i)) {
-      slotEmpty = false;
-      continue;
-    }
-
-    if (modifiedTokenIndices.has(i)) {
-      const effectiveDepth = depth - countTrailingDotFields(tokens, i);
-      if (tok.kind === "strat") {
-        const stack = env.get(tok.text);
-        const bound = stack && stack.length > 0 ? stack[stack.length - 1] : null;
-        if (!bound) {
-          diagnostics.push({
-            line: tok.line,
-            character: tok.character,
-            length: tok.length,
-            message: `unbound stratified variable '${tok.text}'`,
-          });
-          semanticTokens.push({
-            line: tok.line,
-            character: tok.character,
-            length: tok.length,
-            tokenType: "nfjStratumMismatch",
-            typeIndex: TYPE_INDEX.nfjStratumMismatch,
-            modifiers: MOD_BIT.modification,
-          });
-        } else if (bound.depth !== effectiveDepth) {
-          diagnostics.push({
-            line: tok.line,
-            character: tok.character,
-            length: tok.length,
-            message: `stratification clash on '${tok.text}' (bound at D${bound.depth}, used at D${effectiveDepth})`,
-          });
-          semanticTokens.push({
-            line: tok.line,
-            character: tok.character,
-            length: tok.length,
-            tokenType: "nfjStratumMismatch",
-            typeIndex: TYPE_INDEX.nfjStratumMismatch,
-            modifiers: MOD_BIT.modification,
-          });
-        } else {
-          const tName = stratumTypeForDepth(effectiveDepth);
-          semanticTokens.push({
-            line: tok.line,
-            character: tok.character,
-            length: tok.length,
-            tokenType: tName,
-            typeIndex: TYPE_INDEX[tName],
-            modifiers: MOD_BIT.modification,
-          });
-        }
-      } else {
-        semanticTokens.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          tokenType: "nfjLowVar",
-          typeIndex: TYPE_INDEX.nfjLowVar,
-          modifiers: MOD_BIT.modification,
-        });
-      }
-      slotEmpty = false;
-      continue;
-    }
-
-    // Openers `{`, `(`, `[`, `<`
-    if (Object.prototype.hasOwnProperty.call(CLOSING_FOR, tok.text)) {
-      const openDepth = depth;
-      if (tok.text === "{") depth += 1;
-      else if (tok.text === "<") depth -= 1;
-
-      const frame = {
-        open: tok.text,
-        close: CLOSING_FOR[tok.text],
-        openLine: tok.line,
-        openChar: tok.character,
-        openDepth,
-        innerDepth: depth,
-        activeNames: [],
-        isBlockBody: false,
-      };
-      bracketStack.push(frame);
-
-      if (tok.text === "(" && pendingForBinders && pendingForBinders.bracketDepth === bracketStack.length - 1) {
-        activateBindings(pendingForBinders.entries, frame.activeNames);
-        pendingForBinders = null;
-      }
-
-      // Check for lambda `{ pat: body }` or promotion `{ steps... }` immediately at `{`
-      if (tok.text === "{") {
-        const pat = matchPatternBefore(tokens, i + 1, [":"]);
-        if (pat) {
-          const seen = new Set();
-          const entries = [];
-          for (const bTok of pat.binderTokens) {
-            for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-              if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-            }
-            entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
-          }
-          activateBindings(entries, frame.activeNames);
-          frame.isBlockBody = true;
-          scanStepPatternAt(pat.endIdx + 1);
-        } else {
-          const isStringField =
-            next &&
-            next.kind === "string" &&
-            tokens[i + 2] &&
-            tokens[i + 2].text === ":" &&
-            (!tokens[i + 3] || tokens[i + 3].text !== "=");
-          if (!isStringField && (!next || next.text !== "}")) {
-            frame.isBlockBody = true;
-            scanStepPatternAt(i + 1);
-          }
-        }
-      }
-
-      // Check for block step `pat := rhs` or `pat = rhs` immediately after `(`
-      if (tok.text === "(") {
-        scanStepPatternAt(i + 1);
-      }
-
-      slotEmpty = true;
-      continue;
-    }
-
-    // Closers `}`, `)`, `]`, `>`
-    if (CLOSERS.has(tok.text)) {
-      if (pendingBlockBinders && pendingBlockBinders.bracketDepth >= bracketStack.length) {
-        pendingBlockBinders = null;
-      }
-      if (bracketStack.length > 0 && bracketStack[bracketStack.length - 1].close === tok.text) {
-        const frame = bracketStack.pop();
-        popScopeList(frame.activeNames);
-        if (frame.open === "(" && tok.line > frame.openLine) {
-          multilineParenBlocks.push({
-            startLine: frame.openLine,
-            endLine: tok.line,
-            depth: frame.openDepth,
-          });
-        }
-        depth = frame.openDepth;
-      } else {
-        if (tok.text === "}") depth -= 1;
-        else if (tok.text === ">") depth += 1;
-      }
-      slotEmpty = false;
-      continue;
-    }
-
-    // Comma `,`: inside `{...}`, may precede fallback `pat: body`.
-    if (tok.text === ",") {
-      if (bracketStack.length > 0 && bracketStack[bracketStack.length - 1].open === "{") {
-        const frame = bracketStack[bracketStack.length - 1];
-        const pat = matchPatternBefore(tokens, i + 1, [":"]);
-        if (pat) {
-          const seen = new Set();
-          const entries = [];
-          for (const bTok of pat.binderTokens) {
-            for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-              if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-            }
-            entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
-          }
-          activateBindings(entries, frame.activeNames);
-          frame.isBlockBody = true;
-          scanStepPatternAt(pat.endIdx + 1);
-        }
-      }
-      slotEmpty = true;
-      continue;
-    }
-
-    // Semicolon `;`
-    if (tok.text === ";") {
-      if (bracketStack.length === 0 && pendingTopGlobal) {
-        shadowedGlobals.add(pendingTopGlobal);
-        pendingTopGlobal = null;
-      }
-
-      if (inBlockContainer()) {
-        if (pendingBlockBinders && pendingBlockBinders.bracketDepth === bracketStack.length) {
-          activateBindings(pendingBlockBinders.entries, activeScopeNames());
-          pendingBlockBinders = null;
-        }
-        scanStepPatternAt(i + 1);
-      }
-
-      slotEmpty = true;
-      continue;
-    }
-
-    // Contextual `in` in `for pat in iter`
-    if (tok.text === "in") {
-      if (pendingForBinders && pendingForBinders.awaitingIn && pendingForBinders.bracketDepth === bracketStack.length) {
-        pendingForBinders.awaitingIn = false;
-        slotEmpty = true;
+    if (frame.block && t.text === "for" && after?.text === "in") {
+      const names = patternLeaves(next);
+      if (names) {
+        declare(names, depth, MOD_BIT.declaration | MOD_BIT.readonly);
+        frame.ends ??= expressionEnds(items);
+        const body = items[frame.ends.free[i + 3]];
+        if (body?.text === "(") body.loopNames = names;
+        frame.index = i + 3;
         continue;
       }
     }
 
-    // Contextual `for pat in iter ( body )` inside block containers
-    if (slotEmpty && tok.text === "for" && inBlockContainer()) {
-      const pat = matchPatternBefore(tokens, i + 1, ["in"]);
-      if (pat) {
-        const seen = new Set();
-        const entries = [];
-        for (const bTok of pat.binderTokens) {
-          for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-            if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-          }
-          entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
+    const binding = next?.text === ":" && after?.text === "=";
+    if (frame.block && (binding || next?.text === "=")) {
+      const global = depth === 0 && stack.length === 1 && t.kind === "upper" && binding;
+      const names = global ? [t] : patternLeaves(t);
+      if (names) {
+        if (binding) {
+          if (global) mark(t, "nfjGlobal", MOD_BIT.declaration | MOD_BIT.readonly);
+          else declare(names, depth, MOD_BIT.declaration);
+          frame.ends ??= expressionEnds(items);
+          frame.pending = { end: frame.ends.stmt[i + 3], names };
+          frame.index = i + 3;
+        } else {
+          for (const tok of names) use(tok, depth, MOD_BIT.modification);
+          frame.index = i + 2;
         }
-        pendingForBinders = {
-          bracketDepth: bracketStack.length,
-          awaitingIn: true,
-          entries,
-        };
-        slotEmpty = false;
         continue;
       }
     }
 
-    // Contextual `if` / `else` keywords
-    if (
-      tok.text === "if" &&
-      (slotEmpty || (prev && prev.text === "else")) &&
-      isExprStartTok(next)
-    ) {
-      slotEmpty = true;
-      continue;
-    }
-    if (tok.text === "else" && prev && prev.text === ")") {
-      slotEmpty = true;
-      continue;
-    }
-
-    // Variable & global uses
-    if (tok.kind === "upper") {
-      const isBuiltin = BUILTINS.has(tok.text) && !shadowedGlobals.has(tok.text);
-      const tName = isBuiltin ? "nfjBuiltin" : "nfjGlobal";
-      semanticTokens.push({
-        line: tok.line,
-        character: tok.character,
-        length: tok.length,
-        tokenType: tName,
-        typeIndex: TYPE_INDEX[tName],
-        modifiers: 0,
-      });
-      slotEmpty = false;
-      continue;
-    }
-
-    if (tok.kind === "strat") {
-      const effectiveDepth = depth - countTrailingDotFields(tokens, i);
-      const stack = env.get(tok.text);
-      const bound = stack && stack.length > 0 ? stack[stack.length - 1] : null;
-      if (!bound) {
-        diagnostics.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          message: `unbound stratified variable '${tok.text}'`,
-        });
-        semanticTokens.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          tokenType: "nfjStratumMismatch",
-          typeIndex: TYPE_INDEX.nfjStratumMismatch,
-          modifiers: 0,
-        });
-      } else if (bound.depth !== effectiveDepth) {
-        diagnostics.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          message: `stratification clash on '${tok.text}' (bound at D${bound.depth}, used at D${effectiveDepth})`,
-        });
-        semanticTokens.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          tokenType: "nfjStratumMismatch",
-          typeIndex: TYPE_INDEX.nfjStratumMismatch,
-          modifiers: 0,
-        });
-      } else {
-        const tName = stratumTypeForDepth(effectiveDepth);
-        semanticTokens.push({
-          line: tok.line,
-          character: tok.character,
-          length: tok.length,
-          tokenType: tName,
-          typeIndex: TYPE_INDEX[tName],
-          modifiers: 0,
-        });
+    if (frame.text === "{" && next?.text === ":" && (i === 0 || items[i - 1].text === ",")) {
+      const names = patternLeaves(t);
+      if (names) {
+        declare(names, depth, MOD_BIT.declaration | MOD_BIT.readonly);
+        activate(frame, names);
+        frame.index = i + 2;
+        continue;
       }
-      slotEmpty = false;
-      continue;
     }
 
-    if (tok.kind === "lower") {
-      semanticTokens.push({
-        line: tok.line,
-        character: tok.character,
-        length: tok.length,
-        tokenType: "nfjLowVar",
-        typeIndex: TYPE_INDEX.nfjLowVar,
-        modifiers: 0,
-      });
-      slotEmpty = false;
+    if (t.items) {
+      stack.push(enter(t));
+    } else if (t.kind === "upper") {
+      mark(t, BUILTINS.has(t.text) && !shadowedGlobals.has(t.text) ? "nfjBuiltin" : "nfjGlobal");
+    } else if (t.text === "if" && isExprStartTok(next)) {
       continue;
+    } else if (t.text === "else" && items[i - 1]?.text === "(") {
+      continue;
+    } else if (isBinderTok(t)) {
+      use(t, depth);
     }
-
-    slotEmpty = [":", "="].includes(tok.text);
   }
-
-  semanticTokens.sort((a, b) => (a.line !== b.line ? a.line - b.line : a.character - b.character));
-
-  return {
-    semanticTokens,
-    diagnostics,
-    multilineParenBlocks,
-  };
+  return { semanticTokens, diagnostics, multilineParenBlocks };
 }
 
 module.exports = {

@@ -99,7 +99,7 @@ def report (src : String) (checkOnly pretty tabs toNFJ html : Bool)
   | .ok s => IO.println s; return 0
   | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
 
-def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --fmt | --to-nfj | --to-tabs | --tabs-html | --paste-tabs COL | --reindent-tabs COL] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--fmt formats braced .nfj source to 4 * depth stratified columns.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--to-tabs converts a stratified ordinary program to tab layout.\n--paste-tabs COL converts or shifts a .nfj/.nfjt snippet to tab column COL.\n--reindent-tabs COL shifts leading tabs of a .nfjt snippet so its base column is COL.\n--tabs-html prints an HTML preview with highlighted tabs."
+def usage := "NewfoundJSON (native)\nnfj [--tabs] [--pretty | --check-only | --fmt | --to-nfj | --to-tabs | --tabs-html | --paste-tabs COL | --reindent-tabs COL] [file | -e expression | --batch]\nWithout a file, reads stdin. Batch reads one ordinary program per line.\n--fmt formats braced .nfj source with four spaces per positive depth.\n--tabs or a .nfjt file selects tab layout. --to-nfj translates layout without evaluation.\n--to-tabs converts a stratified ordinary program to tab layout.\n--paste-tabs COL converts or shifts a .nfj/.nfjt snippet to tab column COL.\n--reindent-tabs COL shifts leading tabs of a .nfjt snippet so its base column is COL.\n--tabs-html prints an HTML preview with highlighted tabs."
 
 def main (args : List String) : IO UInt32 := do
   try

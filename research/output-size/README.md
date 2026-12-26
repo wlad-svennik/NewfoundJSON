@@ -423,11 +423,16 @@ A field named `💡` uses two Unicode escapes in the native output.
 ## Supported transformations
 
 The symbolic evaluator handles literal data, arrays, records, globals,
-literal and dynamic lookups (including `.field`), local `:=` bindings and `=` updates, lambdas and applications with
+literal and dynamic lookups, local `:=` bindings and `=` updates, lambdas and applications with
 low or high binders. It supports direct `<<Map> f> xs` and `<<Filter> p> xs` over bounded arrays,
 nested maps, [bounded folds](#bounded-left-fold), short-circuit `<And>` and `<Or>`, and `<If> [condition, yes, no]` (including `if` / `else` expressions and block update steps). The condition need not be
 analysable for byte-only plans. Only its two possible output branches affect the byte bound.
 An array of length at most n is analysed using one symbolic item.
+
+When the final expression is an `If`, the checker takes the larger of the
+two complete output bounds. For example, `<If> [INPUT, [1000, 0], [0, 1000]]`
+needs nine bytes for either Boolean input. For intermediate tuples the
+checker bounds each position separately so a later binding can unpack it.
 
 The [sensor example](examples/07-sensors/transform.nfj) passes a formatter
 as a higher-order argument and reuses the resulting closure. The tests

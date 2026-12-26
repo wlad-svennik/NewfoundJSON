@@ -52,6 +52,20 @@ class PythonApiTests(unittest.TestCase):
         with self.assertRaises(nfj.Uncertified):
             nfj.analyze(MAP, ROWS, max_work=-1)
 
+    def test_final_branch_bounds_whole_arrays(self):
+        src = "<If> [INPUT, [1000, 0], [0, 1000]]"
+        schema = {"type": "boolean"}
+        self.assertEqual(nfj.check_size(src, schema), 9)
+        with nfj.compile(src, schema, max_output_bytes=9) as plan:
+            for flag, expected in [(True, [1000, 0]), (False, [0, 1000])]:
+                r = plan.measure(flag)
+                self.assertEqual((r.value, r.output_bytes), (expected, 9))
+        with self.assertRaises(nfj.BudgetExceeded):
+            nfj.compile(src, schema, max_output_bytes=8)
+        # An intermediate branch must still expose the individual integer slots.
+        with nfj.compile("[a, b] := " + src + "; a + b", schema) as plan:
+            self.assertEqual([plan.run(x) for x in (True, False)], [1000, 1000])
+
     def test_short_circuit_logic_and_tuple_unpacking(self):
         pred = "<<Filter> {x: (x <GT> 0) <And> (x <LT> 100)}> INPUT"
         with nfj.compile(pred, ROWS) as plan:
@@ -98,7 +112,7 @@ class PythonApiTests(unittest.TestCase):
             "required": ["port", "tls"],
             "properties": {"port": INT, "tls": {"type": "boolean"}},
         }
-        surface_prog = '{"port": if INPUT.tls (INPUT.port) else (80)}'
+        surface_prog = '{"port": if <INPUT> "tls" (<INPUT> "port") else (80)}'
         with nfj.compile(surface_prog, obj_schema) as plan:
             self.assertEqual(plan.run({"port": 443, "tls": True}), {"port": 443})
             self.assertEqual(plan.run({"port": 443, "tls": False}), {"port": 80})

@@ -229,6 +229,26 @@ class LetTests(unittest.TestCase):
         self.assertIn("A := 10; -- ten\n", formatted)
         self.assertEqual(render(formatted), [-51, True])
 
+    def test_step_boundaries_before_calls_and_negation(self):
+        for source, expected in (
+            ("x := 1\n<LT> [x,2]", True),
+            ("X := 1 -- comment\n<LT> [X,2]", True),
+            ('cfg := {"port":80}\n<Merge> [cfg,{"tls":true}]', {"port":80,"tls":True}),
+            ("x := 10\n-x", -10),
+            ("x := 10 -\n2\nx", 8),
+            ("x := 10\n+ 2\nx", 12),
+            ("x := (10\n- 2)\nx", 8),
+            ("x := 0; if true (x = 3\n+ 1) else (x = 0)\n-x", -4),
+            ("x := 0; if false () else (x = 3)\n-x", -3),
+            ("x := 0; if true (x = 1) else (x = 2)\n<LT> [x,2]", True),
+            ('<if true ({"k": 42}) else ({"k": 1})\n> "k"', 42),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(render(source), expected)
+                formatted = nj.format_nfj(source)
+                self.assertEqual(render(formatted), expected)
+                self.assertEqual(nj.format_nfj(formatted), formatted)
+
     def test_binding_errors_are_static(self):
         for src in (
             "x:=x; x", "x:=y; y:=1; x", "[x,y]:=[1,x]; y",
@@ -848,8 +868,8 @@ class IntegrationTests(unittest.TestCase):
                 )
 
 
-    def test_expression_if_and_postfix_dot_lookup(self):
-        # 1. Expression-position `if ... else ...` with `else if` chaining and lazy branches.
+    def test_expression_if_and_explicit_lookup(self):
+        # Expression-position `if ... else ...` with `else if` chaining and lazy branches.
         self.assertEqual(render("if true (10) else (1 / 0)"), 10)
         self.assertEqual(render("if false (1 / 0) else (20)"), 20)
         self.assertEqual(
@@ -871,9 +891,9 @@ class IntegrationTests(unittest.TestCase):
         )
         # Contextual compatibility for variables named `if` and `else`.
         self.assertEqual(render("if := 10; else := 3; [if, else, if - (else), if <GT> else]"), [10, 3, 7, True])
-        self.assertEqual(render('if := {"else": 99}; if.else'), 99)
+        self.assertEqual(render('if := {"else": 99}; <if> "else"'), 99)
 
-        # 2. Safe JSON postfix dot-lookup (`m.net.port`).
+        # Lookups are applications, including nested keys and computed objects.
         overlay = """
         BASE_SVC := {
             "replicas": 1,
@@ -883,12 +903,12 @@ class IntegrationTests(unittest.TestCase):
         OVERRIDE := {"net": {"port": 443, "tls": true}};
         m := BASE_SVC <Merge> OVERRIDE;
         {
-            "secure": m.net.tls <And> (m.net.port == 443 <Or> m.net.port == 8443),
-            "rate": if <Not> m.features.canary (5000) else (250),
-            "neg_port": -m.net.port,
-            "inline": (BASE_SVC <Merge> OVERRIDE).net.host,
-            "if_dot": if true ({"port": 80}) else ({"port": 81}).port,
-            "special_keys": [m.features.true, m.features.Map, m.features.null],
+            "secure": <<m> "net"> "tls" <And> (<<m> "net"> "port" == 443 <Or> <<m> "net"> "port" == 8443),
+            "rate": if <Not> <<m> "features"> "canary" (5000) else (250),
+            "neg_port": -<<m> "net"> "port",
+            "inline": <<(BASE_SVC <Merge> OVERRIDE)> "net"> "host",
+            "choice": <if true ({"port": 80}) else ({"port": 81})> "port",
+            "special_keys": [<<m> "features"> "true", <<m> "features"> "Map", <<m> "features"> "null"],
             "float_safe": 1.5 + 0.25
         }
         """
@@ -899,7 +919,7 @@ class IntegrationTests(unittest.TestCase):
                 "rate": 5000,
                 "neg_port": -443,
                 "inline": "0.0.0.0",
-                "if_dot": 80,
+                "choice": 80,
                 "special_keys": ["kw", "upper", "nil"],
                 "float_safe": 1.75,
             },
@@ -908,20 +928,26 @@ class IntegrationTests(unittest.TestCase):
         # Works at any depth for `low` variables, `UPPER` globals, and pure JSON objects,
         # while `$high` visits `e` at `depth - 1` (just like `<$m> "k"`).
         self.assertEqual(
-            render('G := {"k": 7}; <<{x: {y: [G.k, x.k, y.k]}}> {"k": 8}> {"k": 9}'),
+            render('G := {"k": 7}; <<{x: {y: [<G> "k", <x> "k", <y> "k"]}}> {"k": 8}> {"k": 9}'),
             [7, 8, 9],
         )
-        self.assertEqual(render('<{$m: {"v": $m.k}}> {"k": 42}'), {"v": 42})
+        self.assertEqual(render('<{$m: {"v": <$m> "k"}}> {"k": 42}'), {"v": 42})
         with self.assertRaises(nj.StratErr):
-            nj.run("{$m: $m.k}", check_only=True)
+            nj.run('{$m: <$m> "k"}', check_only=True)
 
-        # Malformed expression `if` and postfix `.field` rejections.
+        # Malformed conditionals and implicit field access are syntax errors.
         for bad in (
             "if true (1)",
             "if true 1 else (2)",
             "if true (1) else 2",
             "(x := 0; if true (x = 1))",
             "(x := 0; if true (x = 1) else (x = 2))",
+            'm := {"port": 443}; m.port',
+            'G := {"k": 1}; G.k',
+            '{$x: $x.a}',
+            '{$x: ($x).a}',
+            'if true (42) else (1 .bad)',
+            '{"a": 1}.a',
             "m.",
             "m.1",
             "m.$x",
@@ -932,10 +958,10 @@ class IntegrationTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(nj.SyntaxErr):
                 nj.run(bad, check_only=True)
 
-        # Formatter preserves `.field` and expression `if` idempotently.
+        # Formatting preserves the explicit lookups.
         fmt_out = nj.format_nfj(overlay)
         self.assertEqual(nj.format_nfj(fmt_out), fmt_out)
-        self.assertIn("m.net.port == 443", fmt_out)
+        self.assertIn('<<m> "net"> "port" == 443', fmt_out)
 
 
 if __name__ == "__main__":

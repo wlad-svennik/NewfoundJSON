@@ -91,12 +91,16 @@ async function formatNfjDocumentText(doc) {
   return res;
 }
 
-async function checkDocument(doc, diagnostics, notifySuccess) {
+// Editor suggestions apply only until the CLI has accepted that exact text.
+const checkedVersions = new WeakMap();
+
+async function checkDocument(doc, diagnostics, stratumDiagnostics, notifySuccess) {
   if (!doc || (doc.languageId !== "nfj" && doc.languageId !== "nfjt")) {
     return;
   }
   const isTabs = doc.languageId === "nfjt" || doc.fileName.endsWith(".nfjt");
   const args = isTabs ? ["--tabs", "--check-only"] : ["--check-only"];
+  const version = doc.version;
   const source = doc.getText();
   const cwd = workspaceRootFor(doc);
   let res = await runCli(resolveNfjBinary(doc), args, source, cwd);
@@ -109,6 +113,7 @@ async function checkDocument(doc, diagnostics, notifySuccess) {
     }
   }
 
+  if (doc.isClosed || doc.version !== version) return;
   if (res.missing) {
     if (notifySuccess) {
       vscode.window.showWarningMessage(
@@ -119,7 +124,9 @@ async function checkDocument(doc, diagnostics, notifySuccess) {
   }
 
   if (res.code === 0) {
-    diagnostics.set(doc.uri, []);
+    checkedVersions.set(doc, version);
+    stratumDiagnostics.delete(doc.uri);
+    diagnostics.delete(doc.uri);
     if (notifySuccess) {
       vscode.window.showInformationMessage("NewfoundJSON: OK");
     }
@@ -230,7 +237,8 @@ function updateLiveNfjStrataAndDecorations(doc, stratumDiagnostics, parenDecorat
     return null;
   }
   const analysis = analyzeNfjStrata(doc.getText());
-  const diags = analysis.diagnostics.map((d) => {
+  const live = checkedVersions.get(doc) === doc.version ? [] : analysis.diagnostics;
+  const diags = live.map((d) => {
     const line = Math.min(d.line, Math.max(0, doc.lineCount - 1));
     const lineLen = doc.lineAt(line).text.length;
     const startChar = Math.min(d.character, lineLen);
@@ -347,13 +355,14 @@ function activate(context) {
       }
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length) diagnostics.delete(event.document.uri);
       if (event.document.languageId === "nfj") {
         updateLiveNfjStrataAndDecorations(event.document, stratumDiagnostics, parenBlockDecoration);
       }
     }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (vscode.workspace.getConfiguration("nfj").get("checkOnSave", true)) {
-        checkDocument(doc, diagnostics, false);
+        checkDocument(doc, diagnostics, stratumDiagnostics, false);
       }
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
@@ -363,7 +372,7 @@ function activate(context) {
     vscode.commands.registerCommand("nfj.checkDocument", () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) {
-        checkDocument(editor.document, diagnostics, true);
+        checkDocument(editor.document, diagnostics, stratumDiagnostics, true);
       }
     }),
     vscode.commands.registerCommand("nfj.formatDocument", async () => {

@@ -14,9 +14,6 @@ def peekNonNl : Nat → List String → List String
   | k, "\n"::ts => peekNonNl k ts
   | k+1, t::ts => t :: peekNonNl k ts
 
-def hasNonNl (ts : List String) : Bool :=
-  !(dropNl ts).isEmpty
-
 def precedence : List String → Nat
   | "<"::"Or"::">"::_ => 1
   | "<"::"And"::">"::_ => 2
@@ -101,9 +98,6 @@ def loopStart (ts : List String) : Bool :=
   | "for"::x::_ => x == "[" || binderToken x
   | _ => false
 
-def isFieldIdent (s : String) : Bool :=
-  s.front.isAlpha || s.front == '_'
-
 def exprStart (t : String) : Bool :=
   ["(","[","{","<","-","true","false","null"].contains t ||
   t.startsWith "\"" || t.front.isDigit || t.front.isUpper ||
@@ -157,72 +151,60 @@ def skipBalanced : List String → List String → Option (List String)
     | some [] => some ts
     | some stk' => skipBalanced ts stk'
 
-def takeBalancedInner : List String → List String → List String → Option (List String × List String)
-  | [], _, _ => none
-  | t::ts, [], _ =>
-    if t == "(" then takeBalancedInner ts [")"] [] else none
-  | t::ts, c::stk, acc =>
-    let stk? :=
-      if t == "(" then some (")"::c::stk)
-      else if t == "[" then some ("]"::c::stk)
-      else if t == "{" then some ("}"::c::stk)
-      else if t == "<" then some (">"::c::stk)
-      else if [")","]","}",">"].contains t then
-        if t == c then some stk else none
-      else some (c::stk)
-    match stk? with
-    | none => none
-    | some [] => some (acc.reverse, ts)
-    | some stk' => takeBalancedInner ts stk' (t::acc)
+/-- Bound conditional lookahead by the enclosing expression slot. In
+    particular, an array of independent conditionals never scans later items. -/
+private def slotLength : List String → Nat → Nat → Nat
+  | [], _, n => n
+  | t::ts, depth, n =>
+    if ["(", "[", "{", "<"].contains t then slotLength ts (depth+1) (n+1)
+    else if [")", "]", "}", ">"].contains t then
+      if depth == 0 then n else slotLength ts (depth-1) (n+1)
+    else if depth == 0 && (t == ";" || t == ",") then n
+    else slotLength ts depth (n+1)
 
 mutual
-def scanCondFuel : Nat → List String → List String → Bool → Bool → Option (List String × List String)
-  | 0, _, _, _, _ => none
-  | fuel+1, ts, stk, prevEnded, afterDot =>
+def scanCondFuel : Nat → List String → List String → Bool → Option (List String)
+  | 0, _, _, _ => none
+  | fuel+1, ts, stk, prevEnded =>
     match dropNl ts with
     | [] => none
     | t::rest =>
       match stk with
       | c::more =>
-        if t == "(" then scanCondFuel fuel rest (")"::c::more) false false
-        else if t == "[" then scanCondFuel fuel rest ("]"::c::more) false false
-        else if t == "{" then scanCondFuel fuel rest ("}"::c::more) false false
-        else if t == "<" then scanCondFuel fuel rest (">"::c::more) false false
+        if t == "(" then scanCondFuel fuel rest (")"::c::more) false
+        else if t == "[" then scanCondFuel fuel rest ("]"::c::more) false
+        else if t == "{" then scanCondFuel fuel rest ("}"::c::more) false
+        else if t == "<" then scanCondFuel fuel rest (">"::c::more) false
         else if [")","]","}",">"].contains t then
           if t != c then none
           else
             let ended := more.isEmpty && t != ">"
-            scanCondFuel fuel rest more ended false
+            scanCondFuel fuel rest more ended
         else
-          scanCondFuel fuel rest (c::more) false false
+          scanCondFuel fuel rest (c::more) false
       | [] =>
-        if afterDot then
-          if isFieldIdent t then scanCondFuel fuel rest [] true false
-          else none
-        else if prevEnded && t == "(" then
-          takeBalancedInner (t::rest) [] []
+        if prevEnded && t == "(" then
+          skipBalanced (t::rest) []
         else if [";",",",":","=",")","]","}",">","else"].contains t then
           none
         else if !prevEnded && t == "if" then
           match scanIfFuel fuel (t::rest) with
-          | some (true, _, afterInner) => scanCondFuel fuel afterInner [] true false
+          | some (true, afterInner) => scanCondFuel fuel afterInner [] true
           | _ => none
         else if t == "(" then
-          scanCondFuel fuel rest [")"] false false
+          scanCondFuel fuel rest [")"] false
         else if t == "[" then
-          scanCondFuel fuel rest ["]"] false false
+          scanCondFuel fuel rest ["]"] false
         else if t == "{" then
-          scanCondFuel fuel rest ["}"] false false
+          scanCondFuel fuel rest ["}"] false
         else if t == "<" then
-          scanCondFuel fuel rest [">"] false false
-        else if t == "." then
-          if prevEnded then scanCondFuel fuel rest [] false true else none
+          scanCondFuel fuel rest [">"] false
         else if ["+","-","*","/","==","!="].contains t then
-          scanCondFuel fuel rest [] false false
+          scanCondFuel fuel rest [] false
         else
-          scanCondFuel fuel rest [] true false
+          scanCondFuel fuel rest [] true
 
-def scanIfFuel : Nat → List String → Option (Bool × List String × List String)
+def scanIfFuel : Nat → List String → Option (Bool × List String)
   | 0, _ => none
   | fuel+1, ts =>
     match dropNl ts with
@@ -233,126 +215,54 @@ def scanIfFuel : Nat → List String → Option (Bool × List String × List Str
       | x::_ =>
         if !exprStart x then none
         else
-          match scanCondFuel fuel cmore [] false false with
+          match scanCondFuel fuel cmore [] false with
           | none => none
-          | some (thenInner, afterThen) =>
+          | some afterThen =>
             match dropNl afterThen with
             | "else"::afterElseKw =>
               match dropNl afterElseKw with
               | "if"::tail =>
                 match scanIfFuel fuel ("if"::tail) with
-                | some (hasE, _, fin) => some (hasE, thenInner, fin)
-                | none => some (false, thenInner, afterThen)
+                | some result => some result
+                | none => some (false, afterThen)
               | "("::tail =>
                 match skipBalanced ("("::tail) [] with
-                | some afterElse => some (true, thenInner, afterElse)
-                | none => some (false, thenInner, afterThen)
-              | _ => some (false, thenInner, afterThen)
-            | _ => some (false, thenInner, afterThen)
+                | some afterElse => some (true, afterElse)
+                | none => some (false, afterThen)
+              | _ => some (false, afterThen)
+            | _ => some (false, afterThen)
     | _ => none
 end
 
-def scanIfChain (ts : List String) : Option (Bool × List String × List String) :=
-  scanIfFuel (2 * ts.length + 2) ts
+def scanIfChain (ts : List String) : Option (Bool × List String) :=
+  match dropNl ts with
+  | "if"::rest => scanIfFuel (2 * slotLength rest 0 0 + 4) ("if"::rest)
+  | _ => none
 
 def ifExprStart (ts : List String) : Bool :=
   (scanIfChain ts).isSome
 
-def isBuiltinInfix : List String → Bool
-  | "<"::op::">"::_ => ["Or","And","Merge","LT","GT","LE","GE"].contains op
-  | _ => false
-
-def lastTopSegment (ts : List String) : List String :=
-  let rec go (rem : List String) (stk : List String) (curRev : List String) : List String :=
-    match rem with
-    | [] => curRev.reverse
-    | t::rest =>
-      match stk with
-      | c::more =>
-        let stk' :=
-          if t == "(" then ")"::c::more
-          else if t == "[" then "]"::c::more
-          else if t == "{" then "}"::c::more
-          else if t == "<" then ">"::c::more
-          else if t == c then more
-          else c::more
-        go rest stk' (t::curRev)
-      | [] =>
-        if t == "(" then go rest [")"] (t::curRev)
-        else if t == "[" then go rest ["]"] (t::curRev)
-        else if t == "{" then go rest ["}"] (t::curRev)
-        else if t == "<" then go rest [">"] (t::curRev)
-        else if t == ";" || t == "\n" then
-          if !hasNonNl rest then curRev.reverse
-          else go rest [] []
-        else go rest [] (t::curRev)
-  go ts [] []
-
-def isStepSegment : Nat → List String → Bool
-  | 0, _ => false
-  | fuel+1, seg =>
-    if loopStart seg || bindingStart seg then true
-    else if (dropNl seg).headD "" != "if" then false
-    else match scanIfChain seg with
-      | none => false
-      | some (false, _, _) => true
-      | some (true, inner, _) => isStepSegment fuel (lastTopSegment inner)
+/-- After a complete RHS, a line beginning with a prefix call or unary
+    minus starts the next expression. An infix operator can end the old line. -/
+def continuesRhs (t : String) := ["+","*","/","==","!="].contains t
 
 def ifStepStart (ts : List String) : Bool :=
-  if (dropNl ts).headD "" != "if" then false
-  else match scanIfChain ts with
+  match scanIfChain ts with
   | none => false
-  | some (hasElse, thenInner, afterChain) =>
-    if !hasElse then true
-    else
-      let hasNl := afterChain.headD "" == "\n"
-      let rem := peekNonNl 3 afterChain
-      let h := rem.headD ""
-      if h == ";" then true
-      else if !hasNl then false
-      else if ["",")","}",",","]"].contains h then false
-      else if ["+","*","/","==","!=","."].contains h || isBuiltinInfix rem then false
-      else if h == "-" || h == "<" then
-        let seg := lastTopSegment thenInner
-        isStepSegment (seg.length + 1) seg
-      else true
-
-def ifStart (ts : List String) : Bool :=
-  if (dropNl ts).headD "" != "if" then false else ifExprStart ts
-
-def lineEndsWithSemi : List String → List String → Bool
-  | [], _ => false
-  | t::rest, c::more =>
-    if t == "(" then lineEndsWithSemi rest (")"::c::more)
-    else if t == "[" then lineEndsWithSemi rest ("]"::c::more)
-    else if t == "{" then lineEndsWithSemi rest ("}"::c::more)
-    else if t == "<" then lineEndsWithSemi rest (">"::c::more)
-    else if [")","]","}",">"].contains t then
-      if t == c then lineEndsWithSemi rest more else false
-    else lineEndsWithSemi rest (c::more)
-  | t::rest, [] =>
-    if t == "\n" then false
-    else if t == ";" then true
-    else if [")","]","}",","].contains t then false
-    else if t == "(" then lineEndsWithSemi rest [")"]
-    else if t == "[" then lineEndsWithSemi rest ["]"]
-    else if t == "{" then lineEndsWithSemi rest ["}"]
-    else if t == "<" then lineEndsWithSemi rest [">"]
-    else lineEndsWithSemi rest []
+  | some (false, _) => true
+  | some (true, tail) =>
+    let h := (dropNl tail).headD ""
+    h == ";" || (tail.headD "" == "\n" && !["",")","}",",","]",">"].contains h &&
+      !continuesRhs h)
 
 inductive NlMode where
   | free | stmt
 
 def continuesAfterNl (mode : NlMode) (rest : List String) : Bool :=
-  let rem := peekNonNl 3 rest
-  let h := rem.headD ""
-  if h == "" then false
-  else match mode with
-    | .free => true
-    | .stmt =>
-      if ["+","*","/","==","!=","."].contains h || isBuiltinInfix rem then true
-      else if h == "-" || h == "<" then lineEndsWithSemi (dropNl rest) []
-      else false
+  let h := (dropNl rest).headD ""
+  match mode with
+  | .free => h != ""
+  | .stmt => continuesRhs h
 
 /-- {e} introduces an object field one level down and projects it
     through an ordinary low binder. No token can name the empty local.
@@ -372,7 +282,7 @@ inductive Op where
   | beginBlock | endBlock | store (update : Bool) | loop | branch | branchNoElse
   | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | defn
   | promote | empty | emptyObj | firstField | field | last | cons | pLast | pCons
-  | dotAccess | ifExpr
+  | ifExpr
 
 def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   let bad := Except.error "invalid syntax stack"
@@ -443,9 +353,6 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
     | .tm (.cell none (.obj fs) fb)::.tm x::.name k::vs =>
       .ok (.tm (.cell none (.obj (.cell (some k) x fs)) fb)::vs,s.2)
     | _ => bad
-  | .dotAccess => match s.1 with
-    | .tm x::vs => .ok (.tm (.ap x (.lit "str" t))::vs,s.2)
-    | _ => bad
   | .ifExpr => match s.1 with
     | .tm e2::.tm e1::.tm c::vs =>
       .ok (.tm (.ap (.fn "If") (.cell none c (.cell none e1 (.cell none e2 .nil))))::vs,s.2)
@@ -463,7 +370,7 @@ inductive Task where
   | eat (token : String) | act (op : Op)
   | pat | pTail
   | array | aTail | object (first : Bool) | oTail
-  | dotTail | dotField | enterExprParen | reqElse | ifChain
+  | enterExprParen | reqElse | ifChain
 
 def rank : Task → Nat
   | .top | .array => 6
@@ -510,14 +417,14 @@ def plan (ts : List String) (task : Task) : Move task :=
   | .atom mode =>
     if t == "\n" then .shift .nop [.atom mode] (by simp [weight,rank])
     else if t == "if" && ifExprStart ts then
-      .shift .nop [.expr .free 1,.enterExprParen,.reqElse,.act .ifExpr,.dotTail] (by simp [weight,rank])
+      .shift .nop [.expr .free 1,.enterExprParen,.reqElse,.act .ifExpr] (by simp [weight,rank])
     else match t with
       | "<" => .shift .nop [.expr .free 1,.eat ">",.atom mode,.act .app] (by simp [weight,rank])
       | "-" => .shift .nop [.atom mode,.act .neg] (by simp [weight,rank])
-      | "(" => .shift .beginBlock [.sequence .paren,.dotTail] (by decide)
-      | "[" => .shift .nop [.array,.dotTail] (by decide)
-      | "{" => .shift .nop [.object true,.dotTail] (by decide)
-      | _ => .shift .value [.dotTail] (by decide)
+      | "(" => .shift .beginBlock [.sequence .paren] (by decide)
+      | "[" => .shift .nop [.array] (by decide)
+      | "{" => .shift .nop [.object true] (by decide)
+      | _ => .shift .value [] (by decide)
   | .sequence bm =>
     if t == "\n" then .shift .nop [.sequence bm] (by simp [weight,rank])
     else if t == "for" && loopStart ts then
@@ -620,16 +527,6 @@ def plan (ts : List String) (task : Task) : Move task :=
     else if t == "," then .shift .nop [.object false,.act .field] (by decide)
     else if t == "}" then .shift .firstField [] (by decide)
     else .fail s!"expected '}', found '{t}'"
-  | .dotTail =>
-    if t == "\n" then
-      if (dropNl rest).headD "" == "." then .shift .nop [.dotTail] (by decide)
-      else .expand .nop [] (by simp [weight,rank])
-    else if t == "." then .shift .nop [.dotField,.dotTail] (by decide)
-    else .expand .nop [] (by simp [weight,rank])
-  | .dotField =>
-    if t == "\n" then .shift .nop [.dotField] (by decide)
-    else if isFieldIdent t then .shift .dotAccess [] (by decide)
-    else .fail s!"expected field name after '.', found '{t}'"
   | .enterExprParen =>
     if t == "\n" then .shift .nop [.enterExprParen] (by decide)
     else if t == "(" then .shift .beginBlock [.sequence .paren] (by decide)

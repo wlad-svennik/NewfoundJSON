@@ -1,7 +1,7 @@
 {
   "name": "vscode-nfj",
   "displayName": "NewfoundJSON",
-  "description": "Braced 4*depth stratum semantic tokens, 0-shift block decorations, --fmt formatting, CLI diagnostics, and .nfjt support for NewfoundJSON.",
+  "description": "Signed stratum highlighting, block decorations, formatting and CLI diagnostics for NewfoundJSON.",
   "version": "0.4.0",
   "publisher": "newfoundjson",
   "license": "BSD-3-Clause",
@@ -81,6 +81,11 @@
         "description": "Stratified $high variable at stratum D4+"
       },
       {
+        "id": "nfjStratumNegative",
+        "superType": "variable",
+        "description": "Stratified $high variable at a negative depth"
+      },
+      {
         "id": "nfjStratumMismatch",
         "superType": "variable",
         "description": "Stratified $high variable with stratum mismatch"
@@ -137,6 +142,7 @@
           "nfjStratum2": "#3fb950",
           "nfjStratum3": "#d29922",
           "nfjStratum4": "#db61a2",
+          "nfjStratumNegative": "#56b6c2",
           "nfjStratumMismatch": {
             "foreground": "#f85149",
             "underline": true,

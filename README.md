@@ -283,7 +283,54 @@ The first command outputs:
 }
 ```
 
-Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT := 8080;`) followed by a block or expression. Semicolons may be omitted at line breaks (`--fmt` restores canonical `;`). `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
+Standard JSON is valid within Python’s nesting and numeric limits. Non-finite
+numbers are rejected. A program consists of optional definitions
+(`PORT := 8080;`) followed by a block or expression. Outside strings, `--`
+starts a comment that ends at LF, CRLF or a bare CR.
+
+Use angle brackets for **every lookup**. For example,
+`m := {"net": {"port": 443}}; <<m> "net"> "port"` gives `443`. The two
+opening angle brackets make both level shifts visible. A key containing
+a dot is an ordinary string, so `<{"a.b": 1}> "a.b"` gives `1`.
+
+### Line breaks and formatting
+
+Separate steps with a semicolon or a newline. A complete assignment ends
+before a new line starting with `<` or `-`. That line can be a prefix call
+or a negative result. For example, these two lines return `true`.
+
+```text
+x := 1
+<LT> [x, 2]
+```
+
+For a multiline subtraction or infix call, put the operator at the end
+of the preceding line or group the expression in parentheses. A leading
+`+`, `*`, `/`, `==` or `!=` always continues an unfinished calculation.
+
+Run `nfj --fmt file.nfj` to print canonical source with explicit separators.
+A multiline brace adds four spaces of indentation and an angle bracket
+subtracts four. Parentheses and arrays leave indentation unchanged.
+Depth can be negative. Lines at depth zero or below start at the left
+margin. The [Lean formatter](native/Format.lean) checks that its output
+parses to the same definitions and result expression.
+
+### Migrating older programs
+
+Use `:=` to introduce a global or local, `=` to update a local, and
+`==` to compare values. To convert an older file that used `=` to
+introduce names and `:=` for updates, run this from the repository root.
+
+```sh
+python3 tools/migrate.py old.nfj > converted.nfj
+```
+
+The [converter](tools/migrate.py) prints the result without evaluating it.
+For ordinary source it also translates `let … in …` into scoped blocks and
+checks the resulting syntax tree. For `.nfjt` it converts assignment signs
+and checks the layout using the built native reader. Rewrite any legacy
+`let … in …` in a tab file as a block first. Only run the converter on
+files using the old convention.
 
 ## Tab syntax
 
@@ -306,7 +353,7 @@ representation.** [The Lean proof](native/TabComplete.lean) shows that
 `--to-tabs` preserves the tokens, all definitions, variable names and
 the result expression. The [syntax guide](native/TABS.md) explains the
 generated form and links the uniqueness and strong normalisation proofs.
-Ordinary `.nfj` files retain their existing whitespace rules.
+For ordinary `.nfj` files, see [line breaks and formatting](#line-breaks-and-formatting).
 
 ## Callback results
 

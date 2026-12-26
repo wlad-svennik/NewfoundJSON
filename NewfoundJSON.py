@@ -54,7 +54,7 @@ from typing import Any, TypeGuard
 
 @dataclass(frozen=True)
 class Token:
-    kind: str  # "{", "}", "<", ">", "(", ")", "[", "]", ":", ",", ";", "=", ".", "STRING", "NUM", "BOOL", "NULL", "LOWER", "STRAT", "UPPER", "OP", "EOF"
+    kind: str  # "{", "}", "<", ">", "(", ")", "[", "]", ":", ",", ";", "=", "STRING", "NUM", "BOOL", "NULL", "LOWER", "STRAT", "UPPER", "OP", "EOF"
     text: str
     pos: int
     nl: bool = field(default=False, compare=False, repr=False)
@@ -69,7 +69,7 @@ TOKEN_SPEC = re.compile(
   | (?P<NUM>     (?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)? )
   | (?P<OP>      ==|!=|[+\-*/] )
   | (?P<STRAT>   \$[a-z_][A-Za-z0-9_]* )
-  | (?P<PUNCT>   [{}()<>\[\]:,;=.])
+  | (?P<PUNCT>   [{}()<>\[\]:,;=])
   | (?P<IDENT>   [A-Za-z_][A-Za-z0-9_]* )
     """,
     re.VERBOSE,
@@ -175,9 +175,6 @@ def lex(src: str, max_tokens: int | None = None) -> list[Token]:
                 tokens.append(Token("LOWER", text, pos, nl=pending_nl, line=line))
             pending_nl = False
         else:
-            if kind == "NUM" and "." not in text and "e" not in text and "E" not in text:
-                if m.end() < len(src) and src[m.end()] == ".":
-                    raise SyntaxErr(f"pos {m.end()}: missing fractional part")
             tokens.append(Token(kind, text, pos, nl=pending_nl, line=line))
             pending_nl = False
         if max_tokens is not None and len(tokens) > max_tokens:
@@ -476,54 +473,12 @@ class Parser:
         self.eat(">")
         return name
 
-    def _is_builtin_infix_at(self, idx: int) -> bool:
-        return (
-            idx + 2 < len(self.tokens)
-            and self.tokens[idx].kind == "<"
-            and self.tokens[idx + 1].kind == "UPPER"
-            and self.tokens[idx + 1].text in (LOW_INFIX_GLOBALS | {"Merge"})
-            and self.tokens[idx + 2].kind == ">"
-        )
-
-    def _line_ends_with_semi(self, idx: int) -> bool:
-        stk: list[str] = []
-        close_for = {"(": ")", "[": "]", "{": "}", "<": ">"}
-        closers = {")", "]", "}", ">"}
-        end = len(self.tokens) - 1
-        j = idx
-        while j < end:
-            tok = self.tokens[j]
-            if not stk and j > idx and tok.nl:
-                return False
-            k = tok.kind
-            if stk:
-                if k in close_for:
-                    stk.append(close_for[k])
-                elif k in closers:
-                    if k != stk[-1]:
-                        return False
-                    stk.pop()
-            else:
-                if k == ";":
-                    return True
-                if k in (")", "]", "}", ","):
-                    return False
-                if k in close_for:
-                    stk.append(close_for[k])
-            j += 1
-        return False
-
     def _can_continue_nl(self, mode: str) -> bool:
+        # A complete RHS ends before a prefix call or unary minus. Put a
+        # binary operator at the end of the line to continue an assignment.
         tok = self.peek()
-        if not tok.nl or mode == "free":
-            return True
-        if tok.kind == "EOF":
-            return False
-        if (tok.kind == "OP" and tok.text in ("+", "*", "/", "==", "!=")) or tok.kind == "." or self._is_builtin_infix_at(self.i):
-            return True
-        if (tok.kind == "OP" and tok.text == "-") or tok.kind == "<":
-            return self._line_ends_with_semi(self.i)
-        return False
+        return (not tok.nl or mode == "free" or
+                (tok.kind == "OP" and tok.text != "-"))
 
     def _parse_block_body(self) -> Expr:
         block = self.parse_steps(body=False)
@@ -647,18 +602,7 @@ class Parser:
         if self.peek().kind == "OP" and self.peek().text == "-":
             self.eat("OP")
             return UnaryOp("-", self.parse_prefix(mode))
-        return self.parse_postfix()
-
-    def parse_postfix(self) -> Expr:
-        expr = self.parse_atom()
-        while self.peek().kind == ".":
-            self.eat(".")
-            ftok = self.peek()
-            if ftok.kind not in ("LOWER", "UPPER", "BOOL", "NULL"):
-                raise SyntaxErr(f"pos {ftok.pos}: expected field name after '.', got {ftok.kind!r} ({ftok.text!r})")
-            self.i += 1
-            expr = App(expr, Lit(ftok.text))
-        return expr
+        return self.parse_atom()
 
     def _parse_paren_expr(self) -> Expr:
         self.eat("(")
@@ -731,10 +675,9 @@ class Parser:
             j += 1
         return None
 
-    def _scan_cond_and_then(self, idx: int) -> tuple[int, int, int] | None:
+    def _scan_cond_and_then(self, idx: int) -> int | None:
         stk: list[str] = []
         prev_ended = False
-        after_dot = False
         close_for = {"(": ")", "[": "]", "{": "}", "<": ">"}
         closers = {")", "]", "}", ">"}
         j = idx
@@ -754,18 +697,8 @@ class Parser:
                         prev_ended = k != ">"
                 j += 1
                 continue
-            if after_dot:
-                if k in ("LOWER", "UPPER", "BOOL", "NULL"):
-                    prev_ended = True
-                    after_dot = False
-                    j += 1
-                    continue
-                return None
             if prev_ended and k == "(":
-                after_then = self._skip_balanced(j)
-                if after_then is None:
-                    return None
-                return (j + 1, after_then - 1, after_then)
+                return self._skip_balanced(j)
             if k in (";", ",", ":", "=", ")", "]", "}", ">") or (k == "LOWER" and t == "else"):
                 return None
             if not prev_ended and k == "LOWER" and t == "if":
@@ -773,18 +706,11 @@ class Parser:
                 if inner is None or not inner[0]:
                     return None
                 prev_ended = True
-                j = inner[3]
+                j = inner[1]
                 continue
             if k in close_for:
                 stk.append(close_for[k])
                 prev_ended = False
-                j += 1
-                continue
-            if k == ".":
-                if not prev_ended:
-                    return None
-                prev_ended = False
-                after_dot = True
                 j += 1
                 continue
             if k == "OP":
@@ -795,7 +721,7 @@ class Parser:
             j += 1
         return None
 
-    def _scan_if_chain_at(self, idx: int) -> tuple[bool, int, int, int] | None:
+    def _scan_if_chain_at(self, idx: int) -> tuple[bool, int] | None:
         end = len(self.tokens) - 1
         if idx + 1 >= end:
             return None
@@ -804,24 +730,23 @@ class Parser:
             return None
         if not (t1.kind in EXPR_START_KINDS or (t1.kind == "OP" and t1.text == "-")):
             return None
-        scanned = self._scan_cond_and_then(idx + 1)
-        if scanned is None:
+        after_then = self._scan_cond_and_then(idx + 1)
+        if after_then is None:
             return None
-        then_s, then_e, after_then = scanned
         if after_then < end and self.tokens[after_then].kind == "LOWER" and self.tokens[after_then].text == "else":
             if after_then + 1 < end:
                 nxt = self.tokens[after_then + 1]
                 if nxt.kind == "LOWER" and nxt.text == "if":
                     sub = self._scan_if_chain_at(after_then + 1)
                     if sub is not None:
-                        return (sub[0], then_s, then_e, sub[3])
-                    return (False, then_s, then_e, after_then)
+                        return sub
+                    return (False, after_then)
                 if nxt.kind == "(":
                     after_else = self._skip_balanced(after_then + 1)
                     if after_else is not None:
-                        return (True, then_s, then_e, after_else)
-                    return (False, then_s, then_e, after_then)
-        return (False, then_s, then_e, after_then)
+                        return (True, after_else)
+                    return (False, after_then)
+        return (False, after_then)
 
     def _is_if_expr_start(self, offset: int = 0) -> bool:
         return self._scan_if_chain_at(self.i + offset) is not None
@@ -863,78 +788,18 @@ class Parser:
         pe = self._pattern_end_at(idx, end)
         return pe is not None and self._colon_start_at(pe)
 
-    def _last_top_segment(self, start: int, end: int) -> tuple[int, int]:
-        stk: list[str] = []
-        close_for = {"(": ")", "[": "]", "{": "}", "<": ">"}
-        closers = {")", "]", "}", ">"}
-        seg_start = start
-        j = start
-        while j < end:
-            tok = self.tokens[j]
-            if not stk and j > seg_start and tok.nl:
-                seg_start = j
-            k = tok.kind
-            if stk:
-                if k in close_for:
-                    stk.append(close_for[k])
-                elif k in closers and k == stk[-1]:
-                    stk.pop()
-            else:
-                if k in close_for:
-                    stk.append(close_for[k])
-                elif k == ";":
-                    if j + 1 < end:
-                        seg_start = j + 1
-                    else:
-                        return (seg_start, j)
-            j += 1
-        return (seg_start, end)
-
-    def _is_step_segment(self, start: int, end: int) -> bool:
-        s, e = self._last_top_segment(start, end)
-        if s >= e:
-            return False
-        if (
-            self.tokens[s].kind == "LOWER"
-            and self.tokens[s].text == "for"
-            and s + 1 < e
-            and self.tokens[s + 1].kind in ("LOWER", "STRAT", "[")
-        ):
-            return True
-        if self._binding_start_at(s, e):
-            return True
-        sub = self._scan_if_chain_at(s)
-        if sub is None or sub[3] > e:
-            return False
-        if not sub[0]:
-            return True
-        return self._is_step_segment(sub[1], sub[2])
-
-    def _is_if_step_start(self, offset: int = 0) -> bool:
-        res = self._scan_if_chain_at(self.i + offset)
+    def _is_if_step_start(self) -> bool:
+        res = self._scan_if_chain_at(self.i)
         if res is None:
             return False
-        has_else, then_s, then_e, after_idx = res
+        has_else, after = res
         if not has_else:
             return True
-        if after_idx >= len(self.tokens):
-            return False
-        tok = self.tokens[after_idx]
+        tok = self.tokens[after]
         if tok.kind == ";":
             return True
-        if not tok.nl:
-            return False
-        if tok.kind in ("EOF", ")", "}", ",", "]"):
-            return False
-        if (
-            (tok.kind == "OP" and tok.text in ("+", "*", "/", "==", "!="))
-            or tok.kind == "."
-            or self._is_builtin_infix_at(after_idx)
-        ):
-            return False
-        if (tok.kind == "OP" and tok.text == "-") or tok.kind == "<":
-            return self._is_step_segment(then_s, then_e)
-        return True
+        return (tok.nl and tok.kind not in ("EOF", ")", "}", ",", "]", ">")
+                and (tok.kind != "OP" or tok.text == "-"))
 
     def starts_step(self, *, body: bool) -> bool:
         # Contextual syntax. A grouped array or a local called "for" or "if" is
@@ -1787,8 +1652,36 @@ def eval_expr(
 # 8. Public API & Self-Test Suite
 # =============================================================================
 
+def _same_syntax(a: Program, b: Program) -> bool:
+    # Ignore source positions and implicit separators. Walk iteratively so
+    # even long, flat sequences lowered to nested applications can compare.
+    from dataclasses import fields, is_dataclass
+
+    if len(a.defs) != len(b.defs):
+        return False
+    pending: list[tuple[Any, Any]] = [(a.expr, b.expr)]
+    for (x, lhs, _), (y, rhs, _) in zip(a.defs, b.defs):
+        if x != y:
+            return False
+        pending.append((lhs, rhs))
+    while pending:
+        left, right = pending.pop()
+        if type(left) is not type(right):
+            return False
+        if isinstance(left, tuple):
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right))
+        elif is_dataclass(left):
+            pending.extend((getattr(left, f.name), getattr(right, f.name))
+                           for f in fields(left) if f.compare)
+        elif left != right:
+            return False
+    return True
+
+
 def format_nfj(src: str, *, budget: Budget | None = None) -> str:
-    """Format ordinary braced `.nfj` source according to the `4 * depth` stratum rule."""
+    """Indent braced source by four spaces per open brace minus open angle brackets."""
     if budget is not None and (
         len(src) > budget.max_input_bytes
         or len(src.encode("utf-8")) > budget.max_input_bytes
@@ -1802,7 +1695,7 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
         max_nesting=budget.max_nesting if budget else None,
     )
     parser = Parser(tokens, budget)
-    parser.parse_program()
+    original = parser.parse_program()
     semi_lines = set(parser.implicit_semi_lines)
 
     raw_items: list[tuple[str, Any, Any]] = []
@@ -1871,8 +1764,6 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
         if prev == "-" and curr.startswith("-"):
             return True
         if prev == ":" and curr == "=":
-            return False
-        if prev == "." or curr == ".":
             return False
         if prev_u:
             return False
@@ -2012,6 +1903,10 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     prev_tok: str | None = None
     prev_unary = False
 
+    def indent(depth: int) -> str:
+        # Preserve negative depths within a function head until a line is emitted.
+        return " " * (4 * max(0, depth))
+
     def flush_line() -> None:
         nonlocal cur_indent, cur_text, prev_tok, prev_unary
         if cur_text:
@@ -2036,13 +1931,13 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
             prev_unary = False
         else:
             flush_line()
-            lines.append((" " * (4 * depth)) + text)
+            lines.append(indent(depth) + text)
 
     def push_raw_token(depth: int, tok: str, nxt: str | None) -> None:
         nonlocal cur_indent, cur_text, prev_tok, prev_unary
         u = tok == "-" and is_unary_minus(prev_tok)
         if not cur_text:
-            cur_indent = " " * (4 * depth)
+            cur_indent = indent(depth)
             cur_text = tok
         else:
             sep = " " if needs_space(prev_tok or "", prev_unary, tok, nxt) else ""
@@ -2053,7 +1948,7 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     def push_inline_group(depth: int, open_tok: str, close_tok: str, rendered: str) -> None:
         nonlocal cur_indent, cur_text, prev_tok, prev_unary
         if not cur_text:
-            cur_indent = " " * (4 * depth)
+            cur_indent = indent(depth)
             cur_text = rendered
         else:
             sep = " " if needs_space(prev_tok or "", prev_unary, open_tok, None) else ""
@@ -2072,7 +1967,7 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     def emit_group_multi(depth: int, open_tok: str, close_tok: str, children: list[tuple[Any, ...]]) -> None:
         if open_tok == "<":
             push_raw_token(depth, "<", next_atom_after(children))
-            emit_nodes(depth, children)
+            emit_nodes(depth - 1, children)
             push_raw_token(depth, ">", None)
         elif open_tok == "{":
             inner_depth = depth + 1
@@ -2173,7 +2068,11 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     top_segs = split_segments(";", tree)
     emit_separated_segments(0, ";", top_segs)
     flush_line()
-    return "\n".join(lines) + "\n"
+    out = "\n".join(lines) + "\n"
+
+    if not _same_syntax(original, Parser(lex(out)).parse_program()):
+        raise SyntaxErr("formatting changed the parsed program")
+    return out
 
 
 def run(
@@ -2272,8 +2171,8 @@ def run_self_tests() -> None:
           m := BASE_SVC <Merge> svc <Merge> (<ENV_OVERLAY> env);
           m <Merge> {
             "env": env,
-            "secure": m.net.tls <And> (m.net.port == 443 <Or> m.net.port == 8443),
-            "features": {"rate_limit": if env == "prod" <And> <Not> m.features.canary (5000) else (250)}
+            "secure": <<m> "net"> "tls" <And> (<<m> "net"> "port" == 443 <Or> <<m> "net"> "port" == 8443),
+            "features": {"rate_limit": if env == "prod" <And> <Not> <<m> "features"> "canary" (5000) else (250)}
           }
         };
         <<Map> {s: <RENDER> ["prod", s]}> SERVICES
@@ -2325,7 +2224,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-e", "--expr", help="Evaluate expression directly from the command line")
     ap.add_argument("--sandbox", action="store_true", help="Forbid $-variables and enforce resource budgets")
     ap.add_argument("--check-only", action="store_true", help="Check scope, stratification and finitary arguments without evaluating")
-    ap.add_argument("--fmt", action="store_true", help="Format ordinary braced .nfj source to 4 * depth stratified columns")
+    ap.add_argument("--fmt", action="store_true", help="Format ordinary .nfj with four spaces per positive depth")
     ap.add_argument("--tabs", action="store_true", help="Use the native tab reader (automatic for .nfjt files)")
     ap.add_argument("--pretty", action="store_true", help="Pretty-print finitary JSON output")
     ap.add_argument("--max-steps", type=int, default=5_000, help="Step budget in --sandbox mode (default: 5000)")

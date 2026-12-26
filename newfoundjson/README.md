@@ -14,11 +14,12 @@ a wheel for another machine with the same OS, architecture and compatible C runt
 ## Format braced `.nfj` or read tab-indented `.nfjt`
 
 The wheel also installs `nfj`. Use `nfj.format_nfj(source)` (or `nfj --fmt`)
-to format ordinary braced `.nfj` source to canonical `4 * depth` stratification
-(where `{` indents `+4` spaces, `(` and `[` stay flush at `+0`, and newline
-step boundaries receive explicit `;`). Ordinary `.nfj` also supports postfix
-dot-lookup (`m.net.port` for `<m> "net"` / `<<m> "net"> "port"`), expression
-`if cond ( yes ) else ( no )`, and block `if` / `else if` / `else` steps.
+to add explicit separators and align ordinary braced source. Each open brace
+increases the depth by one and each open angle bracket decreases it by one.
+Indentation is four spaces per positive depth. Parentheses and arrays do
+not change depth. For a nested lookup write `<<m> "net"> "port"`.
+Both the expression `if cond ( yes ) else ( no )` and block updates with
+`if`, `else if` and `else` use the same underlying `If` primitive.
 
 `nfj` selects [tab syntax](../native/TABS.md)
 for filenames ending in `.nfjt` or with `--tabs`. From Python, translate
@@ -97,7 +98,7 @@ floats, booleans and `None`. Keep program source separate from input values.
 | Function | Result |
 | --- | --- |
 | `nfj.evaluate(source)` | Decoded JSON for a trusted, self-contained native program. No quota checks. |
-| `nfj.format_nfj(source)` | Formatted `.nfj` source aligned to `4 * depth` braced stratification. |
+| `nfj.format_nfj(source)` | Formatted `.nfj` source with explicit step separators and four spaces per positive depth. |
 | `nfj.infer_depth(source, max_depth=6)` | Minimum certified duplication depth within the limit. No evaluation. |
 | `nfj.evaluate(source, max_depth=d)` | Decoded JSON after depth certification, or an exception. |
 | `nfj.check_size(source, schema)` | Upper bound in compact UTF-8 bytes. Works for some programs with no work certificate. |

@@ -110,15 +110,7 @@ theorem if_expr_levels (δ lo hi cond a b) :
   simp only [withinBand,arr,List.foldr_cons,List.foldr_nil,band,combine,down]
   omega
 
-/-- Postfix `e.field` lowers to `<e> "field"`, visiting `e` one level up (`depth - 1`). -/
-theorem dot_field_levels (δ lo hi e field) :
-    withinBand δ lo hi (.ap e (.lit "str" field)) ↔
-      lo ≤ 0 ∧ 0 ≤ hi ∧ withinBand δ (lo - 1) (hi - 1) e := by
-  simp only [withinBand,band,combine,down]
-  omega
-
 #print axioms loop_in_block
 #print axioms branch_in_block
 #print axioms if_expr_levels
-#print axioms dot_field_levels
 end LevelSpan

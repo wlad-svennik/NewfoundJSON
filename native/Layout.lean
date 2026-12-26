@@ -134,7 +134,7 @@ def problem (line : Nat) (msg : String) : Grammar α :=
   .error s!"line {line}: {msg}"
 
 def operator (s : String) : Bool :=
-  ["+","-","*","/","==","!=","<","."].contains s
+  ["+","-","*","/","==","!=","<"].contains s
 
 /-- Maximal inline operator expressions stay together. Adjacent operands
     at the same indentation (e.g. PROXY THEN) are separate heads. -/
@@ -150,7 +150,8 @@ def collect : List Part → List Line → Nat → Bool → Grammar (List Line)
     else
       let isOp := operator p.head
       if let .var d ts :: more := acc then
-        if p.line == last && (op || isOp) then
+        if (p.line == last && (op || isOp)) ||
+            (p.col == d && (op || Text.continuesRhs p.head)) then
           return ← collect ps (.var d (ts ++ p.ts) :: more) p.last isOp
       collect ps (.var p.col p.ts :: acc) p.last isOp
 
@@ -233,6 +234,18 @@ private def isColonEqStepHead : List Part → Bool
 /-- Process a sequence between matching delimiters, or one top-level
     expression. Leave punctuation in place for Text.program. -/
 def slots (ps : List Part) (d : Option Int) : Grammar Tokens := do
+  -- With no column changes or λ there cannot be implicit application.
+  -- Keep the line breaks so the ordinary parser decides whether an if/else
+  -- updates a local, returns a value, or continues a larger expression.
+  if let first :: _ := ps then
+    if !d.any (· != first.col) && ps.all (fun p => p.col == first.col && p.head != "λ") then
+      let mut prior := first.line
+      let mut acc : Tokens := []
+      for p in ps do
+        if p.line > prior then acc := "\n" :: acc
+        acc := p.ts.reverse ++ acc
+        prior := p.last
+      return acc.reverse
   let mut rev : List Part := []
   let mut out : Tokens := []
   let mut inStep := false
@@ -243,9 +256,11 @@ def slots (ps : List Part) (d : Option Int) : Grammar Tokens := do
     rem := tail
     let t := p.head
     let atBlockCol := match d with | some c => p.col == c | none => p.col == 0
+    let prev := (rev.headD default).head
     let implicitBreak :=
       !rev.isEmpty && inStep && p.line > lastLine && atBlockCol &&
-      !["else",";",",",":","=","+","*","/","==","!=",".","<"].contains t
+      !["else",";",",",":","="].contains t && !Text.continuesRhs t &&
+      !operator prev && prev != "else"
     if implicitBreak then
       let xs ← segment rev d ";"
       out := ";" :: (xs.reverse ++ out)
@@ -259,7 +274,7 @@ def slots (ps : List Part) (d : Option Int) : Grammar Tokens := do
       else if t == "=" then inStep := true
     else
       if rev.isEmpty && (isStepHead (p :: tail) || isColonEqStepHead (p :: tail) ||
-          (t == "if" && tail.any (fun q => q.head == "(") && !tail.any (fun q => q.head == "else"))) then
+          (t == "if" && tail.any (fun q => q.head == "("))) then
         inStep := true
       rev := p :: rev
     lastLine := p.last
@@ -320,6 +335,8 @@ def declaration (rev : List Part) : Grammar Tokens := do
   if !isDefinition ps || rhs.isEmpty then
     return ← problem x.line "expected NAME := expression"
   let ts ← slots rhs none
+  if !(Text.program ts).1.isOk then
+    return ← problem x.line "expected a complete definition body"
   return x.head :: ":" :: "=" :: (ts ++ [";"])
 
 /-- A flush-left head can still belong to a pending lambda body. Terminate
@@ -343,7 +360,7 @@ def top (ps : List Part) : Grammar Tokens := do
   let mut rhs := false
   for p in ps do
     let stop := lhs && p.head == ";"
-    if stop || (rhs && p.col == 0 && p.line > last && complete rev) then
+    if stop || (rhs && p.col == 0 && p.line > last && !Text.continuesRhs p.head && complete rev) then
       let ds ← declaration rev
       out := ds.reverse ++ out
       rev := []

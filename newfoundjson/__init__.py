@@ -98,7 +98,7 @@ def infer_depth(program: str, *, max_depth: int = 6) -> int:
 
 
 def format_nfj(source: str) -> str:
-    """Format ordinary braced `.nfj` source according to the `4 * depth` stratum rule."""
+    """Format ordinary braced `.nfj` source with four spaces per positive depth."""
     proc = subprocess.run([_c.NATIVE, "--fmt"], input=source.encode(), capture_output=True)
     if proc.returncode:
         raise NewfoundJSONError(proc.stderr.decode().strip() or f"nfj exited with {proc.returncode}")

@@ -39,11 +39,13 @@ theorem assemble_ok {k a b c x y} (p : Rep a x) (q : Rep b y)
   · cases ok; exact .cell p q
 
 /-- Fuel bounds the height of an abstract evaluation. Exhaustion declines
-    certification. Data arrays are analysed once, regardless of maxItems. -/
-def analyse : Nat → A → Option A
-  | 0, _ => none
-  | m+1, t =>
-    let go := analyse m
+    certification. Data arrays are analysed once, regardless of maxItems.
+    Intermediate branches keep tuple slots for later pattern matching.
+    For the final result, bound the two complete alternatives separately. -/
+def analyseAt : Nat → Bool → A → Option A
+  | 0, _, _ => none
+  | m+1, output, t =>
+    let go := analyseAt m false
     match t with
     | .data s => some (.data s)
     | .prim op => some (.prim op)
@@ -57,17 +59,19 @@ def analyse : Nat → A → Option A
     | .map f a => (go f).bind fun fn => (asList (go a)).bind fun p =>
         (asData (go (.ap fn (.data p.2)))).bind fun elt => some (.data (.many p.1 elt))
     | .branch _ a b => (asData (go a)).bind fun x =>
-        (asData (go b)).bind fun y => some (.data (Fold.joinState x y))
+        (asData (go b)).bind fun y =>
+          some (.data (if output then joinShape x y else Fold.joinState x y))
     | .logic _ a b => (asData (go a)).bind fun _ =>
         (asData (go b)).bind fun _ => some (.data (.atom false (.num 5)))
     | _ => none
 
-theorem analyse_ok (m : Nat) : Sound (analyse m) := by
-  induction m with
+theorem analyseAt_ok (m : Nat) (output : Bool) : Sound (analyseAt m output) := by
+  induction m generalizing output with
   | zero => intro _ _ _ _ _ h; cases h
   | succ m ih =>
+    have ih : Sound (analyseAt m false) := ih false
     intro a b e v rep ok r
-    cases rep <;> simp only [analyse, Option.bind_eq_some,asData_ok,asList_ok,
+    cases rep <;> simp only [analyseAt, Option.bind_eq_some,asData_ok,asList_ok,
       Option.some.injEq,reduceCtorEq] at ok
     case data h =>
       subst b; rw [data_id h.pure r]; exact .data h
@@ -96,22 +100,28 @@ theorem analyse_ok (m : Nat) : Sound (analyse m) := by
       exact .data (map_ok ih h k hf hs ht r)
     case branch _ h k =>
       obtain ⟨s,hs,t,ht,rfl⟩ := ok
-      exact .data (Fold.join_ok (if_result r (Fits s) (Fits t)
+      have fit := if_result r (Fits s) (Fits t)
         (fun rx => (ih h hs rx).info) (fun ry => (ih k ht ry).info)
-        (fun hx => hx.pure) (fun hy => hy.pure)))
+        (fun hx => hx.pure) (fun hy => hy.pure)
+      cases output
+      · exact .data (Fold.join_ok fit)
+      · exact .data (either_ok fit)
     case logic h k =>
       obtain ⟨_,_,_,_,rfl⟩ := ok
       exact .data (logic_result r)
 
+def analyse (m : Nat) := analyseAt m false
+theorem analyse_ok (m : Nat) : Sound (analyse m) := analyseAt_ok m false
+
 def program (m : Nat) (σ : Store) : Bindings → E → Option S
-  | [], t => asData (analyse m (code σ t))
+  | [], t => asData (analyseAt m true (code σ t))
   | (x,e)::ds, t =>
     (analyse m (code σ e)).bind fun a => program m (fun y => if x = y then a else σ y) ds t
 
 theorem prog_ok {m σ δ ds t s v} (support : Supports σ δ)
     (ok : program m σ ds t = some s) (run : Exec δ ds t v) : Fits s v := by
   induction run generalizing σ with
-  | done h => exact (analyse_ok m (source_ok support _) (asData_ok.mp ok) h).info
+  | done h => exact (analyseAt_ok m true (source_ok support _) (asData_ok.mp ok) h).info
   | more h _ ih =>
     rw [program,Option.bind_eq_some] at ok
     obtain ⟨a,ha,ok⟩ := ok

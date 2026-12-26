@@ -13,7 +13,6 @@
     { "include": "source.nfj#keyword" },
     { "include": "source.nfj#constant" },
     { "include": "source.nfj#number" },
-    { "include": "source.nfj#property" },
     { "include": "source.nfj#variable" },
     { "include": "source.nfj#operator" }
   ],

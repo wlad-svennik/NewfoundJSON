@@ -169,7 +169,7 @@ and its comparison with System T remain a paper argument.
 ## Measuring the span
 
 Start each root at 0. Use the [core rules](../../lean/NewfoundJSON.lean)
-after desugaring local bindings, blocks, `if`/`else`, `.field`, `{e}` and arithmetic. An application raises the function
+after desugaring local bindings, blocks, `if`/`else`, `{e}` and arithmetic. An application raises the function
 child by one, leaving the argument unchanged. Lambda bodies and object
 fields go down one. Array entries stay put. Include the object field-list
 terminator even for an empty object. Treat the external data parameter

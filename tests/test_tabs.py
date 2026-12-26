@@ -279,17 +279,29 @@ class TabTests(unittest.TestCase):
         bad_combo = subprocess.run([NATIVE, "--fmt", "--tabs"], input="1", text=True, capture_output=True)
         self.assertEqual(bad_combo.returncode, 2)
 
-    def test_tabs_dot_lookup_and_expression_if(self):
+    def test_tabs_lookup_and_expression_if(self):
         src = (
             'CFG := {"net": {"port": 443, "tls": true}}\n'
             "{\n"
-            '\t  "port": CFG.net.port,\n'
-            '\t  "mode": if CFG.net.tls ("https") else ("http")\n'
+            '\t  "port": <<CFG> "net"> "port",\n'
+            '\t  "mode": if <<CFG> "net"> "tls" ("https") else ("http")\n'
             "}"
         )
         self.value(src, {"port": 443, "mode": "https"})
-        pasted = nfj.paste_tabs('{"p": CFG.net.port, "m": if CFG.net.tls (1) else (0)}', col=0)
+        pasted = nfj.paste_tabs('{"p": <<CFG> "net"> "port", "m": if <<CFG> "net"> "tls" (1) else (0)}', col=0)
         self.value("CFG := {\"net\": {\"port\": 80, \"tls\": false}}\n" + pasted, {"p": 80, "m": 0})
+
+    def test_layout_step_boundaries(self):
+        self.value("λx (\n  y := if x\n  (1)\n  else\n  (2)\n  y\n)\ntrue", 1)
+        self.value("λx (\n  y := 0\n  for n in [1,2]\n  (y = y+n)\n  y\n)\ntrue", 3)
+        self.value("λx (\n  y := 0\n  if x (y = 1) else (y = 2)\n  y\n)\ntrue", 1)
+        self.value("λx (\n  y := 1\n  <LT> [y,2]\n)\ntrue", True)
+        self.value("λx (\n  y := 0\n  if x (y = 3\n + 1) else (y = 2)\n  -y\n)\ntrue", -4)
+        for src, result in (("if true (1) else (2) + 3", 4),
+                            ('<if true ({"x": 3}) else ({"x": 5})> "x"', 3)):
+            self.value(nfj.paste_tabs(src, col=1), result)
+        for src in ('CFG := {"k": 1}\nCFG.k', 'λx x.k\n{"k":1}'):
+            self.assertTrue(cli("--tabs", src=src, ok=False))
 
 
 class EditorSupportTests(unittest.TestCase):
@@ -313,7 +325,7 @@ class EditorSupportTests(unittest.TestCase):
         token_types = {t["id"] for t in pkg["contributes"]["semanticTokenTypes"]}
         self.assertTrue({
             "nfjStratum0", "nfjStratum1", "nfjStratum2", "nfjStratum3", "nfjStratum4",
-            "nfjStratumMismatch", "nfjLowVar", "nfjGlobal", "nfjBuiltin",
+            "nfjStratumNegative", "nfjStratumMismatch", "nfjLowVar", "nfjGlobal", "nfjBuiltin",
         }.issubset(token_types))
 
         commands = {c["command"] for c in pkg["contributes"]["commands"]}
@@ -349,6 +361,8 @@ class EditorSupportTests(unittest.TestCase):
         for grammar in ("nfj.tmLanguage.json", "nfjt.tmLanguage.json"):
             data = json.loads((ext_dir / "syntaxes" / grammar).read_text(encoding="utf-8"))
             self.assertIn("repository", data)
+            self.assertNotIn("property", data["repository"])
+            self.assertFalse(any(entry["include"].endswith("#property") for entry in data["patterns"]))
 
     @unittest.skipUnless(shutil.which("node") and NATIVE.exists(), "requires node and native/nfj")
     def test_vscode_paste_helper_end_to_end(self):
@@ -450,7 +464,7 @@ const clash2 = stratum.analyzeNfjStrata("{{$x: {{$y: $x}}}}");
 assert.strictEqual(clash2.diagnostics.length, 1);
 assert.match(clash2.diagnostics[0].message, /bound at D1, used at D2/);
 
-// 3. Zero false-positive stratum diagnostics across all 73 programs in native/programs.json!
+// Check the shared corpus for false positives.
 const programs = JSON.parse(fs.readFileSync({json.dumps(str(programs_path))}, "utf8"));
 for (const prog of programs) {{
   const r = stratum.analyzeNfjStrata(prog);
@@ -458,6 +472,52 @@ for (const prog of programs) {{
 }}
 """
         subprocess.run(["node", "-e", script], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which("node"), "requires node")
+    def test_vscode_signed_depth_and_lexical_scope(self):
+        helper = ROOT / "editors" / "vscode-nfj" / "lib" / "nfj_stratum.js"
+        script = r"""
+const assert = require("node:assert/strict");
+const { analyzeNfjStrata: analyze } = require(process.argv[1]);
+
+function clean(src) {
+  const { semanticTokens, diagnostics } = analyze(src);
+  assert.deepEqual(diagnostics, [], src);
+  const positions = semanticTokens.map(t => [t.line, t.character].join(":"));
+  assert.equal(new Set(positions).size, positions.length, "duplicate semantic token: " + src);
+  return semanticTokens;
+}
+
+const negative = clean("<<{$x: $x}> {x: x}> 1");
+assert.deepEqual(negative.slice(0, 2).map(t => t.tokenType), ["nfjStratumNegative", "nfjStratumNegative"]);
+assert.match(analyze("<<{$x: <$x> 0}> 1> 2").diagnostics[0].message, /bound at D-1, used at D-2/);
+
+for (const src of [
+  "($x := (y := 1; y); $x)",
+  "$x := ([$y, $z] := [1, 2]; $y + $z)\n$x",
+  "$x := 42; <{a: y := 1; $x}> 0",
+  "($x := 1;\n$y := 2;\n$x + $y)",
+  "($x := 1; ($x := $x + 1; $x) + $x)",
+  "($x := true\n<Not> $x)",
+  "($x := 1\n-$x)",
+  "($sum := 0; for $i in ([1,2]) ($sum = $sum + $i); $sum)",
+  "($sum := 0; for $i in if true ([1]) else ([2]) ($sum = $sum + $i); $sum)",
+  "($sum := 0; for $i in [[1]] (for $j in $i ($sum = $sum + $j)); $sum)",
+]) clean(src);
+
+// No new binding is visible in its own initializer, including continuations.
+for (const rhs of ["$x", "(y := 1; $x)", "1 +\n$x", "<Not>\n$x", "if true\n($x)\nelse (0)",
+                   ...["+", "*", "/", "==", "!="].map(op => "1\n" + op + " $x")]) {
+  const r = analyze("($x := " + rhs + "; $x)");
+  assert.equal(r.diagnostics.length, 1, rhs);
+  assert.match(r.diagnostics[0].message, /unbound.*\$x/);
+  assert.equal(r.semanticTokens.at(-1).tokenType, "nfjStratum0");
+}
+const loop = analyze("($s := 0; for $i in ([$i]) ($s = $s + $i); $i)");
+assert.equal(loop.diagnostics.length, 2);
+assert.ok(loop.diagnostics.every(d => /unbound.*\$i/.test(d.message)));
+"""
+        subprocess.run(["node", "-e", script, str(helper)], check=True, timeout=15)
 
 
 if __name__ == "__main__":
