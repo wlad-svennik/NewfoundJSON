@@ -25,7 +25,7 @@ def initial (c next : Char) (offset : Nat) : Edit :=
   else if c == '$' && !localStart next then .bad "invalid high variable"
   else if c.isAlpha || c == '_' || c == '$' then .start .ident (some c)
   else if (c == '=' || c == '!') && next == '=' then .punct c true
-  else if "{}()<>[]:,;=+-*/".contains c then .punct c false
+  else if "{}()<>[]:,;=+-*/.".contains c then .punct c false
   else .bad s!"unexpected character '{c}' at byte {offset}"
 
 def expOrEnd (c next : Char) (pos : Nat) :=

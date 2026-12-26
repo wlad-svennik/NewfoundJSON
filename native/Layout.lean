@@ -134,7 +134,7 @@ def problem (line : Nat) (msg : String) : Grammar α :=
   .error s!"line {line}: {msg}"
 
 def operator (s : String) : Bool :=
-  ["+","-","*","/","==","!=","<"].contains s
+  ["+","-","*","/","==","!=","<","."].contains s
 
 /-- Maximal inline operator expressions stay together. Adjacent operands
     at the same indentation (e.g. PROXY THEN) are separate heads. -/

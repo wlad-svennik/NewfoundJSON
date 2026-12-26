@@ -92,6 +92,16 @@ class PythonApiTests(unittest.TestCase):
                 self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
                 with self.assertRaises(nfj.EvaluationError):
                     plan.run([10, 20])
+        obj_schema = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["port", "tls"],
+            "properties": {"port": INT, "tls": {"type": "boolean"}},
+        }
+        surface_prog = '{"port": if INPUT.tls (INPUT.port) else (80)}'
+        with nfj.compile(surface_prog, obj_schema) as plan:
+            self.assertEqual(plan.run({"port": 443, "tls": True}), {"port": 443})
+            self.assertEqual(plan.run({"port": 443, "tls": False}), {"port": 80})
 
     def test_session_validation_and_snapshot(self):
         schema = dict(ROWS, items=INT.copy())

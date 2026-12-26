@@ -271,6 +271,18 @@ class TabTests(unittest.TestCase):
         bad_combo = subprocess.run([NATIVE, "--fmt", "--tabs"], input="1", text=True, capture_output=True)
         self.assertEqual(bad_combo.returncode, 2)
 
+    def test_tabs_dot_lookup_and_expression_if(self):
+        src = (
+            'CFG = {"net": {"port": 443, "tls": true}}\n'
+            "{\n"
+            '\t  "port": CFG.net.port,\n'
+            '\t  "mode": if CFG.net.tls ("https") else ("http")\n'
+            "}"
+        )
+        self.value(src, {"port": 443, "mode": "https"})
+        pasted = nfj.paste_tabs('{"p": CFG.net.port, "m": if CFG.net.tls (1) else (0)}', col=0)
+        self.value("CFG = {\"net\": {\"port\": 80, \"tls\": false}}\n" + pasted, {"p": 80, "m": 0})
+
 
 class EditorSupportTests(unittest.TestCase):
     def test_vscode_manifest_and_enter_rules(self):

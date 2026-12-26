@@ -28,7 +28,9 @@ private def takeString : List Char → List Char → List Char × List Char
 private def takeNumber : List Char → Bool → List Char → List Char × List Char
   | [], _, acc => (acc.reverse, [])
   | c :: cs, afterExp, acc =>
-    if c.isDigit || c == '.' then
+    if c.isDigit then
+      takeNumber cs false (c :: acc)
+    else if c == '.' && (cs.head?.map Char.isDigit |>.getD false) then
       takeNumber cs false (c :: acc)
     else if c == 'e' || c == 'E' then
       takeNumber cs true (c :: acc)
@@ -61,7 +63,7 @@ private def scanChunks (fuel : Nat) (cs : List Char)
     | '!' :: '=' :: more =>
       scanChunks fuel more (("!=", prefixSpaces ++ "!=") :: acc)
     | c :: more =>
-      if "{}()<>[]:,;=+-*/".contains c then
+      if "{}()<>[]:,;=+-*/.".contains c then
         let tok := String.mk [c]
         scanChunks fuel more ((tok, prefixSpaces ++ tok) :: acc)
       else if c.isDigit then

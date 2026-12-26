@@ -34,11 +34,14 @@ def testPatterns : IO Unit := do
 def testText : IO Unit := do
   let good := ["(x=0; x:=x+1; x)", "(s=0;for row in [[1]] (for x in row (s:=s+x));s)",
     "(a=1;b=2;[a,b]:=[b,a];[a,b])","(a=0;b=0;if true (a:=1) else if false (b:=2) else (a:=3;b:=4);[a,b])",
+    "if true (10) else if false (20) else (30)", "(x=5; if x <GT> 0 (x+1) else (0))",
+    "let if=4; else=1 in if - (else)", "{\"a\":{\"b\":7}}.a.b", "let m={\"true\":1} in m.true",
     "0","false", "1.02e+3", "\"\\uD83D\\uDE80\"","--a\r1","--a\r\n2","--x\n3",
     "let x=1;[y,z]=[x,3] in x+y*z","{\"a\": 3, \"b\": 4, x:x}", "X=1;Y=X;[Y,X]",
     "1+2*3", "1 <LT> 2", "-(-2)", "{[x,[$y,z]]:x}", "<{x:x}> <{y:y}> 2", "[]", "{}"]
   let bad := ["(x:=0;x)","(x=0;for y in [2] (y:=x);x)","(x=0;for y in [2] (x:=x+y);)",
     "(x=0;if true ();x)","(x=0;y=0;if true (x=1;y:=x) else (x:=2);y)",
+    "if true (1)", "{\"a\":1}.", "{\"a\":1}.$x", "{\"a\":1}.1", ".a",
     "","--x","<","[1,]","[1,2","1 == 2 == 3","{\"a\":2,}","1.0e+","1.","$1",
     "\"\\uD800\"","\"\\uDD00\"","\"\\uD800\\u0000\"","\"\\u0x11\"","\"\\x\"",
     "[","let x=1; in x","X=1;","{[]:1}","1e999999999999999999999"]

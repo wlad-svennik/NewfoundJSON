@@ -819,5 +819,94 @@ class IntegrationTests(unittest.TestCase):
                 )
 
 
+    def test_expression_if_and_postfix_dot_lookup(self):
+        # 1. Expression-position `if ... else ...` with `else if` chaining and lazy branches.
+        self.assertEqual(render("if true (10) else (1 / 0)"), 10)
+        self.assertEqual(render("if false (1 / 0) else (20)"), 20)
+        self.assertEqual(
+            render(
+                '<<Map> {n: if n <GT> 0 ("pos") else if n <LT> 0 ("neg") else ("zero")}> [-3, 0, 5]',
+                sandbox=True,
+            ),
+            ["neg", "zero", "pos"],
+        )
+        # Arithmetic, local-block branches, and block-step vs expression-if disambiguation.
+        self.assertEqual(render("100 + if 2 <LT> 3 (t = 4; t * 5) else (0) * 2"), 140)
+        self.assertEqual(
+            render("(acc = 10; if true (acc := acc + 5); if acc == 15 (acc * 2) else (0))"),
+            30,
+        )
+        self.assertEqual(
+            render("if if false (false) else (true) (42) else (0)"),
+            42,
+        )
+        # Contextual compatibility for variables named `if` and `else`.
+        self.assertEqual(render("let if = 10; else = 3 in [if, else, if - (else), if <GT> else]"), [10, 3, 7, True])
+        self.assertEqual(render('let if = {"else": 99} in if.else'), 99)
+
+        # 2. Safe JSON postfix dot-lookup (`m.net.port`).
+        overlay = """
+        BASE_SVC = {
+            "replicas": 1,
+            "net": {"host": "0.0.0.0", "port": 8080, "tls": false},
+            "features": {"canary": false, "true": "kw", "Map": "upper", "null": "nil"}
+        };
+        OVERRIDE = {"net": {"port": 443, "tls": true}};
+        let m = BASE_SVC <Merge> OVERRIDE in {
+            "secure": m.net.tls <And> (m.net.port == 443 <Or> m.net.port == 8443),
+            "rate": if <Not> m.features.canary (5000) else (250),
+            "neg_port": -m.net.port,
+            "inline": (BASE_SVC <Merge> OVERRIDE).net.host,
+            "if_dot": if true ({"port": 80}) else ({"port": 81}).port,
+            "special_keys": [m.features.true, m.features.Map, m.features.null],
+            "float_safe": 1.5 + 0.25
+        }
+        """
+        self.assertEqual(
+            render(overlay, sandbox=True),
+            {
+                "secure": True,
+                "rate": 5000,
+                "neg_port": -443,
+                "inline": "0.0.0.0",
+                "if_dot": 80,
+                "special_keys": ["kw", "upper", "nil"],
+                "float_safe": 1.75,
+            },
+        )
+        # Stratification behavior of `<e> "field"`:
+        # Works at any depth for `low` variables, `UPPER` globals, and pure JSON objects,
+        # while `$high` visits `e` at `depth - 1` (just like `<$m> "k"`).
+        self.assertEqual(
+            render('G = {"k": 7}; <<{x: {y: [G.k, x.k, y.k]}}> {"k": 8}> {"k": 9}'),
+            [7, 8, 9],
+        )
+        self.assertEqual(render('<{$m: {"v": $m.k}}> {"k": 42}'), {"v": 42})
+        with self.assertRaises(nj.StratErr):
+            nj.run("{$m: $m.k}", check_only=True)
+
+        # Malformed expression `if` and postfix `.field` rejections.
+        for bad in (
+            "if true (1)",
+            "if true 1 else (2)",
+            "if true (1) else 2",
+            "(x = 0; if true (x := 1))",
+            "(x = 0; if true (x := 1) else (x := 2))",
+            "m.",
+            "m.1",
+            "m.$x",
+            ".field",
+            "1.a",
+            "1.",
+        ):
+            with self.subTest(bad=bad), self.assertRaises(nj.SyntaxErr):
+                nj.run(bad, check_only=True)
+
+        # Formatter preserves `.field` and expression `if` idempotently.
+        fmt_out = nj.format_nfj(overlay)
+        self.assertEqual(nj.format_nfj(fmt_out), fmt_out)
+        self.assertIn("m.net.port == 443", fmt_out)
+
+
 if __name__ == "__main__":
     unittest.main()

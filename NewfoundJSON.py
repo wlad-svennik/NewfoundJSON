@@ -55,7 +55,7 @@ from typing import Any, TypeGuard
 
 @dataclass(frozen=True)
 class Token:
-    kind: str  # "{", "}", "<", ">", "(", ")", "[", "]", ":", ",", ";", "=", "STRING", "NUM", "BOOL", "NULL", "LOWER", "STRAT", "UPPER", "OP", "EOF"
+    kind: str  # "{", "}", "<", ">", "(", ")", "[", "]", ":", ",", ";", "=", ".", "STRING", "NUM", "BOOL", "NULL", "LOWER", "STRAT", "UPPER", "OP", "EOF"
     text: str
     pos: int
 
@@ -68,7 +68,7 @@ TOKEN_SPEC = re.compile(
   | (?P<NUM>     (?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)? )
   | (?P<OP>      ==|!=|[+\-*/] )
   | (?P<STRAT>   \$[a-z_][A-Za-z0-9_]* )
-  | (?P<PUNCT>   [{}()<>\[\]:,;=] )
+  | (?P<PUNCT>   [{}()<>\[\]:,;=.])
   | (?P<IDENT>   [A-Za-z_][A-Za-z0-9_]* )
     """,
     re.VERBOSE,
@@ -156,6 +156,9 @@ def lex(src: str, max_tokens: int | None = None) -> list[Token]:
             else:
                 tokens.append(Token("LOWER", text, pos))
         else:
+            if kind == "NUM" and "." not in text and "e" not in text and "E" not in text:
+                if m.end() < len(src) and src[m.end()] == ".":
+                    raise SyntaxErr(f"pos {m.end()}: missing fractional part")
             tokens.append(Token(kind, text, pos))
         if max_tokens is not None and len(tokens) > max_tokens:
             raise SandboxErr(f"token limit exceeded ({max_tokens} tokens)")
@@ -538,13 +541,50 @@ class Parser:
         if self.peek().kind == "OP" and self.peek().text == "-":
             self.eat("OP")
             return UnaryOp("-", self.parse_prefix())
-        return self.parse_atom()
+        return self.parse_postfix()
+
+    def parse_postfix(self) -> Expr:
+        expr = self.parse_atom()
+        while self.peek().kind == ".":
+            self.eat(".")
+            ftok = self.peek()
+            if ftok.kind not in ("LOWER", "UPPER", "BOOL", "NULL"):
+                raise SyntaxErr(f"pos {ftok.pos}: expected field name after '.', got {ftok.kind!r} ({ftok.text!r})")
+            self.i += 1
+            expr = App(expr, Lit(ftok.text))
+        return expr
+
+    def _parse_paren_expr(self) -> Expr:
+        self.eat("(")
+        block = self.parse_steps(body=False)
+        if block.writes:
+            x = next(iter(block.writes.values()))
+            raise SyntaxErr(f"pos {x.pos}: '{x.name}' needs a local '=' before ':='")
+        result = self.parse_expr()
+        self.eat(")")
+        return block.finish(result)
+
+    def _parse_if_expr(self) -> Expr:
+        self.eat("LOWER")  # "if"
+        cond = self.parse_expr()
+        then_expr = self._parse_paren_expr()
+        if not (self.peek().kind == "LOWER" and self.peek().text == "else"):
+            tok = self.peek()
+            raise SyntaxErr(f"pos {tok.pos}: expected 'else', got {tok.kind!r} ({tok.text!r})")
+        self.eat("LOWER")
+        if self._is_if_expr_start():
+            else_expr = self._parse_if_expr()
+        else:
+            else_expr = self._parse_paren_expr()
+        return App(Var("If", is_global=True), Array((cond, then_expr, else_expr)))
 
     def parse_atom(self) -> Expr:
         tok = self.peek()
         if tok.kind == "LOWER":
+            if tok.text == "if" and self._is_if_expr_start():
+                return self._parse_if_expr()
             self.i += 1
-            # Contextual syntax keeps existing locals called "let" and "in" valid.
+            # Contextual syntax keeps existing locals called "let", "in", "if", and "else" valid.
             if tok.text == "let" and (
                 self.peek().kind == "["
                 or (self.peek().kind in ("LOWER", "STRAT") and self.peek(1).kind == "=")
@@ -568,32 +608,158 @@ class Parser:
             self.i += 1
             return Lit(None)
         if tok.kind == "(":
-            self.eat("(")
-            block = self.parse_steps(body=False)
-            if block.writes:
-                x = next(iter(block.writes.values()))
-                raise SyntaxErr(f"pos {x.pos}: '{x.name}' needs a local '=' before ':='")
-            result = self.parse_expr()
-            self.eat(")")
-            return block.finish(result)
+            return self._parse_paren_expr()
         if tok.kind == "[":
             return self.parse_array()
         if tok.kind == "{":
             return self.parse_brace()
         raise SyntaxErr(f"pos {tok.pos}: unexpected token {tok.kind!r} ({tok.text!r})")
 
-    def _is_if_start(self, offset: int = 0) -> bool:
-        t0, t1 = self.peek(offset), self.peek(offset + 1)
-        return t0.kind == "LOWER" and t0.text == "if" and (
-            t1.kind in EXPR_START_KINDS or (t1.kind == "OP" and t1.text == "-")
-        )
+    def _skip_balanced(self, idx: int) -> int | None:
+        if idx >= len(self.tokens) - 1 or self.tokens[idx].kind != "(":
+            return None
+        stk = [")"]
+        j = idx + 1
+        close_for = {"(": ")", "[": "]", "{": "}", "<": ">"}
+        closers = {")", "]", "}", ">"}
+        while j < len(self.tokens) - 1:
+            tk = self.tokens[j].kind
+            if tk in close_for:
+                stk.append(close_for[tk])
+            elif tk in closers:
+                if tk != stk[-1]:
+                    return None
+                stk.pop()
+                if not stk:
+                    return j + 1
+            j += 1
+        return None
 
-    def starts_step(self) -> bool:
+    def _starts_binding_at(self, idx: int) -> bool:
+        if idx >= len(self.tokens) - 1:
+            return False
+        t0 = self.tokens[idx]
+        if t0.kind == "[":
+            return True
+        return t0.kind in ("LOWER", "STRAT") and idx + 1 < len(self.tokens) and self.tokens[idx + 1].kind == "="
+
+    def _scan_cond_and_then(self, idx: int) -> int | None:
+        stk: list[str] = []
+        let_depth = 0
+        prev_ended = False
+        after_dot = False
+        close_for = {"(": ")", "[": "]", "{": "}", "<": ">"}
+        closers = {")", "]", "}", ">"}
+        j = idx
+        end = len(self.tokens) - 1  # exclude EOF
+        while j < end:
+            tok = self.tokens[j]
+            t = tok.text
+            k = tok.kind
+            if stk:
+                if k in close_for:
+                    stk.append(close_for[k])
+                elif k in closers:
+                    if k != stk[-1]:
+                        return None
+                    stk.pop()
+                    if not stk:
+                        prev_ended = k != ">"
+                j += 1
+                continue
+            if after_dot:
+                if k in ("LOWER", "UPPER", "BOOL", "NULL"):
+                    prev_ended = True
+                    after_dot = False
+                    j += 1
+                    continue
+                return None
+            if prev_ended and let_depth == 0 and k == "(":
+                return self._skip_balanced(j)
+            if not prev_ended and k == "LOWER" and t == "let" and self._starts_binding_at(j + 1):
+                let_depth += 1
+                prev_ended = False
+                j += 1
+                continue
+            if let_depth > 0 and k in ("=", ";"):
+                prev_ended = False
+                j += 1
+                continue
+            if let_depth > 0 and k == "LOWER" and t == "in":
+                let_depth -= 1
+                prev_ended = False
+                j += 1
+                continue
+            if k in (";", ",", ":", "=", ")", "]", "}", ">") or (k == "LOWER" and t in ("in", "else")):
+                return None
+            if not prev_ended and k == "LOWER" and t == "if":
+                inner = self._scan_if_chain_at(j)
+                if inner is None or not inner[0]:
+                    return None
+                prev_ended = True
+                j = inner[1]
+                continue
+            if k in close_for:
+                stk.append(close_for[k])
+                prev_ended = False
+                j += 1
+                continue
+            if k == ".":
+                if not prev_ended:
+                    return None
+                prev_ended = False
+                after_dot = True
+                j += 1
+                continue
+            if k == "OP":
+                prev_ended = False
+                j += 1
+                continue
+            prev_ended = True
+            j += 1
+        return None
+
+    def _scan_if_chain_at(self, idx: int) -> tuple[bool, int] | None:
+        end = len(self.tokens) - 1
+        if idx + 1 >= end:
+            return None
+        t0, t1 = self.tokens[idx], self.tokens[idx + 1]
+        if not (t0.kind == "LOWER" and t0.text == "if"):
+            return None
+        if not (t1.kind in EXPR_START_KINDS or (t1.kind == "OP" and t1.text == "-")):
+            return None
+        after_then = self._scan_cond_and_then(idx + 1)
+        if after_then is None:
+            return None
+        if after_then < end and self.tokens[after_then].kind == "LOWER" and self.tokens[after_then].text == "else":
+            if after_then + 1 < end:
+                nxt = self.tokens[after_then + 1]
+                if nxt.kind == "LOWER" and nxt.text == "if":
+                    sub = self._scan_if_chain_at(after_then + 1)
+                    return sub if sub is not None else (False, after_then)
+                if nxt.kind == "(":
+                    after_else = self._skip_balanced(after_then + 1)
+                    return (True, after_else) if after_else is not None else (False, after_then)
+        return (False, after_then)
+
+    def _is_if_expr_start(self, offset: int = 0) -> bool:
+        return self._scan_if_chain_at(self.i + offset) is not None
+
+    def _is_if_step_start(self, offset: int = 0) -> bool:
+        res = self._scan_if_chain_at(self.i + offset)
+        if res is None:
+            return False
+        has_else, after_idx = res
+        if not has_else:
+            return True
+        return after_idx < len(self.tokens) and self.tokens[after_idx].kind == ";"
+
+    def starts_step(self, *, body: bool) -> bool:
         # Contextual syntax. A grouped array or a local called "for" or "if" is
         # still an ordinary expression. Look past a possible tuple pattern.
         if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
             return True
-        if self._is_if_start():
+        if self._is_if_expr_start() if body else self._is_if_step_start():
             return True
         return self.pattern_before(("=", ":"))
 
@@ -624,7 +790,7 @@ class Parser:
         else_block: _Block | None = None
         if self.peek().kind == "LOWER" and self.peek().text == "else":
             self.eat("LOWER")
-            if self._is_if_start():
+            if self._is_if_expr_start():
                 else_block = _Block()
                 self._parse_if_step(else_block)
             else:
@@ -635,7 +801,7 @@ class Parser:
 
     def parse_steps(self, *, body: bool) -> _Block:
         block = _Block()
-        while self.starts_step():
+        while self.starts_step(body=body):
             if self.peek().text == "for" and self.peek(1).kind in ("LOWER", "STRAT", "["):
                 self.eat("LOWER")
                 item = self.parse_pattern()
@@ -647,7 +813,7 @@ class Parser:
                 inner = self.parse_steps(body=True)
                 self.eat(")")
                 block.loop(item, items, inner, self.budget)
-            elif self._is_if_start():
+            elif self._is_if_expr_start() if body else self._is_if_step_start():
                 self._parse_if_step(block)
             else:
                 pat = self.parse_pattern()

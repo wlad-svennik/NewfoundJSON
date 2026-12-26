@@ -101,6 +101,24 @@ theorem branch_in_block (δ lo hi outer cond b1 b2 e) (l : lo ≤ 0) (u : 1 ≤ 
   simp only [closeBranch,block_levels _ _ _ _ _ l u,List.forall_mem_cons,if_levels,l,u,true_and]
   exact ⟨fun h => ⟨⟨h.1,h.2.2⟩,h.2.1⟩,fun h => ⟨h.1.1,h.2,h.1.2⟩⟩
 
+/-- Expression-position `if cond (a) else (b)` lowers to `<If> [cond, a, b]`,
+    using `If` one level up while keeping `cond`, `a`, and `b` at the surrounding level. -/
+theorem if_expr_levels (δ lo hi cond a b) :
+    withinBand δ lo hi (.ap (.fn "If") (arr [cond, a, b])) ↔
+      lo ≤ 0 ∧ 1 ≤ hi ∧ withinBand δ lo hi cond ∧
+      withinBand δ lo hi a ∧ withinBand δ lo hi b := by
+  simp only [withinBand,arr,List.foldr_cons,List.foldr_nil,band,combine,down]
+  omega
+
+/-- Postfix `e.field` lowers to `<e> "field"`, visiting `e` one level up (`depth - 1`). -/
+theorem dot_field_levels (δ lo hi e field) :
+    withinBand δ lo hi (.ap e (.lit "str" field)) ↔
+      lo ≤ 0 ∧ 0 ≤ hi ∧ withinBand δ (lo - 1) (hi - 1) e := by
+  simp only [withinBand,band,combine,down]
+  omega
+
 #print axioms loop_in_block
 #print axioms branch_in_block
+#print axioms if_expr_levels
+#print axioms dot_field_levels
 end LevelSpan
