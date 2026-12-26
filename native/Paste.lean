@@ -93,11 +93,6 @@ private def parseRawLine (line : String) : RawLine :=
 private def isPatternStart (tok : String) : Bool :=
   tok == "[" || Text.binderToken tok
 
-private def startsLetConstruct : List String → Bool
-  | "[" :: _ => true
-  | x :: "=" :: _ => Text.binderToken x
-  | _ => false
-
 private def startsForConstruct : List String → Bool
   | t :: _ => isPatternStart t
   | [] => false
@@ -123,11 +118,8 @@ private def renderPending (p : PendingLine) : String :=
 private structure ConvertState where
   baseCol : Int
   stack : List (String × Int × Int) := []
-  lets : Nat := 0
-  slotStartsLet : Bool := false
   slotEmpty : Bool := true
   inForHeader : Bool := false
-  justClosedLet : Bool := false
   lastTok : Option String := none
   pending : Option PendingLine := none
   outRev : List String := []
@@ -150,16 +142,12 @@ private def canBreak (st : ConvertState) (nextTok : Option String) : Bool :=
     false
   else
     let afterOpenerOrSep := match st.lastTok with
-      | some t => ["(", "[", "{", ",", ":", ";", "="].contains t
+      | some t => ["(", "[", "{", ",", ":", ";", "="].contains t && !(t == ":" && nextTok == some "=")
       | none => true
-    let afterLetKw := st.lastTok == some "let" && st.slotStartsLet &&
-      match nextTok with | some nt => isPatternStart nt | none => false
-    let afterInKw := st.lastTok == some "in" && st.justClosedLet
-    let beforeInKw := nextTok == some "in" && st.lets > 0
     let beforeCloser := match nextTok with
       | some nt => [")", "]", "}"].contains nt
       | none => false
-    afterOpenerOrSep || afterLetKw || afterInKw || beforeInKw || beforeCloser
+    afterOpenerOrSep || beforeCloser
 
 private def mergeComments : Option String → Option String → Option String
   | none, c => c
@@ -173,7 +161,7 @@ private def pushToken (st : ConvertState) (lineSpaces : String)
   let st := match st.pending with
     | none => st
     | some p =>
-      let topSemi := tok == ";" && st.stack.isEmpty && st.lets == 0
+      let topSemi := tok == ";" && st.stack.isEmpty
       if !st.hasAngle && !st.inForHeader && !isCloser && !topSemi &&
           p.localFrames == 0 && st.curCol != (p.tabCol : Int) && st.curCol >= 0 then
         st.flush
@@ -193,8 +181,7 @@ private def pushToken (st : ConvertState) (lineSpaces : String)
     | some p =>
       let p' := { p with text := p.text ++ rawChunk }
       ({ st with pending := some p' }, p.localFrames)
-  -- Update contextual let/for/if/delimiter state.
-  let isLetHere := st.slotEmpty && tok == "let" && startsLetConstruct lookahead
+  -- Update contextual for/if/delimiter state.
   let isForHere := st.slotEmpty && tok == "for" && startsForConstruct lookahead
   let isIfHere := (st.slotEmpty || st.lastTok == some "else") &&
     tok == "if" && startsIfConstruct lookahead
@@ -203,12 +190,7 @@ private def pushToken (st : ConvertState) (lineSpaces : String)
     if isForHere || isIfHere || isElseHere then true
     else if tok == "(" && st.inForHeader then false
     else st.inForHeader
-  let closingLet := tok == "in" && st.lets > 0
-  let lets' :=
-    if tok == "=" && st.slotStartsLet then st.lets + 1
-    else if closingLet then st.lets - 1
-    else st.lets
-  let isSep := [",", ":", ";", "="].contains tok || closingLet
+  let isSep := [",", ":", ";", "="].contains tok
   let isOpener := ["(", "[", "{", "<"].contains tok
   let (stack', localFrames') :=
     if isOpener then
@@ -225,17 +207,10 @@ private def pushToken (st : ConvertState) (lineSpaces : String)
       (st.stack, localFrames)
   let pending' := st.pending.map (fun p => { p with localFrames := localFrames' })
   let slotEmpty' := isOpener || isSep
-  let slotStartsLet' :=
-    if isLetHere then true
-    else if isOpener || isSep then false
-    else st.slotStartsLet
   { st with
     stack := stack'
-    lets := lets'
-    slotStartsLet := slotStartsLet'
     slotEmpty := slotEmpty'
     inForHeader := inFor
-    justClosedLet := closingLet
     lastTok := some tok
     pending := pending' }
 
@@ -253,7 +228,13 @@ private def feedChunks (st : ConvertState) (spaces : String) :
 def nfjToTabs (col : Nat) (src : String) : Except String String := do
   let norm := (src.replace "\r\n" "\n").replace "\r" "\n"
   discard <| Text.lex norm
-  let rawLines := (norm.splitOn "\n").map parseRawLine
+  let semiLines := Text.implicitSemiLines norm
+  let rawLines := ((norm.splitOn "\n").zipIdx).map fun (row, idx) =>
+    let r := parseRawLine row
+    if semiLines.contains idx && !r.chunks.isEmpty then
+      { r with chunks := r.chunks ++ [(";", ";")] }
+    else
+      r
   -- Collect all remaining code tokens for exact contextual `let` / `for` lookahead.
   let mut remainingToks : List String :=
     rawLines.foldr (fun r acc => r.chunks.map Prod.fst ++ acc) []
@@ -327,7 +308,7 @@ private def inferPieceRoot (ps : List Part) : Option Int :=
   match ps with
   | [] => none
   | first :: _ =>
-    if first.head == "let" || first.head == "for" || first.head == "if" then
+    if first.head == "for" || first.head == "if" then
       some first.col
     else
       match solve (collect ps [] 0 false) with

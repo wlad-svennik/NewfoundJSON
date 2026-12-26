@@ -21,7 +21,7 @@ def expr(n):
     a,b=expr(n-1),expr(n-1)
     op=rng.choice(['+','-','*','/','==','!=','<And>', '<GT>','<Merge>','<If>','<x>'])
     return rng.choice([f'<{a}> {b}',f'[{a},{b}]',f'{{"k":{a},"z":{b}}}',
-                       f'{{"x":{a},x:{b}}}',f'{a} {op} {b}',f'let x={a}; y={b} in [y,x]',
+                       f'{{"x":{a},x:{b}}}',f'{a} {op} {b}',f'(x:={a}; y:={b}; [y,x])',
                        f'{{[x,[$a,z]]: [{a},{b}]}}',f'({a})',f'-({b})',
                        f'{a}--note\r\n{op} {b}'])
 
@@ -30,7 +30,7 @@ def inputs():
     for _ in range(2500):
         x=expr(3)
         if rng.randrange(5)==0:
-            x='X='+expr(2)+';Y=X;'+x
+            x='X:='+expr(2)+';Y:=X;'+x
         yield x
         j=rng.randrange(len(x)+1)
         yield x[:j]+rng.choice([';',',','"','[',']','--\r','--\n','=','!','+','<','\\','0','Ħ',''])+x[j+1:]

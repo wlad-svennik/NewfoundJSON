@@ -52,9 +52,9 @@ class TabTests(unittest.TestCase):
         self.assertEqual(cli(EXAMPLES / "fibonacci.nfjt"), "21")
 
     def test_association(self):
-        self.value("F = {x:x+1}\nG = {x:x*2}\nF G\n\t10", 21)
-        self.value("F = {x:x+1}\nG = {x:x*2}\nF\nG\n\t10", 21)
-        self.value("F = {x:{y:x-y}}\nF\n\t10\n\t\t3", 7)
+        self.value("F := {x:x+1}\nG := {x:x*2}\nF G\n\t10", 21)
+        self.value("F := {x:x+1}\nG := {x:x*2}\nF\nG\n\t10", 21)
+        self.value("F := {x:{y:x-y}}\nF\n\t10\n\t\t3", 7)
         self.value("λx\nx\n3 + 4", 7)
         self.value("λx\nx\nλy\ny\n8", 8)
 
@@ -71,7 +71,7 @@ class TabTests(unittest.TestCase):
         self.assertEqual(out, "\t2 \n({\n\t[a,b]:a+b\n})\n\t 3")
         self.assertEqual(cli("--tabs", src=out), "5")
         self.assertTrue(cli("--tabs", src=out.replace("\t2", "2"), ok=False))
-        src = "UNUSED={$t1_x:$t1_x}; <{$x:{$x:$x}}> 42"
+        src = "UNUSED:={$t1_x:$t1_x}; <{$x:{$x:$x}}> 42"
         out = to_tabs(src)
         self.assertNotRegex(out, "[<>]")
         self.assertIn("UNUSED", cli("--to-nfj", src=out))
@@ -89,40 +89,43 @@ class TabTests(unittest.TestCase):
     def test_printing_requires_only_scope(self):
         for src in ("1/0", "<{x:x}> {n:n}"):
             self.assertEqual(cli("--tabs", src=to_tabs(src), ok=False), cli(src=src, ok=False))
-        for src in ("{$x:<$x> $x}", "BAD = MISSING; 3", "1 +"):
+        for src in ("{$x:<$x> $x}", "BAD := MISSING; 3", "1 +"):
             self.assertTrue(cli("--to-tabs", src=src, ok=False))
 
     def test_computed_heads_and_shadowing(self):
         # Both high locals are spelled $x. They occupy distinct namespaces.
-        self.value("APPLY =\n\tλ$x\n\t\tλ$x\n\t$x\n\t\t$x\n"
+        self.value("APPLY :=\n\tλ$x\n\t\tλ$x\n\t$x\n\t\t$x\n"
                    "APPLY\n\t{n:n+1}\n\t\t41", 42)
-        self.value("TWICE =\n\tλ$f\n\t\tλ$x\n\t$f $f\n\t\t$x\n"
+        self.value("TWICE :=\n\tλ$f\n\t\tλ$x\n\t$f $f\n\t\t$x\n"
                    "TWICE\n\tTWICE\n\t\t{n:n+1}\n\t\t\t0", 4)
         self.value("λ$x\n$x\n\tλ$y\n\t$y\n\t9", 9)
 
     def test_inline_and_multiline_groups(self):
-        self.value('INC = {x:x+1}\n{\n  "x": INC\n\t  4,\n\t  "ys": [1,2]\n}',
+        self.value('INC := {x:x+1}\n{\n  "x": INC\n\t  4,\n\t  "ys": [1,2]\n}',
                    {"x": 5, "ys": [1, 2]})
-        self.value('F = {"x": 3, k: k}\nF\n\t"y"', "y")
-        self.value("AT1 =\n\tλ$f {\n\t  $f\n\t\t  1\n\t}\nAT1\n\t{n:n+1}", 2)
-        self.value("let x = 2; y = 4 in x*y", 8)
+        self.value('F := {"x": 3, k: k}\nF\n\t"y"', "y")
+        self.value("AT1 :=\n\tλ$f {\n\t  $f\n\t\t  1\n\t}\nAT1\n\t{n:n+1}", 2)
+        self.value("x := 2; y := 4; x*y", 8)
+        self.value("x := 2\ny := 4\nx*y", 8)
         self.value('λx\n\tλy\n\tx\n1\n\t2', 1)
 
     def test_bulk_operations(self):
         self.value("Fold\n\t\tλ[a,x]\n\t\ta+x\n\t\t[0,[1,2,3]]", 6)
         self.value("Map\n\t{n:n*n}\n\t\t[3,4]", [9,16])
         self.value("Filter\n\t{n:n <GT> 0}\n\t\t[-1,0,3]", [3])
-        self.value("(\n  n=0;\n  for xs in [[1],[2,3]] (\n"
-                   "    for x in xs (\n      n:=n+x\n    )\n  );\n  n\n)", 6)
+        self.value("(\n  n:=0;\n  for xs in [[1],[2,3]] (\n"
+                   "    for x in xs (\n      n=n+x\n    )\n  );\n  n\n)", 6)
+        self.value("(\n  n := 0\n  for xs in [[1],[2,3]] (\n"
+                   "    for x in xs (\n      n = n+x\n    )\n  )\n  n\n)", 6)
         self.value(
             "(\n"
-            "  pos = 0;\n"
-            "  neg = 0;\n"
+            "  pos := 0;\n"
+            "  neg := 0;\n"
             "  for x in [3, -2, 0, 5] (\n"
             "    if x <GT> 0 (\n"
-            "      pos := pos + x\n"
+            "      pos = pos + x\n"
             "    ) else if x <LT> 0 (\n"
-            "      neg := neg - x\n"
+            "      neg = neg - x\n"
             "    )\n"
             "  );\n"
             "  [pos, neg]\n"
@@ -134,22 +137,22 @@ class TabTests(unittest.TestCase):
     def test_spaces_comments_and_escapes(self):
         s = (EXAMPLES / "fibonacci.nfjt").read_text()
         self.value(s.replace("  ", "       ").replace("\n", "\r\n"), 21)
-        self.value('  -- λ and } are comments\rF = {x:x}\rF -- hello\tλ\r'
+        self.value('  -- λ and } are comments\rF := {x:x}\rF -- hello\tλ\r'
                    '\t   "λ\\n\\t\\\"--(\\u2603"', 'λ\n\t"--(☃')
         self.value('["\\u0000","λ","😀",1.25e+2]', ["\x00", "λ", "😀", 125])
 
     def test_bad_layout(self):
         for src in ["F\n \t1", "F\t1", "F\n\t\t1", "F\n    1", "λx", "λ42\n42",
-                    "ID = {x:x}\nID\n    3", "λ$x\n$x\n\t$x", "λ$x\nλ$x",
-                    "X=Y\nY=2\nX", "X=1\nX=2\nX", "F = {n:n}", "[1,2}",
-                    "{\n  \"k\": 1\n}", "(\n  x=0;\n\t  x:=1;\n  x\n)",
-                    "(\n  x=0;\n  for y in [1] (\n\t    x:=y\n  );\n  x\n)"]:
+                    "ID := {x:x}\nID\n    3", "λ$x\n$x\n\t$x", "λ$x\nλ$x",
+                    "X:=Y\nY:=2\nX", "X:=1\nX:=2\nX", "F := {n:n}", "[1,2}",
+                    "{\n  \"k\": 1\n}", "(\n  x:=0;\n\t  x=1;\n  x\n)",
+                    "(\n  x:=0;\n  for y in [1] (\n\t    x=y\n  );\n  x\n)"]:
             with self.subTest(src=src):
                 self.assertTrue(cli("--tabs", "--check-only", src=src, ok=False))
 
     def test_low_runtime_check(self):
         # Scope and static purity both succeed; the runtime data pattern must fail.
-        src = "D =\n\tλx\nx\n\tx\n\nF = <<Fold> {[$a,$x]:$x}> [0,[D]]\nF\n\tD"
+        src = "D :=\n\tλx\nx\n\tx\n\nF := <<Fold> {[$a,$x]:$x}> [0,[D]]\nF\n\tD"
         self.assertEqual(cli("--tabs", "--check-only", src=src), "OK")
         self.assertIn("low", cli("--tabs", src=src, ok=False))
 
@@ -194,26 +197,26 @@ class TabTests(unittest.TestCase):
         fib_lambda = "\n".join(fib_lines[1:8])
         aligned_lam = nfj.paste_tabs(fib_lambda, col=1)
         self.assertTrue(aligned_lam.startswith("\t\tλticks ("))
-        self.assertIn("\n\t\t    [a, b] := [b, a + b]\n", aligned_lam)
-        wrapped = "BOX = {\n\t  \"fib\":\n" + aligned_lam + "\n}\n<BOX> \"fib\"\n\t[0,0,0,0,0,0,0,0]"
+        self.assertIn("\n\t\t    [a, b] = [b, a + b]\n", aligned_lam)
+        wrapped = "BOX := {\n\t  \"fib\":\n" + aligned_lam + "\n}\n<BOX> \"fib\"\n\t[0,0,0,0,0,0,0,0]"
         self.value(wrapped, 21)
 
-        # 2. Paste an ordinary .nfj multi-line block/object into a .nfjt object at col 1.
+        # 2. Paste an ordinary .nfj multi-line block/object (with optional ';') into a .nfjt object at col 1.
         nfj_snippet = (
             "{\n"
             "  \"sum\": (\n"
-            "    total = 0;\n"
+            "    total := 0\n"
             "    for x in [10, 20, 12] (\n"
-            "      total := total + x\n"
-            "    );\n"
+            "      total = total + x\n"
+            "    )\n"
             "    total\n"
             "  )\n"
             "}"
         )
         pasted_obj = nfj.paste_tabs(nfj_snippet, col=1)
         self.assertIn("\t\t  \"sum\": (", pasted_obj)
-        self.assertIn("\t\t      total := total + x", pasted_obj)
-        host = "OUTER = {\n\t  \"nested\": " + pasted_obj.lstrip("\t") + "\n}\nOUTER"
+        self.assertIn("\t\t      total = total + x", pasted_obj)
+        host = "OUTER := {\n\t  \"nested\": " + pasted_obj.lstrip("\t") + "\n}\nOUTER"
         self.value(host, {"nested": {"sum": 42}})
 
         # 3. Shift a multi-line juxtaposed field from col 2 down to col 1 preserving spaces.
@@ -234,7 +237,7 @@ class TabTests(unittest.TestCase):
         # 6. Physical --reindent-tabs shifts min leading tabs directly and preserves post-tab spaces.
         reindented = nfj.reindent_tabs(fib_lambda, col=3)
         self.assertTrue(reindented.startswith("\t\t\tλticks ("))
-        self.assertIn("\n\t\t\t    [a, b] := [b, a + b]\n", reindented)
+        self.assertIn("\n\t\t\t    [a, b] = [b, a + b]\n", reindented)
         with self.assertRaises(ValueError):
             nfj.paste_tabs("1", col=-1)
         with self.assertRaises(nfj.NewfoundJSONError):
@@ -247,7 +250,7 @@ class TabTests(unittest.TestCase):
         programs.extend(p.read_text(encoding="utf-8") for p in sorted(EXAMPLES.glob("*.nfj")))
         programs.append(
             "-- header comment\n"
-            "ARR = [\n"
+            "ARR := [\n"
             "  1, -- first\n"
             "  2,\n"
             "  {\"nested\": [3, 4]}\n"
@@ -264,6 +267,11 @@ class TabTests(unittest.TestCase):
                     [(t.kind, t.text) for t in prototype.lex(formatted)],
                 )
                 self.assertEqual(cli(src=formatted), cli(src=src))
+        # Also verify semicolon-free source canonicalizes identically between Lean and Python `--fmt`.
+        semi_free = "A := 10 -- note\nB := A + 5\n(\nx := B\nx = x * 2\nx\n)\n"
+        self.assertEqual(nfj.format_nfj(semi_free), prototype.format_nfj(semi_free))
+        self.assertIn("A := 10; -- note\n", nfj.format_nfj(semi_free))
+        self.assertEqual(cli(src=nfj.format_nfj(semi_free)), "30")
         for comment in ("-- header comment", "-- first", "-- trailing"):
             self.assertIn(comment, nfj.format_nfj(programs[-1]))
         with self.assertRaises(nfj.NewfoundJSONError):
@@ -273,7 +281,7 @@ class TabTests(unittest.TestCase):
 
     def test_tabs_dot_lookup_and_expression_if(self):
         src = (
-            'CFG = {"net": {"port": 443, "tls": true}}\n'
+            'CFG := {"net": {"port": 443, "tls": true}}\n'
             "{\n"
             '\t  "port": CFG.net.port,\n'
             '\t  "mode": if CFG.net.tls ("https") else ("http")\n'
@@ -281,7 +289,7 @@ class TabTests(unittest.TestCase):
         )
         self.value(src, {"port": 443, "mode": "https"})
         pasted = nfj.paste_tabs('{"p": CFG.net.port, "m": if CFG.net.tls (1) else (0)}', col=0)
-        self.value("CFG = {\"net\": {\"port\": 80, \"tls\": false}}\n" + pasted, {"p": 80, "m": 0})
+        self.value("CFG := {\"net\": {\"port\": 80, \"tls\": false}}\n" + pasted, {"p": 80, "m": 0})
 
 
 class EditorSupportTests(unittest.TestCase):
@@ -351,11 +359,11 @@ const {{ execFileSync }} = require("child_process");
 const nfjt = require({json.dumps(str(helper))});
 
 // 1. Inside `(` block at 1 tab + 2 spaces: targetCol is 1 and 2-space indent is preserved.
-const prefix1 = "FIB =\\n\\tλticks (\\n\\t  ";
+const prefix1 = "FIB :=\\n\\tλticks (\\n\\t  ";
 const info1 = nfjt.inferCursorTabColumn(prefix1);
 assert.strictEqual(info1.targetCol, 1);
 const aligned1 = execFileSync({json.dumps(str(NATIVE))}, ["--paste-tabs", String(info1.targetCol)], {{
-  input: "[a, b] = [0, 1];\\na",
+  input: "[a, b] := [0, 1];\\na",
   encoding: "utf8",
 }});
 const edit1 = nfjt.preparePasteEdit(prefix1, aligned1);
@@ -374,7 +382,7 @@ const aligned2 = execFileSync({json.dumps(str(NATIVE))}, ["--paste-tabs", String
   encoding: "utf8",
 }});
 const edit2 = nfjt.preparePasteEdit(prefix2, aligned2);
-const doc2 = "ORIGIN = 42\\nPROXY = {{x: x}}\\n" + prefix2 + edit2.text + "\\n}}";
+const doc2 = "ORIGIN := 42\\nPROXY := {{x: x}}\\n" + prefix2 + edit2.text + "\\n}}";
 assert.deepStrictEqual(
   JSON.parse(execFileSync({json.dumps(str(NATIVE))}, ["--tabs"], {{ input: doc2, encoding: "utf8" }})),
   {{ normal: 42 }}
@@ -397,19 +405,19 @@ const stratum = require({json.dumps(str(stratum_js))});
 
 // 1. S_clamped: $x at D1, $y at D2, $z & $raw at D3, multi-line `(...)` block detected, zero clashes.
 const src = [
-  "S_clamped = {{",
+  "S_clamped := {{",
   "    $x: {{",
   "        $y: {{",
   "            $z:",
   "            <<$x> {{$z}}> (",
-  "            $raw = <$y> $z;",
-  "            if ($raw == null) ($raw := 0);",
+  "            $raw := <$y> $z",
+  "            if ($raw == null) ($raw = 0)",
   "            $raw",
   "            )",
   "        }}",
   "    }}",
-  "}};",
-  "LOW_FN = {{low: <Map> {{k: low + k}}}};",
+  "}}",
+  "LOW_FN := {{low: <Map> {{k: low + k}}}}",
   "S_clamped",
 ].join("\\n");
 const res = stratum.analyzeNfjStrata(src);
@@ -424,13 +432,13 @@ assert.strictEqual(byLineAndCol.get("2:8").tokenType, "nfjStratum2");
 assert.strictEqual(byLineAndCol.get("3:12").tokenType, "nfjStratum3");
 assert.strictEqual(byLineAndCol.get("4:14").tokenType, "nfjStratum1"); // <<$x> ...>
 assert.strictEqual(byLineAndCol.get("4:19").tokenType, "nfjStratum3"); // {{$z}}
-assert.strictEqual(byLineAndCol.get("5:12").tokenType, "nfjStratum3"); // $raw =
-assert.strictEqual(byLineAndCol.get("5:20").tokenType, "nfjStratum2"); // <$y>
-assert.strictEqual(byLineAndCol.get("5:24").tokenType, "nfjStratum3"); // $z
-assert.strictEqual(byLineAndCol.get("6:31").tokenType, "nfjStratum3"); // $raw :=
+assert.strictEqual(byLineAndCol.get("5:12").tokenType, "nfjStratum3"); // $raw :=
+assert.strictEqual(byLineAndCol.get("5:21").tokenType, "nfjStratum2"); // <$y>
+assert.strictEqual(byLineAndCol.get("5:25").tokenType, "nfjStratum3"); // $z
+assert.strictEqual(byLineAndCol.get("6:31").tokenType, "nfjStratum3"); // $raw =
 assert.ok((byLineAndCol.get("6:31").modifiers & stratum.MOD_BIT.modification) !== 0);
-assert.strictEqual(byLineAndCol.get("12:10").tokenType, "nfjLowVar");
-assert.strictEqual(byLineAndCol.get("12:16").tokenType, "nfjBuiltin");
+assert.strictEqual(byLineAndCol.get("12:11").tokenType, "nfjLowVar");
+assert.strictEqual(byLineAndCol.get("12:17").tokenType, "nfjBuiltin");
 
 // 2. Stratum mismatches are flagged immediately.
 const clash1 = stratum.analyzeNfjStrata("{{$x: <$x> $x}}");

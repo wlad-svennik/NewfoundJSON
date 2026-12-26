@@ -16,7 +16,7 @@ class WorkTests(unittest.TestCase):
         # One visit for the external scalar. INPUT also visits the reference
         # and its value. Addition includes the eight bytes in [123, 1].
         for expr, exact in [("1", 2), ("INPUT", 3), ("INPUT + 1", 18),
-                            ("let y = INPUT in [y,y]", 17)]:
+                            ("y := INPUT; [y,y]", 17)]:
             r, _ = check(expr, INT, inputs=[123], work=True)
             self.assertEqual((r["workBound"], r["actualWork"]), (exact, [exact]))
 
@@ -42,7 +42,7 @@ class WorkTests(unittest.TestCase):
         self.assertEqual((r["workBound"], r["actualWork"]), (20, [7]))
         with self.assertRaisesRegex(ValueError, "division by zero .*20 work units"):
             check(expr, sch, inputs=[False], work=True)
-        for src, expected in [("1/0", 15), ("UNUSED = 1 / 0; 1", 15),
+        for src, expected in [("1/0", 15), ("UNUSED := 1 / 0; 1", 15),
                               ("<If> [1/0 == 0, 1, 1]", 22)]:
             n = check(src, INT, work=True)[0]["workBound"]
             self.assertGreaterEqual(n, expected)
@@ -82,7 +82,7 @@ class WorkTests(unittest.TestCase):
             check('<{"a": 3}> INPUT', text, inputs=["miss"], work=True)
 
     def test_repeated_higher_order_application(self):
-        p = 'TWICE = {$f: {$x: <$f> <$f> $x}}; DUP = {x: [x,x]}; <<TWICE> DUP> INPUT'
+        p = 'TWICE := {$f: {$x: <$f> <$f> $x}}; DUP := {x: [x,x]}; <<TWICE> DUP> INPUT'
         r, out = check(p, INT, inputs=[123], work=True)
         self.assertEqual(decode(out[0]), [[123,123],[123,123]])
         self.assertEqual(r["workBound"], r["actualWork"][0])

@@ -6,14 +6,14 @@ from span import Interval, ROOT, measure, nf, span
 
 class SpanTests(unittest.TestCase):
     def test_global_shifts(self):
-        s = "A={$f: {$x: <$f> <$f> $x}}; B=<A> A; C=<B> A; C"
+        s = "A:={$f: {$x: <$f> <$f> $x}}; B:=<A> A; C:=<B> A; C"
         self.assertEqual(measure(s), {
             "A": Interval(-2, 0), "B": Interval(-2, 1),
             "C": Interval(-2, 2), "<result>": Interval(-2, 2),
         })
 
     def test_unreachable_but_evaluated(self):
-        s = "A={$x:{$y:$y}}; B=<<A> 1> 2; 0"
+        s = "A:={$x:{$y:$y}}; B:=<<A> 1> 2; 0"
         self.assertEqual(measure(s)["<result>"], Interval())
         self.assertEqual(span(s), 2)
 
@@ -21,9 +21,9 @@ class SpanTests(unittest.TestCase):
         for source, expected in [
             ("INPUT", 0), ("[[INPUT]]", 0), ("INPUT+1", 1), ("-INPUT", 1),
             ("{}", 1), ('{"empty":{}}', 2), ('{"a":0,k:{"x":k}}', 2),
-            ("let x=INPUT in x", 1), ("<<Map> {x:x}> INPUT", 2),
-            ("INPUT=5; <{x:x}> INPUT", 1), ("Fold={x:x}; <Fold> INPUT", 1),
-            ('let k=1 in {"a":{"b": k}}', 3),
+            ("x:=INPUT; x", 1), ("<<Map> {x:x}> INPUT", 2),
+            ("INPUT:=5; <{x:x}> INPUT", 1), ("Fold:={x:x}; <Fold> INPUT", 1),
+            ('k:=1; {"a":{"b": k}}', 3),
         ]:
             with self.subTest(source=source):
                 self.assertEqual(span(source), expected)
@@ -37,13 +37,13 @@ class SpanTests(unittest.TestCase):
 
     def test_static_only(self):
         self.assertEqual(span("1 / 0"), 1)
-        for bad in ("{$x: <$x> $x}", "A=B; B=0; A", "x"):
+        for bad in ("{$x: <$x> $x}", "A:=B; B:=0; A", "x"):
             with self.subTest(source=bad), self.assertRaises(nf.StratErr):
                 span(bad)
 
     def test_no_expansion(self):
-        s = "A0={$x:$x};" + "".join(
-            f"A{i+1}=<A{i}> A{i};" for i in range(70))
+        s = "A0:={$x:$x};" + "".join(
+            f"A{i+1}:=<A{i}> A{i};" for i in range(70))
         self.assertEqual(span(s + "A70"), 71)
 
     def test_subtotals(self):
@@ -51,17 +51,17 @@ class SpanTests(unittest.TestCase):
         self.assertEqual(span(source), 2)
 
     def test_mutable_locals(self):
-        self.assertEqual(span("(x=1; x:=2; x)"), 1)
-        self.assertEqual(span("(s=0;for x in INPUT (s:=s+x);s)"), 2)
-        self.assertEqual(span("(s=0;for row in INPUT (for x in row (s:=s+x)); s)"), 2)
-        self.assertEqual(span("(a=0;b=1;for x in INPUT ([a,b]:=[b,a+b]);a)"), 2)
-        self.assertEqual(span("(t=0; for i in INPUT (t:=[t,t]); t)"), 2)
-        self.assertEqual(span("<($f={$x:[$x,$x]};for i in INPUT ($f:={$x:<$f> <$f> $x});$f)> 0"), 3)
+        self.assertEqual(span("(x:=1; x=2; x)"), 1)
+        self.assertEqual(span("(s:=0;for x in INPUT (s=s+x);s)"), 2)
+        self.assertEqual(span("(s:=0;for row in INPUT (for x in row (s=s+x)); s)"), 2)
+        self.assertEqual(span("(a:=0;b:=1;for x in INPUT ([a,b]=[b,a+b]);a)"), 2)
+        self.assertEqual(span("(t:=0; for i in INPUT (t=[t,t]); t)"), 2)
+        self.assertEqual(span("<($f:={$x:[$x,$x]};for i in INPUT ($f={$x:<$f> <$f> $x});$f)> 0"), 3)
 
     def test_first_step(self):
         self.assertEqual(span("INPUT == []"), 1)
         for xs, expected in [("[]", "true"), ("[0]", "false")]:
-            self.assertEqual(nf.fmt(nf.run(f"INPUT={xs}; INPUT == []")), expected)
+            self.assertEqual(nf.fmt(nf.run(f"INPUT:={xs}; INPUT == []")), expected)
 
     def test_towers(self):
         for h in range(2, 31):

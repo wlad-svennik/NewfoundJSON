@@ -10,17 +10,17 @@ for every successful result.
 
 ## How fast can a loop’s result grow?
 
-Start with `a = 2` and process the items `[3,4]` from left to right.
+Start with `a := 2` and process the items `[3,4]` from left to right.
 
 ```text
-(a = 2; for x in [3,4] (a := a*(x+1)+1); a)
+(a := 2; for x in [3,4] (a = a*(x+1)+1); a)
 ```
 
 The first step gives $2 \times 4 + 1 = 9$. The second gives
 $9 \times 5 + 1 = 46$. Each multiplier depends only on the current item.
 [Lean proves](research/duplication-depth/Recurrences.lean) that the
 accumulator gains at most `bits(x) + 2` magnitude bits per step, even for
-negative inputs. Change the update to `a := a*a` and the loop still
+negative inputs. Change the update to `a = a*a` and the loop still
 terminates, but after $n$ steps its result needs $2^n+1$ bits.
 
 The [duplication-depth checker](research/duplication-depth/#fold) tracks
@@ -29,9 +29,9 @@ over two or more literal items.
 
 | Update | Minimum depth | Magnitude bits after $n$ steps |
 | --- | --- | --- |
-| `a := a*(x+1)+1` | Depth 1 | Linear in total input bits |
-| `[a,b] := [b,a+b]` from `[0,1]` | Depth 2 | At most $n+1$ per component |
-| `a := a*a` from `2` | Rejected at every depth | Exactly $2^n+1$ |
+| `a = a*(x+1)+1` | Depth 1 | Linear in total input bits |
+| `[a,b] = [b,a+b]` from `[0,1]` | Depth 2 | At most $n+1$ per component |
+| `a = a*a` from `2` | Rejected at every depth | Exactly $2^n+1$ |
 
 The [Python package](newfoundjson/README.md#certify-a-self-contained-program)
 includes this checker. Ask for the minimum depth without evaluation, or
@@ -40,7 +40,7 @@ require a certificate when running the program.
 ```python
 import newfoundjson as nfj
 
-loop = "(a=2; for x in [3,4] (a:=a*(x+1)+1); a)"
+loop = "(a:=2; for x in [3,4] (a=a*(x+1)+1); a)"
 print(nfj.infer_depth(loop))              # 1
 print(nfj.evaluate(loop, max_depth=1))    # 46
 ```
@@ -114,18 +114,18 @@ In NewfoundJSON, a JSON object doubles as a function. Write
 from one set of routes. Run it with `python3 NewfoundJSON.py --pretty examples/failover.nfj`.
 
 ```text
-THEN = {[$f, $g]: {x: <$g> <$f> x}};
+THEN := {[$f, $g]: {x: <$g> <$f> x}};
 
-ORIGIN = {
+ORIGIN := {
   "lon": "https://lon.example.com",
   "fra": "https://fra.example.com",
   "dub": "https://dub.example.com"
 };
 
-NO_LON = {"lon": "fra", r: r};
-NO_FRA = {"fra": "dub", r: r};
+NO_LON := {"lon": "fra", r: r};
+NO_FRA := {"fra": "dub", r: r};
 
-PROXY = {$resolve: {
+PROXY := {$resolve: {
   "/orders":  <$resolve> "lon",
   "/returns": <$resolve> "lon",
   "/search":  <$resolve> "fra",
@@ -165,12 +165,12 @@ Suppose each cell in a grid holds a compass direction. How do you reverse
 every direction while leaving the cells in place?
 
 ```text
-TWICE = {$f: {$x: <$f> <$f> $x}};
+TWICE := {$f: {$x: <$f> <$f> $x}};
 
-RIGHT = {"N":"E", "E":"S", "S":"W", "W":"N"};
+RIGHT := {"N":"E", "E":"S", "S":"W", "W":"N"};
 
-OPPOSITE = <TWICE> RIGHT;
-CELLS    = <TWICE> Map;
+OPPOSITE := <TWICE> RIGHT;
+CELLS    := <TWICE> Map;
 
 <<CELLS> OPPOSITE> [
   ["N", "N", "E"],
@@ -201,10 +201,10 @@ apply the result to `x`, write `<<f> g> x`.
 Four quarter-turns bring you back to where you started.
 
 ```text
-TWICE = {$f: {$x: <$f> <$f> $x}};
-RIGHT = {"N":"E", "E":"S", "S":"W", "W":"N"};
+TWICE := {$f: {$x: <$f> <$f> $x}};
+RIGHT := {"N":"E", "E":"S", "S":"W", "W":"N"};
 
-FOUR = <TWICE> TWICE;
+FOUR := <TWICE> TWICE;
 <<FOUR> RIGHT> "N"  -- "N"
 ```
 
@@ -267,7 +267,7 @@ The compiled executable runs without Python. On the [failover benchmark](native/
 [NewfoundJSON.py](NewfoundJSON.py) requires Python 3.10+ and uses only the standard library.
 
 ```bash
-python3 NewfoundJSON.py -e 'let p = 8080 in {"host": "localhost", "port": p}' --pretty
+python3 NewfoundJSON.py -e 'p := 8080; {"host": "localhost", "port": p}' --pretty
 python3 NewfoundJSON.py --check-only examples/failover.nfj
 python3 NewfoundJSON.py --pretty examples/failover.nfj
 python3 NewfoundJSON.py --self-test
@@ -283,7 +283,7 @@ The first command outputs:
 }
 ```
 
-Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT = 8080;`) followed by one expression. `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
+Standard JSON is valid (subject to Python’s nesting/numeric limits; non-finite numbers are rejected). Programs consist of optional definitions (`PORT := 8080;`) followed by a block or expression. Semicolons may be omitted at line breaks (`--fmt` restores canonical `;`). `--` starts a line comment outside strings. LF, CRLF and a bare CR all end the comment.
 
 ## Tab syntax
 
@@ -313,7 +313,7 @@ Ordinary `.nfj` files retain their existing whitespace rules.
 How do you take a function, call it, and return the answer directly?
 
 ```text
-AT1 = {$f: {<$f> 1}};
+AT1 := {$f: {<$f> 1}};
 <AT1> {n: n + 1}  -- 2
 ```
 
@@ -327,7 +327,7 @@ it is finitary JSON.** You can put the result in an array or give it a
 plain local name.
 
 ```text
-let $f = {n: n + 1}; y = {<$f> 1} in [y, {<$f> y}]  -- [2, 3]
+$f := {n: n + 1}; y := {<$f> 1}; [y, {<$f> y}]  -- [2, 3]
 ```
 
 The check happens at runtime. A function, an object with a fallback, or
@@ -347,31 +347,29 @@ uses levels *k* − 1 and *k* + 1 around the result level *k*.
 
 ## Local bindings
 
-Use `let x = expression in body` to give a value a local name. Both
-interpreters support two ways of binding several names.
+Use `x := expression` to introduce a local name inside `( ... )` blocks,
+`{ pat: ... }` function bodies, or at the top level of a program. Separate
+steps with `;` or a newline.
 
-**Sequential bindings.** Separate bindings with semicolons. Each expression
-can use the names introduced before it.
+**Sequential bindings.** Each expression can use the names introduced before it.
 
 ```text
-let
-  port = 443;
-  secure = port == 443;
-  host = "localhost"
-in
-  {"host": host, "port": port, "tls": secure}
+port := 443
+secure := port == 443
+host := "localhost"
+{"host": host, "port": port, "tls": secure}
 ```
 
-This returns `{"host": "localhost", "port": 443, "tls": true}`. A later
-binding can reuse a name. In `let x = 3; x = x+1 in x`, the second
-binding reads the old `x` and the body sees `4`.
+This returns `{"host": "localhost", "port": 443, "tls": true}`. To change an
+already-bound local in the same block, use `=` (`x := 3; x = x+1; x` reads the
+old `x` and finishes with `4`), while `==` tests equality.
 
-**Simultaneous bindings.** Use a tuple pattern to unpack an array.
+**Simultaneous bindings and updates.** Use a tuple pattern to unpack an array.
 The entire right-hand side is evaluated before any of the new names
 come into scope. That lets you swap two values in one step.
 
 ```text
-let x = 3; y = 4; [x, y] = [y, x] in [x, y]
+x := 3; y := 4; [x, y] = [y, x]; [x, y]
 ```
 
 This returns `[4, 3]`. Patterns can nest, must match the array shape
@@ -380,34 +378,33 @@ and cannot bind the same name twice within one pattern.
 You can mix low and high variables in a pattern.
 
 ```text
-let [$f, x] = [{n: n + 1}, 41] in {"answer": <$f> x}
+[$f, x] := [{n: n + 1}, 41]; {"answer": <$f> x}
 ```
 
 This returns `{"answer": 42}`. The opening brace lowers the level by one
 and `<` raises it again, so `$f` is used at its binding level.
 
-Both parsers translate `let p = e in b` to `<{p: b}> (e)`. A sequence
+Both parsers translate `p := e; b` to `<{p: b}> (e)`. A sequence
 becomes nested applications, and each tuple pattern stays together.
 Low variables still require finitary values. High variables still obey
-stratification. Neither `let` nor `in` changes the level. The body extends
-as far right as possible, so use parentheses to limit its scope, as in
-`2 * (let x = 3 in x+4)`.
+stratification. Use parentheses inside arithmetic or call arguments, as in
+`2 * (x := 3; x+4)`.
 
 ## Local updates
 
 A parenthesised block is an expression. Give a local its initial value with
-`=`, change it with `:=` and finish with the value you want. For example,
+`:=`, update it with `=` and finish with the value you want. For example,
 this adds up prices and counts them in one pass.
 
 ```text
-INPUT = [120, 80, 30];
+INPUT := [120, 80, 30];
 
 (
-  total = 0;
-  count = 0;
+  total := 0;
+  count := 0;
   for price in INPUT (
-    total := total + price;
-    count := count + 1
+    total = total + price;
+    count = count + 1
   );
   {"total": total, "count": count}
 )
@@ -421,16 +418,16 @@ right-hand side first. In [fibonacci.nfj](examples/fibonacci.nfj),
 `a` receives the previous `b` while the new `b` uses both previous values.
 
 ```text
-FIB = {ticks: (
-  [a, b] = [0, 1];
-  for _ in ticks ([a, b] := [b, a + b]);
+FIB := {ticks: (
+  [a, b] := [0, 1];
+  for _ in ticks ([a, b] = [b, a + b]);
   a
 )};
 
 <FIB> [0, 0, 0, 0, 0, 0, 0, 0]  -- 21
 ```
 
-**Scope and order.** Separate steps with `;`. Loop and branch bodies consist of
+**Scope and order.** Separate steps with `;` or a newline. Loop and branch bodies consist of
 steps and allow an optional final `;`. Use `if cond ( steps )`—with optional
 `else if cond ( steps )` and `else ( steps )` branches—to update enclosing
 locals conditionally; branches are lazy and omitted `else` branches preserve
@@ -441,11 +438,11 @@ and can update surrounding block locals. The body must contain at least
 one such update.
 On an empty array all the initial values survive.
 
-Only names introduced with `=` in the block or an enclosing loop scope
-can be updated. A nested expression block can read surrounding values
+Only names introduced with `:=` in the block or an enclosing loop scope
+can be updated with `=`. A nested expression block can read surrounding values
 and declare its own locals. Its updates stay inside it. Functions keep
 the values they captured when created. For instance,
-`(x=3; $f={n:x+n}; x:=10; {"answer":<$f> 2})` gives `{"answer":5}`.
+`(x:=3; $f:={n:x+n}; x=10; {"answer":<$f> 2})` gives `{"answer":5}`.
 
 **Levels.** The parsers turn each binding and update into a local `let`.
 A `for` becomes one [`Fold`](#fold), carrying just the variables the body
@@ -501,7 +498,7 @@ predicate returns `true`, in order and with duplicates. Each test must
 return a Boolean. An empty array returns `[]` without calling the predicate.
 
 ```text
-POSITIVE = <Filter> {n: n <GT> 0};
+POSITIVE := <Filter> {n: n <GT> 0};
 <<Map> POSITIVE> [[3, 0, 3], [], [-2, 4]]  -- [[3, 3], [], [4]]
 ```
 
@@ -509,13 +506,13 @@ Like `Map`, `Filter` accepts functions and lookup tables. In
 [paid.nfj](examples/paid.nfj) a callback chooses which orders to keep.
 
 ```text
-ORDERS = [
+ORDERS := [
   {"id": 17, "paid": true},
   {"id": 19, "paid": false},
   {"id": 23, "paid": true}
 ];
 
-KEEP = {$test: {<<Filter> $test> ORDERS}};
+KEEP := {$test: {<<Filter> $test> ORDERS}};
 
 <KEEP> {order: <order> "paid"}
 ```
@@ -542,9 +539,9 @@ In [subtotals.nfj](examples/subtotals.nfj), the same partial application
 sums each basket and then the subtotals.
 
 ```text
-SUM = <Fold> {[total, x]: total + x};
-BASKETS = [[120, 80], [], [30, 20, 10]];
-SUBTOTALS = <<Map> {xs: <SUM> [0, xs]}> BASKETS;
+SUM := <Fold> {[total, x]: total + x};
+BASKETS := [[120, 80], [], [30, 20, 10]];
+SUBTOTALS := <<Map> {xs: <SUM> [0, xs]}> BASKETS;
 {"subtotals": SUBTOTALS, "total": <SUM> [0, SUBTOTALS]}
 ```
 
@@ -569,18 +566,18 @@ limit does not apply to ordinary evaluation.
 
 The [duplication-depth checker](research/duplication-depth/#fold) certifies
 the [Fibonacci loop](examples/fibonacci.nfj) at depth 2. Its update
-`[a,b] := [b,a+b]` uses `b` twice, but the sum needs at most one more
+`[a,b] = [b,a+b]` uses `b` twice, but the sum needs at most one more
 bit than the wider operand. Starting from `[0,1]`, eight turns return `21`.
 
 Repeated squaring behaves differently. Starting from `2`, after $n$ turns
-`a := a*a` needs $2^n+1$ bits. [Lean proves](research/duplication-depth/Recurrences.lean)
+`a = a*a` needs $2^n+1$ bits. [Lean proves](research/duplication-depth/Recurrences.lean)
 both width bounds and rules out a certificate at any depth for the direct
 squaring fold with a literal seed and nonempty array. The checker also
 rejects `[a,a]` as a repeating step because it doubles the whole value.
 
 The checker follows the [product rule](research/duplication-depth/#mixed-arithmetic)
-through local bindings. For example, `<<Fold> {[a,x]:let k=x+1 in a*k+1}> [2,[3,4]]`
-certifies at depth 1. Changing `k=x+1` to `k=a+1` makes it fail.
+through local bindings. For example, `<<Fold> {[a,x]: k:=x+1; a*k+1}> [2,[3,4]]`
+certifies at depth 1. Changing `k:=x+1` to `k:=a+1` makes it fail.
 The checker [shares one callback analysis](research/duplication-depth/#long-arrays)
 across all items while charging every turn.
 
@@ -589,8 +586,8 @@ across all items while charging every turn.
 Because only `{`, `}`, `<`, and `>` affect the level counter, data structures and function bodies shift levels in lockstep:
 
 ```text
-APPLY = {$f: {$x: <$f> $x}};
-INC = {n: n + 1};
+APPLY := {$f: {$x: <$f> $x}};
+INC := {n: n + 1};
 <<APPLY> INC> 41  -- 42
 ```
 
@@ -609,7 +606,7 @@ Stratification rules this out directly. In `<f> x`, the `<...>` brackets place `
 Self-application fails for locals (`{$x: <$x> $x}` uses `$x` at `0` and `-1`) but works for globals:
 
 ```text
-ID = {$x: $x};
+ID := {$x: $x};
 <ID> ID  -- {$x: $x}
 ```
 
@@ -638,7 +635,7 @@ In NewfoundJSON, you can use `$x` as often
 as you like at its assigned level.
 
 ```text
-DUP = {$x: [$x, $x]};
+DUP := {$x: [$x, $x]};
 <DUP> <DUP> <DUP> 0
 ```
 
@@ -653,7 +650,7 @@ The original zero undergoes three successive rounds of copying, so the
 duplication depth here is 3.
 
 ```sh
-nfj-depth --infer -e 'DUP = {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
+nfj-depth --infer -e 'DUP := {$x: [$x, $x]}; <DUP> <DUP> <DUP> 0'
 ```
 
 This prints `3` without evaluating the program. The optional `-d` flag sets the **maximum**
@@ -674,7 +671,7 @@ runs three times, passing the running sum forward once each time.
 
 ```sh
 nfj-depth --infer -e '<<Filter> Not> [true,false]'
-nfj-depth --infer -e 'let [x]=<<Filter> Not> [true,false] in [x,x]'
+nfj-depth --infer -e '[x]:=<<Filter> Not> [true,false]; [x,x]'
 ```
 
 These print depths 1 and 2. The filter tests each item and may retain

@@ -4,6 +4,19 @@ open Bridge
 def builtins := ["Map","Fold","Filter","Merge","If","And","Or","Not","LT","GT","LE","GE"]
 def isVar (s : String) := localStart s.front && !["true","false","null"].contains s
 
+def dropNl : List String → List String
+  | "\n"::ts => dropNl ts
+  | ts => ts
+
+def peekNonNl : Nat → List String → List String
+  | 0, _ => []
+  | _, [] => []
+  | k, "\n"::ts => peekNonNl k ts
+  | k+1, t::ts => t :: peekNonNl k ts
+
+def hasNonNl (ts : List String) : Bool :=
+  !(dropNl ts).isEmpty
+
 def precedence : List String → Nat
   | "<"::"Or"::">"::_ => 1
   | "<"::"And"::">"::_ => 2
@@ -13,12 +26,6 @@ def precedence : List String → Nat
   | "*"::_ | "/"::_ => 5
   | "<"::_ => 6
   | _ => 0
-
--- Keep "let" and "in" available as ordinary local names outside binding syntax.
-def startsBinding : List String → Bool
-  | "["::_ => true
-  | name::"="::_ => isVar name || name.startsWith "$"
-  | _ => false
 
 def literal (t : String) : Except String E := do
   if t == "true" || t == "false" then return .lit "bool" t
@@ -34,7 +41,7 @@ def literal (t : String) : Except String E := do
   if isVar t || t.startsWith "$" then return .v t
   throw s!"unexpected token '{t}'"
 
-/- A block is a list of ordinary let bindings, stored in reverse order.
+/- A block is a list of ordinary local bindings, stored in reverse order.
    Writes escaping a loop body are its loop-carried state. Nested expression
    blocks close independently, so no closure ever captures a mutable cell. -/
 structure Block where
@@ -89,7 +96,8 @@ def Block.used (b : Block) (x : String) := b.locals.contains x || b.writes.conta
 -- Restrict lookahead to possible pattern tokens. Parenthesised arrays
 -- and named variables called "for" or "if" remain ordinary expressions.
 def binderToken (s : String) := isVar s || s.startsWith "$"
-def loopStart : List String → Bool
+def loopStart (ts : List String) : Bool :=
+  match peekNonNl 2 ts with
   | "for"::x::_ => x == "[" || binderToken x
   | _ => false
 
@@ -100,6 +108,36 @@ def exprStart (t : String) : Bool :=
   ["(","[","{","<","-","true","false","null"].contains t ||
   t.startsWith "\"" || t.front.isDigit || t.front.isUpper ||
   isVar t || t.startsWith "$"
+
+def assignment : List String → Bool
+  | "="::_ => true
+  | ":"::"="::_ => true
+  | _ => false
+
+def colonStart : List String → Bool
+  | ":"::"="::_ => false
+  | ":"::_ => true
+  | _ => false
+
+def afterTuple (after : List String → Bool) : List String → Nat → Bool
+  | [], _ => false
+  | "\n"::ts, n => afterTuple after ts n
+  | "["::ts, n => afterTuple after ts (n+1)
+  | "]"::ts, 0 => after (peekNonNl 2 ts)
+  | "]"::ts, n+1 => afterTuple after ts n
+  | x::ts, n => (x == "," || binderToken x) && afterTuple after ts n
+
+def patFollowedBy (after : List String → Bool) (ts : List String) : Bool :=
+  match dropNl ts with
+  | "["::more => afterTuple after more 0
+  | x::more => binderToken x && after (peekNonNl 2 more)
+  | _ => false
+
+def bindingStart (ts : List String) : Bool :=
+  patFollowedBy assignment ts
+
+def lambdaStart (ts : List String) : Bool :=
+  patFollowedBy colonStart ts
 
 def skipBalanced : List String → List String → Option (List String)
   | [], _ => none
@@ -119,113 +157,202 @@ def skipBalanced : List String → List String → Option (List String)
     | some [] => some ts
     | some stk' => skipBalanced ts stk'
 
+def takeBalancedInner : List String → List String → List String → Option (List String × List String)
+  | [], _, _ => none
+  | t::ts, [], _ =>
+    if t == "(" then takeBalancedInner ts [")"] [] else none
+  | t::ts, c::stk, acc =>
+    let stk? :=
+      if t == "(" then some (")"::c::stk)
+      else if t == "[" then some ("]"::c::stk)
+      else if t == "{" then some ("}"::c::stk)
+      else if t == "<" then some (">"::c::stk)
+      else if [")","]","}",">"].contains t then
+        if t == c then some stk else none
+      else some (c::stk)
+    match stk? with
+    | none => none
+    | some [] => some (acc.reverse, ts)
+    | some stk' => takeBalancedInner ts stk' (t::acc)
+
 mutual
-def scanCondFuel : Nat → List String → List String → Nat → Bool → Bool → Option (List String)
-  | 0, _, _, _, _, _ => none
-  | fuel+1, ts, stk, letDepth, prevEnded, afterDot =>
-    match ts with
+def scanCondFuel : Nat → List String → List String → Bool → Bool → Option (List String × List String)
+  | 0, _, _, _, _ => none
+  | fuel+1, ts, stk, prevEnded, afterDot =>
+    match dropNl ts with
     | [] => none
     | t::rest =>
       match stk with
       | c::more =>
-        if t == "(" then scanCondFuel fuel rest (")"::c::more) letDepth false false
-        else if t == "[" then scanCondFuel fuel rest ("]"::c::more) letDepth false false
-        else if t == "{" then scanCondFuel fuel rest ("}"::c::more) letDepth false false
-        else if t == "<" then scanCondFuel fuel rest (">"::c::more) letDepth false false
+        if t == "(" then scanCondFuel fuel rest (")"::c::more) false false
+        else if t == "[" then scanCondFuel fuel rest ("]"::c::more) false false
+        else if t == "{" then scanCondFuel fuel rest ("}"::c::more) false false
+        else if t == "<" then scanCondFuel fuel rest (">"::c::more) false false
         else if [")","]","}",">"].contains t then
           if t != c then none
           else
             let ended := more.isEmpty && t != ">"
-            scanCondFuel fuel rest more letDepth ended false
+            scanCondFuel fuel rest more ended false
         else
-          scanCondFuel fuel rest (c::more) letDepth false false
+          scanCondFuel fuel rest (c::more) false false
       | [] =>
         if afterDot then
-          if isFieldIdent t then scanCondFuel fuel rest [] letDepth true false
+          if isFieldIdent t then scanCondFuel fuel rest [] true false
           else none
-        else if prevEnded && letDepth == 0 && t == "(" then
-          skipBalanced (t::rest) []
-        else if !prevEnded && t == "let" && startsBinding rest then
-          scanCondFuel fuel rest [] (letDepth+1) false false
-        else if letDepth > 0 && (t == "=" || t == ";") then
-          scanCondFuel fuel rest [] letDepth false false
-        else if letDepth > 0 && t == "in" then
-          scanCondFuel fuel rest [] (letDepth-1) false false
-        else if [";",",",":","=",")","]","}",">","in","else"].contains t then
+        else if prevEnded && t == "(" then
+          takeBalancedInner (t::rest) [] []
+        else if [";",",",":","=",")","]","}",">","else"].contains t then
           none
         else if !prevEnded && t == "if" then
           match scanIfFuel fuel (t::rest) with
-          | some (true, afterInner) => scanCondFuel fuel afterInner [] letDepth true false
+          | some (true, _, afterInner) => scanCondFuel fuel afterInner [] true false
           | _ => none
         else if t == "(" then
-          scanCondFuel fuel rest [")"] letDepth false false
+          scanCondFuel fuel rest [")"] false false
         else if t == "[" then
-          scanCondFuel fuel rest ["]"] letDepth false false
+          scanCondFuel fuel rest ["]"] false false
         else if t == "{" then
-          scanCondFuel fuel rest ["}"] letDepth false false
+          scanCondFuel fuel rest ["}"] false false
         else if t == "<" then
-          scanCondFuel fuel rest [">"] letDepth false false
+          scanCondFuel fuel rest [">"] false false
         else if t == "." then
-          if prevEnded then scanCondFuel fuel rest [] letDepth false true else none
+          if prevEnded then scanCondFuel fuel rest [] false true else none
         else if ["+","-","*","/","==","!="].contains t then
-          scanCondFuel fuel rest [] letDepth false false
+          scanCondFuel fuel rest [] false false
         else
-          scanCondFuel fuel rest [] letDepth true false
+          scanCondFuel fuel rest [] true false
 
-def scanIfFuel : Nat → List String → Option (Bool × List String)
+def scanIfFuel : Nat → List String → Option (Bool × List String × List String)
   | 0, _ => none
   | fuel+1, ts =>
-    match ts with
-    | "if"::x::more =>
-      if !exprStart x then none
-      else
-        match scanCondFuel fuel (x::more) [] 0 false false with
-        | none => none
-        | some afterThen =>
-          match afterThen with
-          | "else"::"if"::tail =>
-            match scanIfFuel fuel ("if"::tail) with
-            | some res => some res
-            | none => some (false, afterThen)
-          | "else"::"("::tail =>
-            match skipBalanced ("("::tail) [] with
-            | some afterElse => some (true, afterElse)
-            | none => some (false, afterThen)
-          | _ => some (false, afterThen)
+    match dropNl ts with
+    | "if"::more =>
+      let cmore := dropNl more
+      match cmore with
+      | [] => none
+      | x::_ =>
+        if !exprStart x then none
+        else
+          match scanCondFuel fuel cmore [] false false with
+          | none => none
+          | some (thenInner, afterThen) =>
+            match dropNl afterThen with
+            | "else"::afterElseKw =>
+              match dropNl afterElseKw with
+              | "if"::tail =>
+                match scanIfFuel fuel ("if"::tail) with
+                | some (hasE, _, fin) => some (hasE, thenInner, fin)
+                | none => some (false, thenInner, afterThen)
+              | "("::tail =>
+                match skipBalanced ("("::tail) [] with
+                | some afterElse => some (true, thenInner, afterElse)
+                | none => some (false, thenInner, afterThen)
+              | _ => some (false, thenInner, afterThen)
+            | _ => some (false, thenInner, afterThen)
     | _ => none
 end
 
-def scanIfChain (ts : List String) : Option (Bool × List String) :=
+def scanIfChain (ts : List String) : Option (Bool × List String × List String) :=
   scanIfFuel (2 * ts.length + 2) ts
 
 def ifExprStart (ts : List String) : Bool :=
   (scanIfChain ts).isSome
 
-def ifStepStart (ts : List String) : Bool :=
-  match scanIfChain ts with
-  | some (_, ";"::_) => true
-  | some (false, _) => true
+def isBuiltinInfix : List String → Bool
+  | "<"::op::">"::_ => ["Or","And","Merge","LT","GT","LE","GE"].contains op
   | _ => false
+
+def lastTopSegment (ts : List String) : List String :=
+  let rec go (rem : List String) (stk : List String) (curRev : List String) : List String :=
+    match rem with
+    | [] => curRev.reverse
+    | t::rest =>
+      match stk with
+      | c::more =>
+        let stk' :=
+          if t == "(" then ")"::c::more
+          else if t == "[" then "]"::c::more
+          else if t == "{" then "}"::c::more
+          else if t == "<" then ">"::c::more
+          else if t == c then more
+          else c::more
+        go rest stk' (t::curRev)
+      | [] =>
+        if t == "(" then go rest [")"] (t::curRev)
+        else if t == "[" then go rest ["]"] (t::curRev)
+        else if t == "{" then go rest ["}"] (t::curRev)
+        else if t == "<" then go rest [">"] (t::curRev)
+        else if t == ";" || t == "\n" then
+          if !hasNonNl rest then curRev.reverse
+          else go rest [] []
+        else go rest [] (t::curRev)
+  go ts [] []
+
+def isStepSegment : Nat → List String → Bool
+  | 0, _ => false
+  | fuel+1, seg =>
+    if loopStart seg || bindingStart seg then true
+    else if (dropNl seg).headD "" != "if" then false
+    else match scanIfChain seg with
+      | none => false
+      | some (false, _, _) => true
+      | some (true, inner, _) => isStepSegment fuel (lastTopSegment inner)
+
+def ifStepStart (ts : List String) : Bool :=
+  if (dropNl ts).headD "" != "if" then false
+  else match scanIfChain ts with
+  | none => false
+  | some (hasElse, thenInner, afterChain) =>
+    if !hasElse then true
+    else
+      let hasNl := afterChain.headD "" == "\n"
+      let rem := peekNonNl 3 afterChain
+      let h := rem.headD ""
+      if h == ";" then true
+      else if !hasNl then false
+      else if ["",")","}",",","]"].contains h then false
+      else if ["+","*","/","==","!=","."].contains h || isBuiltinInfix rem then false
+      else if h == "-" || h == "<" then
+        let seg := lastTopSegment thenInner
+        isStepSegment (seg.length + 1) seg
+      else true
 
 def ifStart (ts : List String) : Bool :=
-  ifExprStart ts
+  if (dropNl ts).headD "" != "if" then false else ifExprStart ts
 
-def assignment : List String → Bool
-  | "="::_ | ":"::_ => true
-  | _ => false
-
-def afterTuple : List String → Nat → Bool
+def lineEndsWithSemi : List String → List String → Bool
   | [], _ => false
-  | "["::ts, n => afterTuple ts (n+1)
-  | "]"::ts, 0 => assignment ts
-  | "]"::ts, n+1 => afterTuple ts n
-  | x::ts, n => (x == "," || binderToken x) && afterTuple ts n
+  | t::rest, c::more =>
+    if t == "(" then lineEndsWithSemi rest (")"::c::more)
+    else if t == "[" then lineEndsWithSemi rest ("]"::c::more)
+    else if t == "{" then lineEndsWithSemi rest ("}"::c::more)
+    else if t == "<" then lineEndsWithSemi rest (">"::c::more)
+    else if [")","]","}",">"].contains t then
+      if t == c then lineEndsWithSemi rest more else false
+    else lineEndsWithSemi rest (c::more)
+  | t::rest, [] =>
+    if t == "\n" then false
+    else if t == ";" then true
+    else if [")","]","}",","].contains t then false
+    else if t == "(" then lineEndsWithSemi rest [")"]
+    else if t == "[" then lineEndsWithSemi rest ["]"]
+    else if t == "{" then lineEndsWithSemi rest ["}"]
+    else if t == "<" then lineEndsWithSemi rest [">"]
+    else lineEndsWithSemi rest []
 
-def bindingStart : List String → Bool
-  | "["::ts => afterTuple ts 0
-  | x::ts => binderToken x && assignment ts
-  | _ => false
+inductive NlMode where
+  | free | stmt
 
+def continuesAfterNl (mode : NlMode) (rest : List String) : Bool :=
+  let rem := peekNonNl 3 rest
+  let h := rem.headD ""
+  if h == "" then false
+  else match mode with
+    | .free => true
+    | .stmt =>
+      if ["+","*","/","==","!=","."].contains h || isBuiltinInfix rem then true
+      else if h == "-" || h == "<" then lineEndsWithSemi (dropNl rest) []
+      else false
 
 /-- {e} introduces an object field one level down and projects it
     through an ordinary low binder. No token can name the empty local.
@@ -243,7 +370,7 @@ abbrev Stack := List Val × Bindings
 
 inductive Op where
   | beginBlock | endBlock | store (update : Bool) | loop | branch | branchNoElse
-  | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | letOp | defn
+  | nop | name | key | value | binder | builtin | neg | app | infixOp | lam | defn
   | promote | empty | emptyObj | firstField | field | last | cons | pLast | pCons
   | dotAccess | ifExpr
 
@@ -254,11 +381,11 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   | .endBlock => match s.1 with
     | .tm x::.block b::vs =>
       if b.writes.isEmpty then .ok (.tm (restore b.steps x)::vs,s.2)
-      else .error s!"'{b.writes.headD ""}' needs a local '=' before ':='"
+      else .error s!"'{b.writes.headD ""}' needs a local ':=' before '='"
     | _ => bad
   | .store update => match s.1 with
     | .tm rhs::.pat p::.block b::vs =>
-      if !update && (names p).any b.used then .error "already bound or updated, use ':=' to update"
+      if !update && (names p).any b.used then .error "already bound or updated, use '=' to update"
       else .ok (.block (b.add p rhs update)::vs,s.2)
     | _ => bad
   | .loop => match s.1 with
@@ -299,9 +426,6 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
     | .tm y::.tm f::.tm x::vs => .ok (.tm (.ap f (.cell none x (.cell none y .nil)))::vs,s.2)
     | _ => bad
   | .lam => match s.1 with | .tm x::.pat p::vs => .ok (.tm (.lam p x)::vs,s.2) | _ => bad
-  | .letOp => match s.1 with
-    | .tm x::.tm rhs::.pat p::vs => .ok (.tm (.ap (.lam p x) rhs)::vs,s.2)
-    | _ => bad
   | .defn => match s.1 with | .tm x::.name k::vs => .ok (vs,(k,x)::s.2) | _ => bad
   | .empty => .ok (.tm .nil::s.1,s.2)
   | .emptyObj => .ok (.tm (.obj .nil)::s.1,s.2)
@@ -327,17 +451,25 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
       .ok (.tm (.ap (.fn "If") (.cell none c (.cell none e1 (.cell none e2 .nil))))::vs,s.2)
     | _ => bad
 
+inductive BlockMode where
+  | paren | body | brace | topLevel
+  deriving BEq
+
 inductive Task where
-  | sequence (body : Bool) | assign (body : Bool) | afterStep (body : Bool) | enterBody | optElse | closeBlock
-  | top | expr (minPrec : Nat) | atom | more (minPrec : Nat) (compared : Bool)
+  | sequence (bm : BlockMode) | assign (bm : BlockMode) | afterStep (bm : BlockMode)
+  | enterBody | enterBraceBlock | optElse | closeBlock (bm : BlockMode)
+  | top | endDef | expr (mode : NlMode) (minPrec : Nat) | atom (mode : NlMode)
+  | more (mode : NlMode) (minPrec : Nat) (compared : Bool)
   | eat (token : String) | act (op : Op)
-  | pat | pTail | binding | afterBind | array | aTail | object (first : Bool) | oTail
+  | pat | pTail
+  | array | aTail | object (first : Bool) | oTail
   | dotTail | dotField | enterExprParen | reqElse | ifChain
 
 def rank : Task → Nat
-  | .top | .array | .sequence _ => 6
-  | .expr _ => 3
-  | .binding | .object _ => 9
+  | .top | .array => 6
+  | .sequence _ => 5
+  | .expr _ _ => 3
+  | .object _ => 9
   | _ => 1
 def weight : List Task → Nat
   | [] => 0
@@ -350,117 +482,167 @@ inductive Move (task : Task) where
   | expand (op : Op) (todo : List Task) (smaller : weight todo < rank task)
   | fail (msg : String)
 
+def isGlobalAssign : List String → Bool
+  | ":"::"="::_ => true
+  | "="::_ => true
+  | _ => false
+
 def plan (ts : List String) (task : Task) : Move task :=
   let t := ts.headD ""
   let rest := ts.tail
   match task with
   | .top =>
-    if rest.headD "" == "=" then
-      if !t.front.isUpper || (builtins.contains t && t != "Fold" && t != "Filter") then .fail s!"invalid definition '{t}'"
-      else .shift .name [.eat "=", .expr 1, .eat ";", .act .defn, .top] (by decide)
-    else .expand .nop [.expr 1] (by decide)
-  | .expr k => .expand .nop [.atom,.more k false] (by simp [weight,rank])
-  | .atom =>
-    if t == "let" && startsBinding rest then .shift .nop [.binding] (by decide)
-    else if ifExprStart ts then
-      .shift .nop [.expr 1,.enterExprParen,.reqElse,.act .ifExpr,.dotTail] (by simp [weight,rank])
+    if t == "\n" then .shift .nop [.top] (by decide)
+    else
+      let crest := peekNonNl 2 rest
+      if t.front.isUpper && isGlobalAssign crest then
+        if builtins.contains t && t != "Fold" && t != "Filter" then .fail s!"invalid definition '{t}'"
+        else if crest.headD "" == "=" then .fail s!"expected ':=' after '{t}'"
+        else .shift .name [.eat ":", .eat "=", .expr .stmt 1, .endDef, .act .defn, .top] (by decide)
+      else .expand .beginBlock [.sequence .topLevel] (by decide)
+  | .endDef =>
+    if t == ";" then .shift .nop [] (by decide)
+    else if t == "\n" then
+      if (dropNl rest).headD "" == ";" then .shift .nop [.endDef] (by decide)
+      else .shift .nop [] (by decide)
+    else .fail s!"expected ';' or newline, found '{t}'"
+  | .expr mode k => .expand .nop [.atom mode,.more mode k false] (by simp [weight,rank])
+  | .atom mode =>
+    if t == "\n" then .shift .nop [.atom mode] (by simp [weight,rank])
+    else if t == "if" && ifExprStart ts then
+      .shift .nop [.expr .free 1,.enterExprParen,.reqElse,.act .ifExpr,.dotTail] (by simp [weight,rank])
     else match t with
-      | "<" => .shift .nop [.expr 1,.eat ">",.atom,.act .app] (by decide)
-      | "-" => .shift .nop [.atom,.act .neg] (by decide)
-      | "(" => .shift .beginBlock [.sequence false,.dotTail] (by decide)
+      | "<" => .shift .nop [.expr .free 1,.eat ">",.atom mode,.act .app] (by simp [weight,rank])
+      | "-" => .shift .nop [.atom mode,.act .neg] (by simp [weight,rank])
+      | "(" => .shift .beginBlock [.sequence .paren,.dotTail] (by decide)
       | "[" => .shift .nop [.array,.dotTail] (by decide)
       | "{" => .shift .nop [.object true,.dotTail] (by decide)
       | _ => .shift .value [.dotTail] (by decide)
-  | .sequence body =>
-    if loopStart ts then
-      .shift .nop [.pat,.eat "in",.expr 1,.enterBody,.act .loop,.afterStep body] (by simp [weight,rank])
-    else if (if body then ifExprStart ts else ifStepStart ts) then
-      .shift .nop [.expr 1,.enterBody,.optElse,.afterStep body] (by simp [weight,rank])
-    else if bindingStart ts then .expand .nop [.pat,.assign body] (by simp [weight,rank])
-    else if body then
+  | .sequence bm =>
+    if t == "\n" then .shift .nop [.sequence bm] (by simp [weight,rank])
+    else if t == "for" && loopStart ts then
+      .shift .nop [.pat,.eat "in",.expr .free 1,.enterBody,.act .loop,.afterStep bm] (by simp [weight,rank])
+    else if t == "if" && (if bm == .body then ifExprStart ts else ifStepStart ts) then
+      .shift .nop [.expr .free 1,.enterBody,.optElse,.afterStep bm] (by simp [weight,rank])
+    else if (t == "[" || binderToken t) && bindingStart ts then .expand .nop [.pat,.assign bm] (by simp [weight,rank])
+    else if bm == .body then
       if t == ")" then .shift .nop [] (by decide)
       else .fail "expected local binding or update in block body"
-    else .expand .nop [.expr 1,.closeBlock] (by simp [weight,rank])
-  | .assign body =>
-    if t == ":" then
-      .shift .nop [.eat "=",.expr 1,.act (.store true),.afterStep body] (by simp [weight,rank])
+    else .expand .nop [.expr .free 1,.closeBlock bm] (by simp [weight,rank])
+  | .assign bm =>
+    if t == "\n" then .shift .nop [.assign bm] (by simp [weight,rank])
+    else if t == ":" then
+      .shift .nop [.eat "=",.expr .stmt 1,.act (.store false),.afterStep bm] (by simp [weight,rank])
     else if t == "=" then
-      .shift .nop [.expr 1,.act (.store false),.afterStep body] (by simp [weight,rank])
-    else .fail "expected '=' or ':='"
-  | .afterStep body =>
-    if t == ";" then .shift .nop [.sequence body] (by simp [weight,rank])
-    else if body && t == ")" then .shift .nop [] (by decide)
-    else .fail "expected ';' between steps"
+      .shift .nop [.expr .stmt 1,.act (.store true),.afterStep bm] (by simp [weight,rank])
+    else .fail "expected ':=' or '='"
+  | .afterStep bm =>
+    if t == ";" then .shift .nop [.sequence bm] (by simp [weight,rank])
+    else if bm == .body && t == ")" then .shift .nop [] (by decide)
+    else if t == "\n" then
+      let h := (dropNl rest).headD ""
+      if h == ";" || (bm == .body && h == ")") then .shift .nop [.afterStep bm] (by simp [weight,rank])
+      else .shift .nop [.sequence bm] (by simp [weight,rank])
+    else .fail "expected ';' or newline between steps"
   | .enterBody =>
-    if t == "(" then .shift .beginBlock [.sequence true] (by decide)
+    if t == "\n" then .shift .nop [.enterBody] (by decide)
+    else if t == "(" then .shift .beginBlock [.sequence .body] (by decide)
     else .fail "expected '(' before block body"
+  | .enterBraceBlock =>
+    if t == "\n" then .shift .nop [.enterBraceBlock] (by decide)
+    else if t == ":" then .shift .beginBlock [.sequence .brace] (by decide)
+    else .fail s!"expected ':', found '{t}'"
   | .optElse =>
-    if t == "else" then
-      if ifStart rest then
-        .shift .beginBlock [.eat "if",.expr 1,.enterBody,.optElse,.act .branch] (by simp [weight,rank])
+    if t == "\n" then
+      if (dropNl rest).headD "" == "else" then .shift .nop [.optElse] (by decide)
+      else .expand .branchNoElse [] (by simp [weight,rank])
+    else if t == "else" then
+      if (dropNl rest).headD "" == "if" && ifExprStart rest then
+        .shift .beginBlock [.eat "if",.expr .free 1,.enterBody,.optElse,.act .branch] (by simp [weight,rank])
       else
         .shift .nop [.enterBody,.act .branch] (by simp [weight,rank])
     else .expand .branchNoElse [] (by simp [weight,rank])
-  | .closeBlock =>
-    if t == ")" then .shift .endBlock [] (by decide)
-    else .fail "expected ')'"
-  | .more k seen =>
-    let p := precedence ts
-    if p < k then .expand .nop [] (by simp [weight,rank])
-    else if p == 3 && seen then .fail "parenthesize chained comparisons"
+  | .closeBlock bm =>
+    if t == "\n" then .shift .nop [.closeBlock bm] (by simp [weight,rank])
+    else match bm with
+      | .paren | .body =>
+        if t == ")" then .shift .endBlock [] (by decide)
+        else .fail "expected ')'"
+      | .brace =>
+        if t == "}" then .shift .endBlock [] (by decide)
+        else .fail "expected '}'"
+      | .topLevel => .expand .endBlock [] (by simp [weight,rank])
+  | .more mode k seen =>
+    if t == "\n" then
+      if continuesAfterNl mode rest then .shift .nop [.more mode k seen] (by simp [weight,rank])
+      else .expand .nop [] (by simp [weight,rank])
     else
-      let ops := [Task.expr (p+1), .act .infixOp, .more k (seen || p == 3)]
-      if t == "<" then .shift .nop (.expr 1::.eat ">"::ops) (by simp [ops,weight,rank])
-      else .shift .builtin ops (by simp [ops,weight,rank])
+      let p := precedence (peekNonNl 3 ts)
+      if p < k then .expand .nop [] (by simp [weight,rank])
+      else if p == 3 && seen then .fail "parenthesize chained comparisons"
+      else
+        let ops := [Task.expr mode (p+1), .act .infixOp, .more mode k (seen || p == 3)]
+        if t == "<" then .shift .nop (.expr .free 1::.eat ">"::ops) (by simp [ops,weight,rank])
+        else .shift .builtin ops (by simp [ops,weight,rank])
   | .eat expected =>
-    if t == expected then .shift .nop [] (by decide)
+    if t == "\n" && expected != "\n" then .shift .nop [.eat expected] (by simp [weight,rank])
+    else if t == expected then .shift .nop [] (by decide)
     else .fail s!"expected '{expected}', found '{t}'"
   | .act op => .expand op [] (by simp [weight,rank])
   | .pat =>
-    if t == "[" then .shift .nop [.pat,.pTail] (by decide)
+    if t == "\n" then .shift .nop [.pat] (by decide)
+    else if t == "[" then .shift .nop [.pat,.pTail] (by decide)
     else .shift .binder [] (by decide)
   | .pTail =>
-    if t == "," then .shift .nop [.pat,.pTail,.act .pCons] (by decide)
+    if t == "\n" then .shift .nop [.pTail] (by decide)
+    else if t == "," then .shift .nop [.pat,.pTail,.act .pCons] (by decide)
     else if t == "]" then .shift .pLast [] (by decide)
     else .fail s!"expected ']', found '{t}'"
-  | .binding => .expand .nop [.pat,.eat "=",.expr 1,.afterBind] (by decide)
-  | .afterBind =>
-    if t == ";" then .shift .nop [.binding,.act .letOp] (by decide)
-    else if t == "in" then .shift .nop [.expr 1,.act .letOp] (by decide)
-    else .fail s!"expected 'in', found '{t}'"
   | .array =>
-    if t == "]" then .shift .empty [] (by decide)
-    else .expand .nop [.expr 1,.aTail] (by decide)
+    if t == "\n" then .shift .nop [.array] (by decide)
+    else if t == "]" then .shift .empty [] (by decide)
+    else .expand .nop [.expr .free 1,.aTail] (by decide)
   | .aTail =>
-    if t == "," then .shift .nop [.expr 1,.aTail,.act .cons] (by decide)
+    if t == "\n" then .shift .nop [.aTail] (by decide)
+    else if t == "," then .shift .nop [.expr .free 1,.aTail,.act .cons] (by decide)
     else if t == "]" then .shift .last [] (by decide)
     else .fail s!"expected ']', found '{t}'"
   | .object first =>
-    if first && t == "}" then .shift .emptyObj [] (by decide)
-    else if first && rest.headD "" != ":" && !bindingStart ts then
-      .expand .nop [.expr 1,.eat "}",.act .promote] (by simp [rank,weight])
-    else if t.startsWith "\"" then .shift .key [.eat ":",.expr 1,.oTail] (by decide)
-    else .expand .nop [.pat,.eat ":",.expr 1,.eat "}",.act .lam] (by simp [rank,weight])
+    if t == "\n" then .shift .nop [.object first] (by simp [weight,rank])
+    else
+      if first && t == "}" then .shift .emptyObj [] (by decide)
+      else if first && !colonStart (peekNonNl 2 rest) && !lambdaStart ts then
+        .expand .beginBlock [.sequence .brace,.act .promote] (by simp [rank,weight])
+      else if t.startsWith "\"" then .shift .key [.eat ":",.expr .free 1,.oTail] (by decide)
+      else .expand .nop [.pat,.enterBraceBlock,.act .lam] (by simp [rank,weight])
   | .oTail =>
-    if t == "," then .shift .nop [.object false,.act .field] (by decide)
+    if t == "\n" then .shift .nop [.oTail] (by decide)
+    else if t == "," then .shift .nop [.object false,.act .field] (by decide)
     else if t == "}" then .shift .firstField [] (by decide)
     else .fail s!"expected '}', found '{t}'"
   | .dotTail =>
-    if t == "." then .shift .nop [.dotField,.dotTail] (by decide)
+    if t == "\n" then
+      if (dropNl rest).headD "" == "." then .shift .nop [.dotTail] (by decide)
+      else .expand .nop [] (by simp [weight,rank])
+    else if t == "." then .shift .nop [.dotField,.dotTail] (by decide)
     else .expand .nop [] (by simp [weight,rank])
   | .dotField =>
-    if isFieldIdent t then .shift .dotAccess [] (by decide)
+    if t == "\n" then .shift .nop [.dotField] (by decide)
+    else if isFieldIdent t then .shift .dotAccess [] (by decide)
     else .fail s!"expected field name after '.', found '{t}'"
   | .enterExprParen =>
-    if t == "(" then .shift .beginBlock [.sequence false] (by decide)
+    if t == "\n" then .shift .nop [.enterExprParen] (by decide)
+    else if t == "(" then .shift .beginBlock [.sequence .paren] (by decide)
     else .fail s!"expected '(', found '{t}'"
   | .reqElse =>
-    if t == "else" then
-      if ifExprStart rest then .shift .nop [.ifChain] (by decide)
+    if t == "\n" then .shift .nop [.reqElse] (by decide)
+    else if t == "else" then
+      if (dropNl rest).headD "" == "if" && ifExprStart rest then .shift .nop [.ifChain] (by decide)
       else .shift .nop [.enterExprParen] (by decide)
     else .fail s!"expected 'else', found '{t}'"
   | .ifChain =>
-    .shift .nop [.expr 1,.enterExprParen,.reqElse,.act .ifExpr] (by simp [weight,rank])
+    if t == "\n" then .shift .nop [.ifChain] (by decide)
+    else .shift .nop [.expr .free 1,.enterExprParen,.reqElse,.act .ifExpr] (by simp [weight,rank])
 
 abbrev Answer := Except String (Bindings × E)
 def done : List String → Stack → Answer
@@ -497,4 +679,43 @@ def program (ts : List String) : Answer × Nat :=
 def parse (src : String) : Answer := do
   let ts ← lex src
   (program ts).1
+
+/-- Return 0-based line indices in `norm` (LF-normalized) where a newline acted
+    as an implicit `;` separator for `--fmt` and `--paste-tabs` canonicalization. -/
+def implicitSemiLines (norm : String) : List Nat :=
+  match lex norm with
+  | .error _ => []
+  | .ok ts =>
+    let rec walk : Nat → List Task → List String → Stack → Nat → Nat → List Nat → List Nat
+      | 0, _, _, _, _, _, acc => acc.reverse
+      | _, [], _, _, _, _, acc => acc.reverse
+      | n+1, k::ks, rem, s, lineIdx, lastCodeLine, acc =>
+        match plan rem k with
+        | .fail _ => acc.reverse
+        | .expand op todo _ =>
+          match reduce "" op s with
+          | .error _ => acc.reverse
+          | .ok z => walk n (todo++ks) rem z lineIdx lastCodeLine acc
+        | .shift op todo _ =>
+          match rem with
+          | [] => acc.reverse
+          | t::us =>
+            match reduce t op s with
+            | .error _ => acc.reverse
+            | .ok z =>
+              let isImplicitSemi :=
+                t == "\n" &&
+                match k with
+                | .endDef => todo.isEmpty
+                | .afterStep _ =>
+                  match todo with
+                  | [.sequence _] => true
+                  | _ => false
+                | _ => false
+              let acc' := if isImplicitSemi then lastCodeLine :: acc else acc
+              let lineIdx' := if t == "\n" then lineIdx + 1 else lineIdx
+              let lastCodeLine' := if t == "\n" then lastCodeLine else lineIdx
+              walk n (todo++ks) us z lineIdx' lastCodeLine' acc'
+    walk (budget ts) [.top] ts ([],[]) 0 0 []
+
 end Native.Text

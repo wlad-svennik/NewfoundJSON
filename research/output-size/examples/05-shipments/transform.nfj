@@ -1,4 +1,4 @@
-SHIPMENT = {s: {
+SHIPMENT := {s: {
   "reference": <s> "ref",
   "tracking": <<Map> {p: {
     "carrier": <s> "carrier",

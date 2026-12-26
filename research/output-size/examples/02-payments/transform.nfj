@@ -1,4 +1,4 @@
-PAYMENT = <<INPUT> "data"> "payment";
+PAYMENT := <<INPUT> "data"> "payment";
 {
   "event_id": <INPUT> "event",
   "charge_id": <PAYMENT> "id",

@@ -216,28 +216,53 @@ def segment (rev : List Part) (d : Option Int) (sep : String) : Grammar Tokens :
           return ["for"] ++ pat.ts ++ ["in"] ++ xs ++ body.ts
     if kw.head == "if" && (pat :: rest).any (fun p => p.head == "(") then
       return ← ifSegment ((pat :: rest).length + 1) kw (pat :: rest) d
-    if kw.head == "let" && sep == "=" then
-      let xs ← expression (pat::rest) (some kw.col)
-      return "let" :: xs
     expression ps d
+
+private def isStepHead : List Part → Bool
+  | kw :: pat :: _ =>
+    if kw.head == "for" then pat.head == "[" || Text.binderToken pat.head
+    else if pat.head == "=" then kw.head == "[" || Text.binderToken kw.head
+    else false
+  | _ => false
+
+private def isColonEqStepHead : List Part → Bool
+  | pat :: colon :: eq :: _ =>
+    (pat.head == "[" || Text.binderToken pat.head) && colon.head == ":" && eq.head == "="
+  | _ => false
 
 /-- Process a sequence between matching delimiters, or one top-level
     expression. Leave punctuation in place for Text.program. -/
 def slots (ps : List Part) (d : Option Int) : Grammar Tokens := do
-  let mut rev := []
-  let mut out := []
-  let mut lets := 0
-  for p in ps do
+  let mut rev : List Part := []
+  let mut out : Tokens := []
+  let mut inStep := false
+  let mut lastLine := 0
+  let mut rem := ps
+  while !rem.isEmpty do
+    let p :: tail := rem | break
+    rem := tail
     let t := p.head
-    if [",",":",";","="].contains t || (t == "in" && lets > 0) then
-      if t == "=" && (rev.reverse.head?.map Part.head == some "let") then
-        lets := lets + 1
-      if t == "in" then lets := lets - 1
+    let atBlockCol := match d with | some c => p.col == c | none => p.col == 0
+    let implicitBreak :=
+      !rev.isEmpty && inStep && p.line > lastLine && atBlockCol &&
+      !["else",";",",",":","=","+","*","/","==","!=",".","<"].contains t
+    if implicitBreak then
+      let xs ← segment rev d ";"
+      out := ";" :: (xs.reverse ++ out)
+      rev := []
+      inStep := false
+    if [",",":",";","="].contains t then
       let xs ← segment rev d t
       out := t :: (xs.reverse ++ out)
       rev := []
+      if t == ";" || t == "," then inStep := false
+      else if t == "=" then inStep := true
     else
+      if rev.isEmpty && (isStepHead (p :: tail) || isColonEqStepHead (p :: tail) ||
+          (t == "if" && tail.any (fun q => q.head == "(") && !tail.any (fun q => q.head == "else"))) then
+        inStep := true
       rev := p :: rev
+    lastLine := p.last
   let xs ← segment rev d ""
   return out.reverse ++ xs
 
@@ -286,16 +311,16 @@ def groups (ps : List Part) : Grammar (List Part) := do
   return rev.reverse
 
 def isDefinition : List Part → Bool
-  | x::eq::_ => x.head.front.isUpper && eq.head == "="
+  | x::colon::eq::_ => x.head.front.isUpper && colon.head == ":" && eq.head == "="
   | _ => false
 
 def declaration (rev : List Part) : Grammar Tokens := do
   let ps := rev.reverse
-  let x::_::rhs := ps | problem (ps.headD default).line "expected NAME = expression"
+  let x::_::_::rhs := ps | problem (ps.headD default).line "expected NAME := expression"
   if !isDefinition ps || rhs.isEmpty then
-    return ← problem x.line "expected NAME = expression"
+    return ← problem x.line "expected NAME := expression"
   let ts ← slots rhs none
-  return x.head :: "=" :: (ts ++ [";"])
+  return x.head :: ":" :: "=" :: (ts ++ [";"])
 
 /-- A flush-left head can still belong to a pending lambda body. Terminate
     at the first flush-left boundary where the RHS layout is complete. -/
@@ -316,10 +341,9 @@ def top (ps : List Part) : Grammar Tokens := do
   let mut last := 0
   let mut lhs := false
   let mut rhs := false
-  let mut lets := 0
   for p in ps do
-    let stop := p.head == ";" && lets == 0
-    if stop || (rhs && lets == 0 && p.col == 0 && p.line > last && complete rev) then
+    let stop := lhs && p.head == ";"
+    if stop || (rhs && p.col == 0 && p.line > last && complete rev) then
       let ds ← declaration rev
       out := ds.reverse ++ out
       rev := []
@@ -327,10 +351,8 @@ def top (ps : List Part) : Grammar Tokens := do
       rhs := false
     if !stop then
       if lhs then rhs := true
-      if let [x] := rev then
-        if x.head.front.isUpper && p.head == "=" then lhs := true
-      if p.head == "let" then lets := lets + 1
-      if p.head == "in" then lets := lets - 1
+      if let [colon, x] := rev then
+        if x.head.front.isUpper && colon.head == ":" && p.head == "=" then lhs := true
       rev := p :: rev
     last := p.last
   if lhs then return ← problem last "missing final expression after definition"

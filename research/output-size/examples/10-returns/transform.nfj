@@ -1,4 +1,4 @@
-ACTION = {r: <If> [
+ACTION := {r: <If> [
   <r> "reason" == "damaged",
   {"task": "inspect", "id": <r> "id", "evidence": <r> "photo"},
   {"task": "refund", "id": <r> "id"}

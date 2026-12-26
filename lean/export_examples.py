@@ -112,7 +112,7 @@ def examples(root):
     yield "FourTurns", blocks[2]
     yield "MixedPattern", '<{[$f, [x, $g]]: [x, {y: <$g> <$f> y}]}> [{a:a}, [7, {b:b}]]'
     yield "Shadowing", '<{$x: [{$x: $x}, $x]}> 7'
-    yield "LetBindings", 'let x = 3; y = 4; [x, y] = [y, x] in [x, y]'
+    yield "LetBindings", 'x := 3; y := 4; [x, y] = [y, x]; [x, y]'
 
 
 if __name__ == "__main__":

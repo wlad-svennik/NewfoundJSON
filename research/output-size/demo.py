@@ -50,7 +50,7 @@ def witness(name, schema):
 
 def compare_native(prog, schema, value, payload):
     # Differential oracle for test fixtures only. The tool binds data as an AST.
-    text = "INPUT = " + wire(conform(schema, value)) + ";\n" + prog
+    text = "INPUT := " + wire(conform(schema, value)) + ";\n" + prog
     out = subprocess.check_output([NATIVE], input=text.encode())
     assert out == payload + b"\n", (out[:120], payload[:120])
 

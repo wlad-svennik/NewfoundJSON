@@ -35,7 +35,7 @@
       ]
     },
     "definition": {
-      "match": "\\b([A-Z][A-Za-z0-9_]*)\\s*(=)(?!=)",
+      "match": "\\b([A-Z][A-Za-z0-9_]*)\\s*(:=)",
       "captures": {
         "1": { "name": "entity.name.function.definition.nfj" },
         "2": { "name": "keyword.operator.assignment.nfj" }
@@ -47,7 +47,7 @@
     },
     "keyword": {
       "name": "keyword.control.nfj",
-      "match": "\\b(?:let|in|for|if|else)\\b"
+      "match": "\\b(?:for|in|if|else)\\b"
     },
     "constant": {
       "patterns": [
@@ -91,12 +91,16 @@
     "operator": {
       "patterns": [
         {
-          "name": "keyword.operator.update.nfj",
+          "name": "keyword.operator.assignment.nfj",
           "match": ":="
         },
         {
           "name": "keyword.operator.comparison.nfj",
           "match": "==|!="
+        },
+        {
+          "name": "keyword.operator.update.nfj",
+          "match": "=(?!=)"
         },
         {
           "name": "keyword.operator.arithmetic.nfj",

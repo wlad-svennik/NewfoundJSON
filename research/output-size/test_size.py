@@ -58,7 +58,7 @@ class SizeTests(unittest.TestCase):
             check("INPUT", {"type":"string","maxLength":1}, inputs=["ab"])
 
     def test_shadow_and_last_key(self):
-        r, out = check('let x = INPUT in [x, (let x = "a" in x)]', SHORT, inputs=["z"])
+        r, out = check('x := INPUT; [x, (x := "a"; x)]', SHORT, inputs=["z"])
         self.assertEqual(decode(out[0]), ["z","a"])
         self.assertEqual(r["bound"], 39)
         r, out = check('<{"x": "first", "x": INPUT}> "x"', SHORT, inputs=["last"])
@@ -66,7 +66,7 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(out, [b'"last"'])
 
     def test_higher_order(self):
-        src = 'TWICE = {$f: {$x: <$f> <$f> $x}}; DUP = {x: [x,x]}; <<TWICE> DUP> INPUT'
+        src = 'TWICE := {$f: {$x: <$f> <$f> $x}}; DUP := {x: [x,x]}; <<TWICE> DUP> INPUT'
         r, out = check(src, SHORT, inputs=["x"*30])
         self.assertEqual(len(out[0]), r['bound'])
         self.assertEqual(r["bound"], 140)
@@ -88,7 +88,7 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(out, [])
 
     def test_refusals(self):
-        for src in ["{x:x}", '<{"present": 1}> "missing"', "UNKNOWN", "INPUT = 1; INPUT",
+        for src in ["{x:x}", '<{"present": 1}> "missing"', "UNKNOWN", "INPUT := 1; INPUT",
                     "{$x: <$x> $x}", '<<Map> {x:x}> [1,2]', '<If> [true, INPUT, {x:x}]']:
             with self.subTest(src=src), self.assertRaises(ValueError):
                 check(src,ANY)

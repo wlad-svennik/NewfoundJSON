@@ -23,28 +23,28 @@ def tests():
         folded, 'Fold', '<Fold> {[a,x]:x}', '<<Fold> {[a,x]:a+x}> [0,[]]',
         '<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]',
         '<<Fold> {[a,x]:[a,x]}> [0,[1,2]]',
-        'SUM=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]',
-        '(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)',
+        'SUM:=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]',
+        '(s:=0;for row in [[1,2],[3,4]] (for x in row (s=s+x));s)',
         filtered, (shared/'paid.nfj').read_text(),
         '<<Filter> Not> []', '<<Filter> {x:1/0}> [1,2]',
         '<<Filter> Not> <<Filter> Not> [true,false]',
-        'let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]] in {<$f> [false,true]}',
-        'let x=3; x=x+1 in x',
-        'let x=2; [x,y]=[x,x] in [x,y,y]',
-        'let x=5 in [{x:x},x]',
-        'let x=2; y= -(x*x); z=y*y in z',
-        'let [x,[y,z]]=[1,[2,3]] in [x,y,z]',
-        'A=1; B=<Map> {y:A}; <B> [0,1]',
-        'A=3; B={x:A}; C={y:B}; [C,C]',
-        'M={"k":{"a":0}} <Merge> {"k":{"cb":{y:[y,y]}}}; <<<M> "k"> "cb"> 4',
+        '[[$flag,$f]]:=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]]; {<$f> [false,true]}',
+        'x:=3; x=x+1; x',
+        'x:=2; ([x,y]:=[x,x]; [x,y,y])',
+        'x:=5; [{x:x},x]',
+        'x:=2; y:= -(x*x); z:=y*y; z',
+        '[x,[y,z]]:=[1,[2,3]]; [x,y,z]',
+        'A:=1; B:=<Map> {y:A}; <B> [0,1]',
+        'A:=3; B:={x:A}; C:={y:B}; [C,C]',
+        'M:={"k":{"a":0}} <Merge> {"k":{"cb":{y:[y,y]}}}; <<<M> "k"> "cb"> 4',
         '<({} <Merge> {"k":1,x:[x,x]})> "z"',
-        'let x=3; x=x*x in <<Map> {y:{z:x}}> [1,2]',
+        'x:=3; x=x*x; <<Map> {y:{z:x}}> [1,2]',
         '<{$x: <<Map> {y:$x}> [0,0]}> '*4+'0',
         '<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]',
-        'F=<Map> {y:y}; [<F> [0,1], <F> [2,3]]',
+        'F:=<Map> {y:y}; [<F> [0,1], <F> [2,3]]',
         '[[0,1], [2,3]]',
-        'let x=2; x=x*x; x=x*x; x=x*x in x',
-        'let $f={x:x} in {"id":<$f> 0}',
+        'x:=2; x=x*x; x=x*x; x=x*x; x',
+        '$f:={x:x}; {"id":<$f> 0}',
         '<If> [true, 1, <{x:[x,x]}> 0]',
         '<3> 4',
     ]
@@ -65,10 +65,10 @@ def tests():
     damage('depth mismatch')['d']=8
     damage('depth overflow')['d']=2
     bad['depth overflow']['depth']=2
-    damage('false zero-depth claim','let x=2; x=x*x in x')['d']=0
+    damage('false zero-depth claim','x:=2; x=x*x; x')['d']=0
     bad['false zero-depth claim']['depth']=0
     # The only scalar duplication here is inside a closure copied by Map.
-    e=damage('hidden capture','let x=3 in <<Map> {y:{z:x}}> [1,2]')
+    e=damage('hidden capture','x:=3; <<Map> {y:{z:x}}> [1,2]')
     e['copies']=[(t,i) for t,i in e['copies'] if t['k']!='scalar']
     for kind in ['reducer', 'lam']:
         e = damage('missing fold copy ' + kind, folded)
@@ -104,10 +104,10 @@ def tests():
     bad['changed binding']['source']['app']['f']['lam']['p']['name']['x']='other'
     damage('false array width','[1,2]')
     bad['false array width']['source']['array']['w']=1
-    damage('bad site','let x=1 in [x,x]')
+    damage('bad site','x:=1; [x,x]')
     fields=bad['bad site']['source']['app']['f']['lam']['body']['array']['xs']['cell']
     fields['rest']['cell']['item']['var']['i']=fields['item']['var']['i']
-    damage('more uses','let x=2 in x')
+    damage('more uses','x:=2; x')
     body=bad['more uses']['source']['app']['f']['lam']['body']
     bad['more uses']['source']['app']['f']['lam']['body']={'arith':dict(i=82,a=body,b=dict(var=dict(i=83,x='x')))}
     lines = replay(good+list(bad.values()))
@@ -120,7 +120,7 @@ def tests():
     print(f'{len(repo)} repository inputs, {len(extra)} additional checks, {len(ex)} examples passed')
     print('Depths:',sorted(Counter(item['depth'] for item in good).items()))
     print(f'{len(bad)} invalid proposals rejected:',', '.join(bad))
-    for src in ['let x=2'+'; x=x*x'*80+' in x', '<{x:[x,x]}> '*35+'0']:
+    for src in ['x:=2'+'; x=x*x'*80+'; x', '<{x:[x,x]}> '*35+'0']:
         try: request(src,3)
         except depth.DepthError: continue
         raise RuntimeError('inference should have failed')

@@ -22,7 +22,7 @@ def example(folder, filename="transform.nfj"):
 
 class PythonApiTests(unittest.TestCase):
     def test_native(self):
-        self.assertEqual(nfj.evaluate('F = {x: x+1}; [<F> 2, {"v": <F> 4}]'), [3, {"v": 5}])
+        self.assertEqual(nfj.evaluate('F := {x: x+1}; [<F> 2, {"v": <F> 4}]'), [3, {"v": 5}])
         for src in ["1/0", "{x:x}"]:
             with self.assertRaises(nfj.EvaluationError):
                 nfj.evaluate(src)
@@ -67,12 +67,12 @@ class PythonApiTests(unittest.TestCase):
                 self.assertLessEqual(r.work, plan.bounds.work)
                 self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
         branch_block = """(
-          pos = 0;
-          cnt = 0;
-          neg = 0;
+          pos := 0;
+          cnt := 0;
+          neg := 0;
           for x in INPUT (
-            if (x <GT> 0) <And> (x <LT> 100) (pos := pos + x; cnt := cnt + 1)
-            else (neg := neg + 1)
+            if (x <GT> 0) <And> (x <LT> 100) (pos = pos + x; cnt = cnt + 1)
+            else (neg = neg + 1)
           );
           [pos, cnt, neg]
         )"""
@@ -85,7 +85,7 @@ class PythonApiTests(unittest.TestCase):
                 self.assertLessEqual(r.work, plan.bounds.work)
                 self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
         for schema in (ROWS, {"x-maxEncodedBytes": 24}):
-            with nfj.compile("let [a, b, c] = INPUT in a + b + c", schema) as plan:
+            with nfj.compile("[a, b, c] := INPUT; a + b + c", schema) as plan:
                 r = plan.measure([10, 20, 30])
                 self.assertEqual(r.value, 60)
                 self.assertLessEqual(r.work, plan.bounds.work)
@@ -156,13 +156,13 @@ class FilterPlanTests(unittest.TestCase):
                 nfj.compile(source, ROWS, **limits)
 
     def test_filter_callback_and_composition(self):
-        for source in ["let $p={x:x <GT> 0} in {<<Filter> $p> INPUT}",
+        for source in ["$p:={x:x <GT> 0}; {<<Filter> $p> INPUT}",
                        "<<Map> {x:x}> <<Filter> {x:x <GT> 0}> INPUT"]:
             with nfj.compile(source, ROWS) as plan:
                 for xs in [[],[3,0,3,-2,4],[-42]*8,[123]*8]:
                     r = plan.measure(xs)
                     self.assertEqual(r.value, [x for x in xs if x > 0])
-                    self.assertEqual(r.value, nfj.evaluate('INPUT='+json.dumps(xs)+'; '+source))
+                    self.assertEqual(r.value, nfj.evaluate('INPUT:='+json.dumps(xs)+'; '+source))
                     self.assertLessEqual(r.work, plan.bounds.work)
                     self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
 
@@ -180,9 +180,9 @@ class FilterPlanTests(unittest.TestCase):
 class BlockPlanTests(unittest.TestCase):
     def test_two_locals_and_exact_admission(self):
         source = """(
-          total = 0;
-          count = 0;
-          for x in INPUT (total := total+x; count := count+1);
+          total := 0;
+          count := 0;
+          for x in INPUT (total = total+x; count = count+1);
           {"total":total, "count":count}
         )"""
         bounds = nfj.analyze(source, ROWS)
@@ -200,33 +200,33 @@ class BlockPlanTests(unittest.TestCase):
 
     def test_nested_blocks_and_patterns(self):
         matrix = dict(ROWS, items=ROWS)
-        src = "(s=0; n=0; for row in INPUT (for x in row (s:=s+x; n:=n+1)); [s,n])"
+        src = "(s:=0; n:=0; for row in INPUT (for x in row (s=s+x; n=n+1)); [s,n])"
         with nfj.compile(src, matrix) as plan:
             for rows in ([], [[], []], [[3, -5], [], [42]], [[999]*8]*8):
                 r = plan.measure(rows)
                 self.assertEqual(r.value, [sum(map(sum, rows)), sum(map(len, rows))])
                 self.assertLessEqual(r.work, plan.bounds.work)
                 self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
-        fib = "([a,b]=[0,1]; for _ in INPUT ([a,b]:=[b,a+b]); a)"
+        fib = "([a,b]:=[0,1]; for _ in INPUT ([a,b]=[b,a+b]); a)"
         with nfj.compile(fib, ROWS) as p:
             self.assertEqual([p.run([0]*n) for n in range(9)], [0,1,1,2,3,5,8,13,21])
-        with nfj.compile("([a,[b,c]]=[INPUT,[3,4]]; [b,c]:=[c,b]; a*b+c)", INT) as p:
+        with nfj.compile("([a,[b,c]]:=[INPUT,[3,4]]; [b,c]=[c,b]; a*b+c)", INT) as p:
             self.assertEqual(p.run(12), 51)
 
     def test_loop_local_and_budget(self):
-        src = "(s=0; for x in INPUT (twice=x+x; s:=s+twice); s)"
+        src = "(s:=0; for x in INPUT (twice:=x+x; s=s+twice); s)"
         with nfj.compile(src, ROWS) as p:
             self.assertEqual(p.run([2,3]), 10)
             self.assertEqual(p.run([]), 0)
         with self.assertRaises(nfj.Uncertified):
-            nfj.compile("(x=1; for y in INPUT (wrong:=x+y); x)", ROWS)
+            nfj.compile("(x:=1; for y in INPUT (wrong=x+y); x)", ROWS)
         with self.assertRaises(nfj.BudgetExceeded):
-            nfj.compile("(x=0; for y in INPUT (x:=[x,x]); x)", ROWS, max_output_bytes=1275)
+            nfj.compile("(x:=0; for y in INPUT (x=[x,x]); x)", ROWS, max_output_bytes=1275)
 
 
 class BuiltinFoldTests(unittest.TestCase):
     def test_curried_fold_and_budgets(self):
-        src = "F=Fold; ADD={[a,x]:a+x}; SUM=<F> ADD; 0 <SUM> INPUT"
+        src = "F:=Fold; ADD:={[a,x]:a+x}; SUM:=<F> ADD; 0 <SUM> INPUT"
         b = nfj.analyze(src, ROWS)
         self.assertEqual(b.output_bytes, 19)
         self.assertEqual(b.work_formula, str(b.work))
@@ -240,7 +240,7 @@ class BuiltinFoldTests(unittest.TestCase):
     def test_inside_map_and_fold(self):
         matrix = dict(ROWS, items=ROWS)
         cases = [
-            ("SUM=<Fold> {[a,x]:a+x}; <<Map> {row:<SUM> [0,row]}> INPUT", [3,0,7]),
+            ("SUM:=<Fold> {[a,x]:a+x}; <<Map> {row:<SUM> [0,row]}> INPUT", [3,0,7]),
             ("<<Fold> {[total,row]: <<Fold> {[a,x]: a+x}> [total,row]}> [0,INPUT]", 10),
         ]
         for src, expected in cases:
@@ -251,13 +251,13 @@ class BuiltinFoldTests(unittest.TestCase):
                 self.assertLessEqual(r.work, plan.bounds.work)
 
     def test_substitution_and_dynamic_inputs(self):
-        src = ("let k=2 in let total=<<Fold> {[a,x]:a+k*x}> "
-               "[1,<<Map> {x:x+1}> INPUT] in {\"score\":total}")
+        src = ("k:=2; total:=<<Fold> {[a,x]:a+k*x}> "
+               "[1,<<Map> {x:x+1}> INPUT]; {\"score\":total}")
         with nfj.compile(src, ROWS) as p:
             self.assertEqual(p.run([1,2,3]), {"score":19})
         for src, expected in [
             ("<<Fold> {[a,x]:a-x}> [INPUT,[1,2,3]]", 4),
-            ("<<Fold> {[a,x]:let a=3 in a+x}> [0,[INPUT]]", 13),
+            ("<<Fold> {[a,x]:a:=3; a+x}> [0,[INPUT]]", 13),
             ("<<Fold> {[a,x]:a+x}> [INPUT,[]]", 10),
         ]:
             with nfj.compile(src, INT) as p:
@@ -277,12 +277,12 @@ class BuiltinFoldTests(unittest.TestCase):
             nfj.compile("<<Fold> {[a,x]:{y:y}}> [0,INPUT]", ROWS)
 
     def test_native_agreement_and_errors(self):
-        src = "REDUCE=<Fold> {[a,x]:a*2-x}; <REDUCE> [-1,INPUT]"
+        src = "REDUCE:=<Fold> {[a,x]:a*2-x}; <REDUCE> [-1,INPUT]"
         rng = random.Random(7)
         with nfj.compile(src, ROWS) as plan:
             for _ in range(20):
                 data = [rng.randint(-90, 90) for _ in range(rng.randrange(9))]
-                value = nfj.evaluate("INPUT="+json.dumps(data)+";"+src)
+                value = nfj.evaluate("INPUT:="+json.dumps(data)+";"+src)
                 r = plan.measure(data)
                 self.assertEqual(value, r.value)
                 self.assertLessEqual(r.work, plan.bounds.work)
@@ -359,7 +359,7 @@ class FoldTests(unittest.TestCase):
         for s in [INT, dict(ROWS, maxItems=4097)]:
             with self.assertRaises(nfj.Uncertified):
                 nfj.compile(SUM, s)
-        with nfj.compile("Fold = {x:x}; <Fold> INPUT", INT) as p:
+        with nfj.compile("Fold := {x:x}; <Fold> INPUT", INT) as p:
             self.assertEqual(p.run(123), 123)
 
 

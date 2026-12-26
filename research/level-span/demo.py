@@ -13,9 +13,9 @@ def witness(h: int) -> str:
         return '<<Fold> {[$a,i]: [$a,$a]}> [0, INPUT]'
     seed = "DUP" if h == 3 else "TWICE"
     lines = [
-        'DUP = {$x: [$x,$x]};',
-        'TWICE = {$f: {$x: <$f> <$f> $x}};',
-        'F = <<Fold> {[$f,i]: <TWICE> $f}> [' + seed + ', INPUT];',
+        'DUP := {$x: [$x,$x]};',
+        'TWICE := {$f: {$x: <$f> <$f> $x}};',
+        'F := <<Fold> {[$f,i]: <TWICE> $f}> [' + seed + ', INPUT];',
     ]
     fn = "F"
     for _ in range(h - 4):
@@ -30,14 +30,14 @@ def inline_witness(h: int, *, block: bool = False) -> str:
     if h < 2:
         raise ValueError("the family starts at 2")
     if h == 2 and block:
-        return "(a = 0; for _ in INPUT (a := [a,a]); a)"
+        return "(a := 0; for _ in INPUT (a = [a,a]); a)"
     if h == 2:
         return '<<Fold> {[$a,$i]: [$a,$a]}> [0, INPUT]'
     dup = '{$x: [$x,$x]}'
     twice = '{$f: {$x: <$f> <$f> $x}}'
     seed = dup if h == 3 else twice
     if block:
-        fn = "($a = " + seed + "; for _ in INPUT ($a := {$x: <$a> <$a> $x}); $a)"
+        fn = "($a := " + seed + "; for _ in INPUT ($a = {$x: <$a> <$a> $x}); $a)"
     else:
         fn = '<<Fold> {[$a,$i]: {$x: <$a> <$a> $x}}> [' + seed + ', INPUT]'
     for _ in range(h - 4):
@@ -70,7 +70,7 @@ def check(h: int, n: int, native: Path | None = None) -> int:
         operator = "for " if generate is block_witness else "Fold"
         if span(program) != h or program.count(operator) != 1:
             raise AssertionError(program)
-        src = f"INPUT = {[0]*n};\n{program}"
+        src = f"INPUT := {[0]*n};\n{program}"
         result = nf.fmt(nf.run(src))
         if result != expected:
             raise AssertionError((h, n, "Python"))

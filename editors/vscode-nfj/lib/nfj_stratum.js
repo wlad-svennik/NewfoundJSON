@@ -321,7 +321,7 @@ function analyzeNfjStrata(source) {
   }
 
   const bracketStack = [];
-  const letStack = [];
+  const topActiveNames = [];
   let pendingForBinders = null;
   let pendingBlockBinders = null;
   let pendingTopGlobal = null;
@@ -330,29 +330,96 @@ function analyzeNfjStrata(source) {
   const declaredTokenIndices = new Set();
   const modifiedTokenIndices = new Set();
 
-  function popLetsAtOrAbove(minBracketDepth, onlyInBody) {
-    while (letStack.length > 0) {
-      const top = letStack[letStack.length - 1];
-      if (top.bracketDepth < minBracketDepth) break;
-      if (onlyInBody && top.bracketDepth === minBracketDepth && top.phase !== "inBody") break;
-      letStack.pop();
-      popScopeList(top.activeNames);
+  function activeScopeNames() {
+    if (bracketStack.length === 0) return topActiveNames;
+    return bracketStack[bracketStack.length - 1].activeNames;
+  }
+
+  function inBlockContainer() {
+    if (bracketStack.length === 0) return true;
+    const top = bracketStack[bracketStack.length - 1];
+    return top.open === "(" || (top.open === "{" && top.isBlockBody);
+  }
+
+  function isBuiltinInfixAt(idx) {
+    return (
+      idx + 2 < tokens.length &&
+      tokens[idx].text === "<" &&
+      tokens[idx + 1].kind === "upper" &&
+      ["Or", "And", "Merge", "LT", "GT", "LE", "GE"].includes(tokens[idx + 1].text) &&
+      tokens[idx + 2].text === ">"
+    );
+  }
+
+  function scanStepPatternAt(startIdx) {
+    const pat = matchPatternBefore(tokens, startIdx, [":=", "="]);
+    if (!pat) return;
+    if (pat.stop === ":=") {
+      const seen = new Set();
+      const entries = [];
+      for (const bTok of pat.binderTokens) {
+        for (let idx = startIdx; idx < pat.endIdx; idx += 1) {
+          if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
+        }
+        entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration));
+      }
+      pendingBlockBinders = {
+        bracketDepth: bracketStack.length,
+        afterAssignIdx: pat.endIdx + 2,
+        entries,
+      };
+    } else {
+      for (const bTok of pat.binderTokens) {
+        for (let idx = startIdx; idx < pat.endIdx; idx += 1) {
+          if (tokens[idx] === bTok) modifiedTokenIndices.add(idx);
+        }
+      }
     }
   }
+
+  // Check for top-level `pat := rhs` at index 0.
+  scanStepPatternAt(0);
 
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
     const prev = i > 0 ? tokens[i - 1] : null;
     const next = i + 1 < tokens.length ? tokens[i + 1] : null;
 
-    // Top-level global definition `UPPER = rhs;`
+    // Handle implicit newline statement boundaries in block containers & top-level defs.
+    if (prev && tok.line > prev.line) {
+      const isCont =
+        ["+", "*", "/", "==", "!=", ".", ";", ")", "}", "]", ","].includes(tok.text) ||
+        isBuiltinInfixAt(i);
+      if (!isCont && !["(", "[", "{", "<", ":", "="].includes(prev.text)) {
+        if (bracketStack.length === 0 && pendingTopGlobal) {
+          shadowedGlobals.add(pendingTopGlobal);
+          pendingTopGlobal = null;
+          slotEmpty = true;
+        }
+        if (inBlockContainer()) {
+          if (
+            pendingBlockBinders &&
+            pendingBlockBinders.bracketDepth === bracketStack.length &&
+            i > pendingBlockBinders.afterAssignIdx
+          ) {
+            activateBindings(pendingBlockBinders.entries, activeScopeNames());
+            pendingBlockBinders = null;
+          }
+          slotEmpty = true;
+          scanStepPatternAt(i);
+        }
+      }
+    }
+
+    // Top-level global definition `UPPER := rhs`
     if (
       bracketStack.length === 0 &&
-      letStack.length === 0 &&
       slotEmpty &&
       tok.kind === "upper" &&
       next &&
-      next.text === "="
+      next.text === ":" &&
+      tokens[i + 2] &&
+      tokens[i + 2].text === "="
     ) {
       semanticTokens.push({
         line: tok.line,
@@ -453,6 +520,7 @@ function analyzeNfjStrata(source) {
         openDepth,
         innerDepth: depth,
         activeNames: [],
+        isBlockBody: false,
       };
       bracketStack.push(frame);
 
@@ -461,7 +529,7 @@ function analyzeNfjStrata(source) {
         pendingForBinders = null;
       }
 
-      // Check for lambda `{ pat: body }` immediately at `{`
+      // Check for lambda `{ pat: body }` or promotion `{ steps... }` immediately at `{`
       if (tok.text === "{") {
         const pat = matchPatternBefore(tokens, i + 1, [":"]);
         if (pat) {
@@ -474,31 +542,25 @@ function analyzeNfjStrata(source) {
             entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
           }
           activateBindings(entries, frame.activeNames);
+          frame.isBlockBody = true;
+          scanStepPatternAt(pat.endIdx + 1);
+        } else {
+          const isStringField =
+            next &&
+            next.kind === "string" &&
+            tokens[i + 2] &&
+            tokens[i + 2].text === ":" &&
+            (!tokens[i + 3] || tokens[i + 3].text !== "=");
+          if (!isStringField && (!next || next.text !== "}")) {
+            frame.isBlockBody = true;
+            scanStepPatternAt(i + 1);
+          }
         }
       }
 
-      // Check for block step `pat = rhs;` or `pat := rhs` immediately after `(`
+      // Check for block step `pat := rhs` or `pat = rhs` immediately after `(`
       if (tok.text === "(") {
-        const pat = matchPatternBefore(tokens, i + 1, ["=", ":="]);
-        if (pat) {
-          if (pat.stop === "=") {
-            const seen = new Set();
-            const entries = [];
-            for (const bTok of pat.binderTokens) {
-              for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-                if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-              }
-              entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration));
-            }
-            pendingBlockBinders = { bracketDepth: bracketStack.length, entries };
-          } else {
-            for (const bTok of pat.binderTokens) {
-              for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-                if (tokens[idx] === bTok) modifiedTokenIndices.add(idx);
-              }
-            }
-          }
-        }
+        scanStepPatternAt(i + 1);
       }
 
       slotEmpty = true;
@@ -507,7 +569,9 @@ function analyzeNfjStrata(source) {
 
     // Closers `}`, `)`, `]`, `>`
     if (CLOSERS.has(tok.text)) {
-      popLetsAtOrAbove(bracketStack.length, false);
+      if (pendingBlockBinders && pendingBlockBinders.bracketDepth >= bracketStack.length) {
+        pendingBlockBinders = null;
+      }
       if (bracketStack.length > 0 && bracketStack[bracketStack.length - 1].close === tok.text) {
         const frame = bracketStack.pop();
         popScopeList(frame.activeNames);
@@ -527,9 +591,8 @@ function analyzeNfjStrata(source) {
       continue;
     }
 
-    // Comma `,`: closes any `let ... in body` at this bracket depth; inside `{...}`, may precede fallback `pat: body`.
+    // Comma `,`: inside `{...}`, may precede fallback `pat: body`.
     if (tok.text === ",") {
-      popLetsAtOrAbove(bracketStack.length, true);
       if (bracketStack.length > 0 && bracketStack[bracketStack.length - 1].open === "{") {
         const frame = bracketStack[bracketStack.length - 1];
         const pat = matchPatternBefore(tokens, i + 1, [":"]);
@@ -543,6 +606,8 @@ function analyzeNfjStrata(source) {
             entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
           }
           activateBindings(entries, frame.activeNames);
+          frame.isBlockBody = true;
+          scanStepPatternAt(pat.endIdx + 1);
         }
       }
       slotEmpty = true;
@@ -551,98 +616,25 @@ function analyzeNfjStrata(source) {
 
     // Semicolon `;`
     if (tok.text === ";") {
-      popLetsAtOrAbove(bracketStack.length, true);
-
-      if (bracketStack.length === 0 && letStack.length === 0 && pendingTopGlobal) {
+      if (bracketStack.length === 0 && pendingTopGlobal) {
         shadowedGlobals.add(pendingTopGlobal);
         pendingTopGlobal = null;
       }
 
-      // If inside `let b1 = e1; b2 = e2 in ...` bindings phase:
-      const topLet = letStack.length > 0 ? letStack[letStack.length - 1] : null;
-      if (topLet && topLet.bracketDepth === bracketStack.length && topLet.phase === "bindings") {
-        activateBindings(topLet.pending, topLet.activeNames);
-        topLet.pending = [];
-        const pat = matchPatternBefore(tokens, i + 1, ["="]);
-        if (pat) {
-          const seen = new Set();
-          for (const bTok of pat.binderTokens) {
-            for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-              if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-            }
-            topLet.pending.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
-          }
-        }
-        slotEmpty = true;
-        continue;
-      }
-
-      // Inside `( ... )` block: activate previous `pat = rhs;` and scan next step for `pat = rhs` / `pat := rhs`.
-      if (bracketStack.length > 0 && bracketStack[bracketStack.length - 1].open === "(") {
-        const frame = bracketStack[bracketStack.length - 1];
+      if (inBlockContainer()) {
         if (pendingBlockBinders && pendingBlockBinders.bracketDepth === bracketStack.length) {
-          activateBindings(pendingBlockBinders.entries, frame.activeNames);
+          activateBindings(pendingBlockBinders.entries, activeScopeNames());
           pendingBlockBinders = null;
         }
-        const pat = matchPatternBefore(tokens, i + 1, ["=", ":="]);
-        if (pat) {
-          if (pat.stop === "=") {
-            const seen = new Set();
-            const entries = [];
-            for (const bTok of pat.binderTokens) {
-              for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-                if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-              }
-              entries.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration));
-            }
-            pendingBlockBinders = { bracketDepth: bracketStack.length, entries };
-          } else {
-            for (const bTok of pat.binderTokens) {
-              for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-                if (tokens[idx] === bTok) modifiedTokenIndices.add(idx);
-              }
-            }
-          }
-        }
+        scanStepPatternAt(i + 1);
       }
 
       slotEmpty = true;
       continue;
     }
 
-    // Contextual `let pat = rhs in body`
-    if (slotEmpty && tok.text === "let") {
-      const pat = matchPatternBefore(tokens, i + 1, ["="]);
-      if (pat) {
-        const seen = new Set();
-        const pending = [];
-        for (const bTok of pat.binderTokens) {
-          for (let idx = i + 1; idx < pat.endIdx; idx += 1) {
-            if (tokens[idx] === bTok) declaredTokenIndices.add(idx);
-          }
-          pending.push(pushBinding(bTok, depth, seen, MOD_BIT.declaration | MOD_BIT.readonly));
-        }
-        letStack.push({
-          bracketDepth: bracketStack.length,
-          phase: "bindings",
-          pending,
-          activeNames: [],
-        });
-        slotEmpty = false;
-        continue;
-      }
-    }
-
-    // Contextual `in` closing `let` bindings or `for pat in iter`
+    // Contextual `in` in `for pat in iter`
     if (tok.text === "in") {
-      const topLet = letStack.length > 0 ? letStack[letStack.length - 1] : null;
-      if (topLet && topLet.bracketDepth === bracketStack.length && topLet.phase === "bindings") {
-        activateBindings(topLet.pending, topLet.activeNames);
-        topLet.pending = [];
-        topLet.phase = "inBody";
-        slotEmpty = true;
-        continue;
-      }
       if (pendingForBinders && pendingForBinders.awaitingIn && pendingForBinders.bracketDepth === bracketStack.length) {
         pendingForBinders.awaitingIn = false;
         slotEmpty = true;
@@ -650,13 +642,8 @@ function analyzeNfjStrata(source) {
       }
     }
 
-    // Contextual `for pat in iter ( body )` inside `( ... )`
-    if (
-      slotEmpty &&
-      tok.text === "for" &&
-      bracketStack.length > 0 &&
-      bracketStack[bracketStack.length - 1].open === "("
-    ) {
+    // Contextual `for pat in iter ( body )` inside block containers
+    if (slotEmpty && tok.text === "for" && inBlockContainer()) {
       const pat = matchPatternBefore(tokens, i + 1, ["in"]);
       if (pat) {
         const seen = new Set();

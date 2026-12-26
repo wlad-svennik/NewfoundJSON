@@ -1,15 +1,15 @@
-THEN = {[$f, $g]: {x: <$g> <$f> x}};
+THEN := {[$f, $g]: {x: <$g> <$f> x}};
 
-ORIGIN = {
+ORIGIN := {
   "lon": "https://lon.example.com",
   "fra": "https://fra.example.com",
   "dub": "https://dub.example.com"
 };
 
-NO_LON = {"lon": "fra", r: r};
-NO_FRA = {"fra": "dub", r: r};
+NO_LON := {"lon": "fra", r: r};
+NO_FRA := {"fra": "dub", r: r};
 
-PROXY = {$resolve: {
+PROXY := {$resolve: {
   "/orders":  <$resolve> "lon",
   "/returns": <$resolve> "lon",
   "/search":  <$resolve> "fra",

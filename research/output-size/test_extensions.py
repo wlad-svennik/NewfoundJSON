@@ -74,8 +74,8 @@ class ExtensionTests(unittest.TestCase):
                      {"type": "boolean"}, [True, False], 5)
 
     def test_merge_order_and_projection(self):
-        src = ('A = {"a":{"lost": 1}, "a":{"x":0}, "z": 4}; '
-               'B = {"a":{"c":1}, "a":{"d":3}}; A <Merge> B')
+        src = ('A := {"a":{"lost": 1}, "a":{"x":0}, "z": 4}; '
+               'B := {"a":{"c":1}, "a":{"d":3}}; A <Merge> B')
         expected = {"a": {"x": 0, "c": 1, "d": 3}, "z": 4}
         self.assertEqual(self.outputs(src, INT, [0], 39), [expected])
         self.outputs('<<({"nested":{"keep": INPUT}} <Merge> {"nested":{"add": 99}})> "nested"> "keep"',

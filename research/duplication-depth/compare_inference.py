@@ -52,8 +52,8 @@ def exercise(old, corpus):
     for op in ('{"x":0}', '{"x":{"y":0}}', '{}', '{"a":1, k:[k,k]}'):
         for extra in ('{"x":{"z":1}}', '{"late":1}', '{"a":2, k:k}', '{}'):
             m = f'({op} <Merge> {extra})'
-            cases += [f'<{m}> "x"', f'A={m}; [<A> "x",<A> "a"]',
-                      f'<<Map> {m}> ["x","y"]', f'let $a={m} in [$a,$a]']
+            cases += [f'<{m}> "x"', f'A:={m}; [<A> "x",<A> "a"]',
+                      f'<<Map> {m}> ["x","y"]', f'$a:={m}; [$a,$a]']
     accepted = rejected = 0
     for src in cases:
         p = export.parse(src)

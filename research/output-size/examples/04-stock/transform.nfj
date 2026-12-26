@@ -1,4 +1,4 @@
-EXPORT = {row: {
+EXPORT := {row: {
   "sku": <row> "product",
   "available": <row> "count",
   "site": <INPUT> "warehouse"

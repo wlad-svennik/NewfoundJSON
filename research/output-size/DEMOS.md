@@ -22,8 +22,8 @@ A limit applies to the whole input contract. In the consent example, the 39-byte
 [Schema](examples/01-orders/schema.json) · [Sample](examples/01-orders/input.json) · [Expected result](examples/01-orders/expected.json)
 
 ```text
-ORDER = <INPUT> "order";
-ITEMS = <INPUT> "items";
+ORDER := <INPUT> "order";
+ITEMS := <INPUT> "items";
 <<Map> {item: {"order": ORDER, "item": item}}> ITEMS
 ```
 
@@ -40,7 +40,7 @@ python3 size.py examples/01-orders/transform.nfj examples/01-orders/schema.json 
 [Schema](examples/02-payments/schema.json) · [Sample](examples/02-payments/input.json) · [Expected result](examples/02-payments/expected.json)
 
 ```text
-PAYMENT = <<INPUT> "data"> "payment";
+PAYMENT := <<INPUT> "data"> "payment";
 {
   "event_id": <INPUT> "event",
   "charge_id": <PAYMENT> "id",
@@ -79,7 +79,7 @@ python3 size.py examples/03-alerts/transform.nfj examples/03-alerts/schema.json 
 [Schema](examples/04-stock/schema.json) · [Sample](examples/04-stock/input.json) · [Expected result](examples/04-stock/expected.json)
 
 ```text
-EXPORT = {row: {
+EXPORT := {row: {
   "sku": <row> "product",
   "available": <row> "count",
   "site": <INPUT> "warehouse"
@@ -98,7 +98,7 @@ python3 size.py examples/04-stock/transform.nfj examples/04-stock/schema.json --
 [Schema](examples/05-shipments/schema.json) · [Sample](examples/05-shipments/input.json) · [Expected result](examples/05-shipments/expected.json)
 
 ```text
-SHIPMENT = {s: {
+SHIPMENT := {s: {
   "reference": <s> "ref",
   "tracking": <<Map> {p: {
     "carrier": <s> "carrier",
@@ -136,9 +136,9 @@ python3 size.py examples/06-consent/transform.nfj examples/06-consent/schema.jso
 [Schema](examples/07-sensors/schema.json) · [Sample](examples/07-sensors/input.json) · [Expected result](examples/07-sensors/expected.json)
 
 ```text
-BATCH = {$format: {rows: <<Map> $format> rows}};
-READING = {r: [<r> "timestamp", <r> "value"]};
-SERIES = <BATCH> READING;
+BATCH := {$format: {rows: <<Map> $format> rows}};
+READING := {r: [<r> "timestamp", <r> "value"]};
+SERIES := <BATCH> READING;
 {
   "indoor": <SERIES> <INPUT> "inside",
   "outdoor": <SERIES> <INPUT> "outside"
@@ -156,7 +156,8 @@ python3 size.py examples/07-sensors/transform.nfj examples/07-sensors/schema.jso
 [Schema](examples/08-tickets/schema.json) · [Sample](examples/08-tickets/input.json) · [Expected result](examples/08-tickets/expected.json)
 
 ```text
-let ticket = <INPUT> "ticket" in [
+ticket := <INPUT> "ticket";
+[
   {"op": "replace", "path": "/status", "value": <ticket> "status"},
   {"op": "add", "path": "/notes/-", "value": <ticket> "note"}
 ]
@@ -173,8 +174,8 @@ python3 size.py examples/08-tickets/transform.nfj examples/08-tickets/schema.jso
 [Schema](examples/09-accounts/schema.json) · [Sample](examples/09-accounts/input.json) · [Expected result](examples/09-accounts/expected.json)
 
 ```text
-EMPLOYEE = <INPUT> "employee";
-ADDRESS = <EMPLOYEE> "email";
+EMPLOYEE := <INPUT> "employee";
+ADDRESS := <EMPLOYEE> "email";
 {
   "userName": ADDRESS,
   "active": <EMPLOYEE> "enabled",
@@ -194,7 +195,7 @@ python3 size.py examples/09-accounts/transform.nfj examples/09-accounts/schema.j
 [Schema](examples/10-returns/schema.json) · [Sample](examples/10-returns/input.json) · [Expected result](examples/10-returns/expected.json)
 
 ```text
-ACTION = {r: <If> [
+ACTION := {r: <If> [
   <r> "reason" == "damaged",
   {"task": "inspect", "id": <r> "id", "evidence": <r> "photo"},
   {"task": "refund", "id": <r> "id"}

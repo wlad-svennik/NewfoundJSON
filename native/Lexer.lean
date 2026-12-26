@@ -18,7 +18,8 @@ inductive Edit where
   | bad (msg : String)
 
 def initial (c next : Char) (offset : Nat) : Edit :=
-  if c.isWhitespace then .start .idle none
+  if c == '\n' || c == '\r' then .punct '\n' false
+  else if c.isWhitespace then .start .idle none
   else if c == '-' && next == '-' then .start .comment none
   else if c == '"' then .start .quoted (some c)
   else if c.isDigit then .start (if c == '0' then .zero else .whole) (some c)
@@ -51,7 +52,7 @@ def hexStep (r v : Nat) (a : Option Nat) (c : Char) : Edit :=
 def tick (c next : Char) (pos : Nat) : Mode → Edit
   | .idle => initial c next pos
   | .skip => .keep .idle
-  | .comment => if c == '\n' || c == '\r' then .keep .idle else .keep .comment
+  | .comment => if c == '\n' || c == '\r' then .punct '\n' false else .keep .comment
   | .ident => if c.isAlphanum || c == '_' then .push .ident c else initial c next pos
   | .zero => fracOrEnd c next pos
   | .whole => if c.isDigit then .push .whole c else fracOrEnd c next pos

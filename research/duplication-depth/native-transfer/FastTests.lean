@@ -4,9 +4,9 @@ open Carry Carry.Gen Depth
 namespace Carry.Quick.Tests
 
 def checkExamples : IO Unit := do
-  let twice := "TWICE={$f:{$x:<$f> <$f> $x}}; "
+  let twice := "TWICE:={$f:{$x:<$f> <$f> $x}}; "
   let cases := [(twice ++ "<TWICE> TWICE",2), (twice ++ "<<TWICE> {x:x+1}> 0",1),
-    ("let x=1 in [x,x]",1), ("<<Map> {y:[y,y]}> [1,2]",1),
+    ("x:=1; [x,x]",1), ("<<Map> {y:[y,y]}> [1,2]",1),
     ("<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]",2),
     ("<<Fold> {[a,x]:a+x}> [0,[]]",0), ("<<Fold> {[a,x]:a+x}> [0,[1,2]]",1),
     ("<<Fold> {[[a,b],x]:[a+x,b+1]}> [[0,0],[2,3]]",1),
@@ -15,11 +15,11 @@ def checkExamples : IO Unit := do
     ("<<Fold> {[[a,b],x]:[b,a+b*(x+1)]}> [[0,1],[3,4]]",2),
     ("<<Filter> Not> []",0), ("<<Filter> Not> [false]",1),
     ("<<Filter> Not> <<Filter> Not> [true,false]",2),
-    ("let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]] in {<$f> [false,true]}",2),
-    ("let [x,[y,z]]=[1,[2,3]] in [x,y,z]",0),
+    ("[[$flag,$f]]:=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,<Filter> Not]]; {<$f> [false,true]}",2),
+    ("[x,[y,z]]:=[1,[2,3]]; [x,y,z]",0),
     ("<({} <Merge> {\"k\":1,x:[x,x]})> \"missing\"",1),
-    ("M={\"k\":{\"a\":0}} <Merge> {\"k\":{\"cb\":{y:[y,y]}}}; <<<M> \"k\"> \"cb\"> 4",1),
-    ("A=1; B={x:A}; [B,B]",1)]
+    ("M:={\"k\":{\"a\":0}} <Merge> {\"k\":{\"cb\":{y:[y,y]}}}; <<<M> \"k\"> \"cb\"> 4",1),
+    ("A:=1; B:={x:A}; [B,B]",1)]
   for (text,d) in cases do
     let .ok (ds,x) := Native.Text.parse text | throw (IO.userError text)
     let y := wrap ds x
@@ -35,7 +35,7 @@ def checkExamples : IO Unit := do
   IO.println s!"Checked incremental table order and depth boundaries for {cases.length * 3} runs, plus invalid syntax."
 
 def checkEvidence : IO Unit := do
-  let some r := Quick.propose "A={\"x\":1}; [<A> \"x\",<A> \"y\"]" 1
+  let some r := Quick.propose "A:={\"x\":1}; [<A> \"x\",<A> \"y\"]" 1
     | throw (IO.userError "missing request")
   let a := r.evidence
   let some (k,p) := a.kids.head? | throw (IO.userError "missing kid")

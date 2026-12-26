@@ -48,46 +48,50 @@ private def takeNumber : List Char → Bool → List Char → List Char × List 
 private def isIdentChar (c : Char) : Bool :=
   c.isAlphanum || c == '_' || c == '$'
 
-private def scanLineTokens (fuel : Nat) (cs : List Char) (seenCode : Bool)
+private def scanLineTokens (fuel : Nat) (cs : List Char) (seenCode addSemi : Bool)
     (acc : List RawItem) : List RawItem :=
   match fuel with
-  | 0 => acc
+  | 0 => if addSemi && seenCode then .tok ";" :: acc else acc
   | fuel + 1 =>
     let rest := cs.dropWhile Char.isWhitespace
     match rest with
-    | [] => acc
+    | [] => if addSemi && seenCode then .tok ";" :: acc else acc
     | '-' :: '-' :: more =>
-      .comment ("--" ++ String.mk more) seenCode :: acc
+      let acc' := if addSemi && seenCode then .tok ";" :: acc else acc
+      .comment ("--" ++ String.mk more) seenCode :: acc'
     | '"' :: more =>
       let (lit, tail) := takeString more ['"']
-      scanLineTokens fuel tail true (.tok (String.mk lit) :: acc)
+      scanLineTokens fuel tail true addSemi (.tok (String.mk lit) :: acc)
     | '=' :: '=' :: more =>
-      scanLineTokens fuel more true (.tok "==" :: acc)
+      scanLineTokens fuel more true addSemi (.tok "==" :: acc)
     | '!' :: '=' :: more =>
-      scanLineTokens fuel more true (.tok "!=" :: acc)
+      scanLineTokens fuel more true addSemi (.tok "!=" :: acc)
     | c :: more =>
       if "{}()<>[]:,;=+-*/.".contains c then
-        scanLineTokens fuel more true (.tok (String.mk [c]) :: acc)
+        scanLineTokens fuel more true addSemi (.tok (String.mk [c]) :: acc)
       else if c.isDigit then
         let (numCs, tail) := takeNumber more false [c]
-        scanLineTokens fuel tail true (.tok (String.mk numCs) :: acc)
+        scanLineTokens fuel tail true addSemi (.tok (String.mk numCs) :: acc)
       else if isIdentChar c then
         let word := more.takeWhile isIdentChar
         let tail := more.drop word.length
-        scanLineTokens fuel tail true (.tok (String.mk (c :: word)) :: acc)
+        scanLineTokens fuel tail true addSemi (.tok (String.mk (c :: word)) :: acc)
       else
-        scanLineTokens fuel more true (.tok (String.mk [c]) :: acc)
+        scanLineTokens fuel more true addSemi (.tok (String.mk [c]) :: acc)
 
-private def scanRawItems (norm : String) : List RawItem :=
+private def scanRawItems (norm : String) (semiLines : List Nat) : List RawItem :=
   let rows := norm.splitOn "\n"
-  let rev := rows.foldl (fun acc line =>
+  let (_, rev) := rows.foldl (fun (idx, acc) line =>
     let cs := line.toList.dropWhile Char.isWhitespace
-    if cs.isEmpty then
-      match acc with
-      | [] | .blank :: _ => acc
-      | _ => .blank :: acc
-    else
-      scanLineTokens (cs.length + 1) cs false acc) []
+    let addSemi := semiLines.contains idx
+    let acc' :=
+      if cs.isEmpty then
+        match acc with
+        | [] | .blank :: _ => acc
+        | _ => .blank :: acc
+      else
+        scanLineTokens (cs.length + 1) cs false addSemi acc
+    (idx + 1, acc')) (0, [])
   let trimmedRev := match rev with
     | .blank :: rest => rest
     | other => other
@@ -205,50 +209,30 @@ private def firstCodeNode (ns : List Node) : Option Node :=
 private def codeNodes (ns : List Node) : List Node :=
   ns.filter (fun n => !isTrivia n)
 
-private def startsLetNodes : List Node → Bool
-  | [] => false
-  | n :: rest =>
-    if isTrivia n then startsLetNodes rest
-    else match n with
-      | .group "[" "]" _ => true
-      | .atom b =>
-        if !Text.binderToken b then false
-        else match firstCodeNode rest with
-          | some (.atom "=") => true
-          | _ => false
-      | _ => false
-
 private structure Segment where
   nodes : List Node
   hasSep : Bool
 
-private partial def splitSegments (sep : String) (respectLet : Bool) (ns : List Node) : List Segment :=
-  let rec loop (rem : List Node) (letDepth : Nat) (slotEmpty : Bool)
-      (curRev : List Node) (accRev : List Segment) : List Segment :=
+private partial def splitSegments (sep : String) (ns : List Node) : List Segment :=
+  let rec loop (rem : List Node) (curRev : List Node) (accRev : List Segment) : List Segment :=
     match rem with
     | [] =>
       if curRev.isEmpty then accRev.reverse
       else (⟨curRev.reverse, false⟩ :: accRev).reverse
     | n :: rest =>
       match n with
-      | .comment _ _ | .blank =>
-        loop rest letDepth slotEmpty (n :: curRev) accRev
-      | .group _ _ _ =>
-        loop rest letDepth false (n :: curRev) accRev
       | .atom t =>
-        if t == sep && (!respectLet || letDepth == 0) then
+        if t == sep then
           match rest with
           | .comment c true :: more =>
-            loop more letDepth true [] (⟨(Node.comment c true :: curRev).reverse, true⟩ :: accRev)
+            loop more [] (⟨(Node.comment c true :: curRev).reverse, true⟩ :: accRev)
           | _ =>
-            loop rest letDepth true [] (⟨curRev.reverse, true⟩ :: accRev)
+            loop rest [] (⟨curRev.reverse, true⟩ :: accRev)
         else
-          let isLet := respectLet && slotEmpty && t == "let" && startsLetNodes rest
-          let isIn := respectLet && letDepth > 0 && t == "in"
-          let letDepth' := if isLet then letDepth + 1 else if isIn then letDepth - 1 else letDepth
-          let slotEmpty' := [",", ":", ";", "="].contains t || isIn
-          loop rest letDepth' slotEmpty' (n :: curRev) accRev
-  loop ns 0 true [] []
+          loop rest (n :: curRev) accRev
+      | _ =>
+        loop rest (n :: curRev) accRev
+  loop ns [] []
 
 private def splitTopColon (ns : List Node) : Option (List Node × List Node) :=
   let rec loop (rem : List Node) (beforeRev : List Node) : Option (List Node × List Node) :=
@@ -356,12 +340,12 @@ private partial def emitGroupMulti (em : Emitter) (depth : Nat)
     (openTok _closeTok : String) (children : List Node) : Emitter :=
   if openTok == "<" then
     let em := em.pushRawToken depth "<" (nextAtomAfter children)
-    let em := emitNodes em depth children false 0 true
+    let em := emitNodes em depth children
     em.pushRawToken depth ">" none
   else if openTok == "{" then
     let innerDepth := depth + 1
     let (em, children) := openMultiLine em depth "{" children
-    let segs := splitSegments "," false children
+    let segs := splitSegments "," children
     let em :=
       if segs.length > 1 then
         emitSeparatedSegments em innerDepth "," segs
@@ -372,10 +356,10 @@ private partial def emitGroupMulti (em : Emitter) (depth : Nat)
             | some (.atom s) => s.startsWith "\""
             | _ => false
           if isStringKey then
-            emitNodes em innerDepth children false 0 true
+            emitNodes em innerDepth children
           else
             -- Lambda `{ pat: body }` at `innerDepth`.
-            let em := emitNodes em innerDepth lhs false 0 true
+            let em := emitNodes em innerDepth lhs
             let em := em.pushRawToken innerDepth ":" none
             let rhsCodes := codeNodes rhs
             let attachOpener :=
@@ -384,31 +368,31 @@ private partial def emitGroupMulti (em : Emitter) (depth : Nat)
               | [.group gop _ _] => ["{", "(", "["].contains gop
               | _ => false
             if attachOpener then
-              emitNodes em innerDepth rhs false 0 false
+              emitNodes em innerDepth rhs
             else
               let em := match rhs with
                 | .comment c true :: more =>
                   let em' := em.emitComment innerDepth c true
-                  emitNodes em' innerDepth more false 0 true
+                  emitNodes em' innerDepth more
                 | _ =>
                   let em' := em.flushLine
-                  emitNodes em' innerDepth rhs false 0 true
+                  emitNodes em' innerDepth rhs
               em
         | none =>
           -- Multi-line `{ expr }` promotion or comment-only braces.
-          emitNodes em innerDepth children false 0 true
+          emitNodes em innerDepth children
     let em := em.flushLine
     em.pushRawToken depth "}" none
   else if openTok == "[" then
     let (em, children) := openMultiLine em depth "[" children
-    let segs := splitSegments "," false children
+    let segs := splitSegments "," children
     let em := emitSeparatedSegments em depth "," segs
     let em := em.flushLine
     em.pushRawToken depth "]" none
   else
     -- `(` ... `)` block or parenthesised expression: `+0` spaces (`depth`).
     let (em, children) := openMultiLine em depth "(" children
-    let segs := splitSegments ";" true children
+    let segs := splitSegments ";" children
     let em := emitSeparatedSegments em depth ";" segs
     let em := em.flushLine
     em.pushRawToken depth ")" none
@@ -420,59 +404,48 @@ private partial def emitSeparatedSegments (em : Emitter) (depth : Nat)
     let (core, trailingTrivia) := stripTrailingTrivia seg.nodes
     let em :=
       if core.isEmpty then
-        emitNodes em depth trailingTrivia false 0 true
+        emitNodes em depth trailingTrivia
       else
-        let em := emitNodes em depth core false 0 true
+        let em := emitNodes em depth core
         let em := if seg.hasSep then em.pushRawToken depth sep none else em
-        let em := emitNodes em depth trailingTrivia false 0 false
+        let em := emitNodes em depth trailingTrivia
         em.flushLine
     emitSeparatedSegments em depth sep more
 
-private partial def emitNodes (em : Emitter) (depth : Nat) (ns : List Node)
-    (letBroken : Bool) (letDepth : Nat) (slotEmpty : Bool) : Emitter :=
+private partial def emitNodes (em : Emitter) (depth : Nat) (ns : List Node) : Emitter :=
   match ns with
   | [] => em
   | n :: rest =>
     match n with
     | .blank =>
-      emitNodes em.emitBlank depth rest letBroken letDepth slotEmpty
+      emitNodes em.emitBlank depth rest
     | .comment text inline =>
-      emitNodes (em.emitComment depth text inline) depth rest letBroken letDepth slotEmpty
+      emitNodes (em.emitComment depth text inline) depth rest
     | .group op cl children =>
       let em := match inlineNodes [n] 72 with
         | some s => em.pushInlineGroup depth op cl s
         | none => emitGroupMulti em depth op cl children
-      emitNodes em depth rest letBroken letDepth false
+      emitNodes em depth rest
     | .atom t =>
       if t == ";" then
         let em := em.pushRawToken depth ";" none
         let (em, rest') := match rest with
           | .comment c true :: more => (em.emitComment depth c true, more)
           | _ => (em.flushLine, rest)
-        emitNodes em depth rest' (letBroken || letDepth > 0) letDepth true
+        emitNodes em depth rest'
       else
-        let isLet := slotEmpty && t == "let" && startsLetNodes rest
-        let isIn := letDepth > 0 && t == "in"
-        let letDepth' := if isLet then letDepth + 1 else if isIn then letDepth - 1 else letDepth
         let em := em.pushRawToken depth t (nextAtomAfter rest)
-        let (em, rest', broken') :=
-          if isIn && letBroken && letDepth' == 0 then
-            match rest with
-            | .comment c true :: more => (em.emitComment depth c true, more, false)
-            | _ => (em.flushLine, rest, false)
-          else
-            (em, rest, letBroken)
-        let slotEmpty' := [",", ":", ";", "="].contains t || isIn
-        emitNodes em depth rest' broken' letDepth' slotEmpty'
+        emitNodes em depth rest
 end
 
 /-- Format braced `.nfj` source to canonical `4 * depth` stratified columns. -/
 def formatNfj (src : String) : Except String String := do
   let norm := (src.replace "\r\n" "\n").replace "\r" "\n"
   discard <| Text.parse norm
-  let raw := scanRawItems norm
+  let semiLines := Text.implicitSemiLines norm
+  let raw := scanRawItems norm semiLines
   let tree := buildTree raw
-  let topSegs := splitSegments ";" true tree
+  let topSegs := splitSegments ";" tree
   let em := emitSeparatedSegments {} 0 ";" topSegs
   let em := em.flushLine
   let out := String.intercalate "\n" em.linesRev.reverse ++ "\n"

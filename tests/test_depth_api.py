@@ -9,7 +9,7 @@ import newfoundjson as nfj
 from newfoundjson import _depth
 
 
-LOOP = "(a=2; for x in [3,4] (a:=a*(x+1)+1); a)"
+LOOP = "(a:=2; for x in [3,4] (a=a*(x+1)+1); a)"
 SQUARE = LOOP.replace("a*(x+1)+1", "a*a")
 INSTALLED = (Path(nfj.__file__).parent / "bin").is_dir()
 
@@ -49,7 +49,7 @@ class DepthApiTests(unittest.TestCase):
                     operation("1", max_depth=cap)
 
     def test_default_limit_and_larger_override(self):
-        source = "DUP={$x:[$x,$x]}; " + "<DUP> " * 7 + "0"
+        source = "DUP:={$x:[$x,$x]}; " + "<DUP> " * 7 + "0"
         with self.assertRaises(nfj.Uncertified):
             nfj.infer_depth(source)
         self.assertEqual(nfj.infer_depth(source, max_depth=7), 7)

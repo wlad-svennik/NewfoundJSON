@@ -9,7 +9,7 @@ import depth
 
 
 def check_cli(binary):
-    six = 'DUP = {$x: [$x, $x]}; ' + '<DUP> '*6 + '0'
+    six = 'DUP := {$x: [$x, $x]}; ' + '<DUP> '*6 + '0'
     seven = six[:-1] + '<DUP> 0'
     for args, expected in [
         ([HERE.parent / "examples/four.nfj"], 0),
@@ -31,14 +31,14 @@ def check_cli(binary):
         ([depth.REPO / "examples/fibonacci.nfj"], 2),
         (["-e", "<<Fold> {[a,x]:a+a}> [1,[0,0,0]]"], 2),
         (["-e", "1/0"], 0), (["-d", "0", "-e", "1"], 0),
-        (["-e", "let x=1 in [x,x]"], 1),
+        (["-e", "x:=1; [x,x]"], 1),
         (["-e", "<<Filter> Not> []"], 0),
         (["-e", "<<Fold> {[a,x]:a+x}> [0,[1]]"], 0),
         (["-e", "<<Fold> {[a,x]:a+x}> [0,[1,2,3]]"], 1),
-        (["-e", "(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)"], 2),
+        (["-e", "(s:=0;for row in [[1,2],[3,4]] (for x in row (s=s+x));s)"], 2),
         ([depth.REPO / "examples/paid.nfj"], 1),
         ([depth.REPO / "examples/subtotals.nfj"], 4),
-        (["-e", "let [x]=<<Filter> Not> [true,false] in [x,x]"], 2),
+        (["-e", "[x]:=<<Filter> Not> [true,false]; [x,x]"], 2),
         (["--depth", "7", "-e", seven], 7),
     ]:
         result = subprocess.check_output([binary, "--infer", *args], text=True)
@@ -62,8 +62,8 @@ def check_filters(build, stream):
             if len(slots) == 1:
                 # A different function can reach slot zero for each singleton mask.
                 pairs = [f"[{json.dumps(keep)},{{x:x+{i}}}]" for i, keep in enumerate(mask)]
-                src = ("let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [" +
-                       ",".join(pairs) + "] in {<$f> 20}")
+                src = ("[[$flag,$f]]:=<<Filter> {[$yes,$g]:$yes}> [" +
+                       ",".join(pairs) + "]; {<$f> 20}")
                 cases.append((src, 20 + slots[0]))
             if 1 <= n <= 4:
                 for k in (1, 2):
@@ -122,7 +122,7 @@ def check_folds(build, stream):
             for body, factor in (("a*(x+1)+1", lambda x: x+1),
                                  ("(x-2)*a+1", lambda x: x-2),
                                  ("a*((x+1)*(x-1))+1", lambda x: (x+1)*(x-1)),
-                                 ("let k=x*x+1 in a*k+1", lambda x: x*x+1)):
+                                 ("k:=x*x+1; a*k+1", lambda x: x*x+1)):
                 acc = seed
                 for x in xs:
                     acc = acc*factor(x)+1
@@ -168,64 +168,64 @@ def check(build):
     repo = depth.REPO
     four = (HERE.parent / "examples/four.nfj").read_text()
     sources = json.loads((repo / "native/programs.json").read_text())
-    moved = "let [[$flag,$f]]=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,"
+    moved = "[[$flag,$f]]:=<<Filter> {[$yes,$g]:$yes}> [[false,{x:x}],[true,"
     folded = "<<Fold> {[a,x]:a+x}> [0,[1,2]]"
     sources += [
                 (repo / "examples/subtotals.nfj").read_text(),
                 (repo / "examples/fibonacci.nfj").read_text(),
                 "<<Fold> {[[a,b],x]:[b,a-b]}> [[0,1],[0,0]]",
-                "<<Fold> {[a,x]:let y=a in y+y}> [1,[0,0]]",
+                "<<Fold> {[a,x]:y:=a; y+y}> [1,[0,0]]",
                 "<<Fold> {[a,x]:a+a}> [2,[0,0]]",
                 "(6/2)*(8/4)",
                 "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,4+5]]",
                 "<<Fold> {[[a,b],x]:[b,a+b*(x+1)]}> [[0,1],[3,4]]",
-                "<<Fold> {[a,x]:let [y,k]=[a,x+1] in y*k+1}> [2,[3,4]]",
-                "<<Fold> {[a,x]:let a=x+1 in a*a}> [2,[3,4]]",
-                "F={x:x+1}; <<Fold> {[a,x]:a*(<F> x)+1}> [2,[3,4]]",
-                "S={[a,x]:a*(x+1)+1}; <<Fold> S> [2,[3,4]]",
-                "K=2+3; <<Fold> {[a,x]:a*(x+K)+1}> [2,[3,4]]",
-                "(a=2;for x in [3,4] (a:=a*(x+1)+1);a)",
-                "M=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
-                "K=2*3; 5 * <<Fold> {[a,x]:a*K+x}> [2,[1,2,3]]",
-                "S={v:v*3}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]",
-                "(s=1;for x in [2,3,4] (s:=s*x+1);s)",
-                "M=2/3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "<<Fold> {[a,x]:[y,k]:=[a,x+1]; y*k+1}> [2,[3,4]]",
+                "<<Fold> {[a,x]:a:=x+1; a*a}> [2,[3,4]]",
+                "F:={x:x+1}; <<Fold> {[a,x]:a*(<F> x)+1}> [2,[3,4]]",
+                "S:={[a,x]:a*(x+1)+1}; <<Fold> S> [2,[3,4]]",
+                "K:=2+3; <<Fold> {[a,x]:a*(x+K)+1}> [2,[3,4]]",
+                "(a:=2;for x in [3,4] (a=a*(x+1)+1);a)",
+                "M:=2*3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
+                "K:=2*3; 5 * <<Fold> {[a,x]:a*K+x}> [2,[1,2,3]]",
+                "S:={v:v*3}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]",
+                "(s:=1;for x in [2,3,4] (s=s*x+1);s)",
+                "M:=2/3; <<Fold> {[a,x]:a+a}> [2,[0,0]]",
                 "<<Fold> {[a,x]:a*a}> [2,[]]", "<Fold> {[a,x]:a*a}",
                 "<<Fold> {[a,x]:a+a}> [-" + "9"*200 + ",[0,0,0,0]]",
-                "Fold", "<Fold> {[a,x]:a+x}", folded, "Fold={x:x+1}; <Fold> 1",
-                "F=Fold; <<F> {[a,x]:a+x}> [0,[1,2,3]]",
+                "Fold", "<Fold> {[a,x]:a+x}", folded, "Fold:={x:x+1}; <Fold> 1",
+                "F:=Fold; <<F> {[a,x]:a+x}> [0,[1,2,3]]",
                 "<<Fold> {[a,x]:a+x}> [0,<<Filter> {x:true}> [1,2]]",
-                "SUM=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]",
+                "SUM:=<Fold> {[s,x]:s+x}; [<SUM> [1,[2,3]],<SUM> [0,[1]]]",
                 "<<Fold> {[a,x]:1/0}> [0,[]]", "<<Fold> {[a,x]:1/0}> [0,[1]]",
                 "<<Fold> {[[a,b],x]:a}> [0,[1,2]]", "<<Fold> {[a,x]:a+x}> [0,1]",
-                "<<Fold> {[a,x]:let a=x in a+a}> [1,[2,3]]",
-                "let k=3; k=k*k in <<Fold> {[a,x]:a+k*x}> [0,[1,2]]",
+                "<<Fold> {[a,x]:a:=x; a+a}> [1,[2,3]]",
+                "k:=3; k=k*k; <<Fold> {[a,x]:a+k*x}> [0,[1,2]]",
                 "<<<Fold> {[$a,$x]:$x}> [{z:z},[{v:v*2},{v:v+3}]]> 10",
-                "(n=0;s=0;for x in [1,2] ([n,s]:=[n+1,s+x]);[n,s])",
-                "(s=0;for row in [[1,2],[3,4]] (for x in row (s:=s+x));s)",
-                "Filter", "<Filter> Not", "Filter={x:x+1}; <Filter> 1",
-                "F=Filter; <<F> Not> [false]", (repo / "examples/paid.nfj").read_text(),
+                "(n:=0;s:=0;for x in [1,2] ([n,s]=[n+1,s+x]);[n,s])",
+                "(s:=0;for row in [[1,2],[3,4]] (for x in row (s=s+x));s)",
+                "Filter", "<Filter> Not", "Filter:={x:x+1}; <Filter> 1",
+                "F:=Filter; <<F> Not> [false]", (repo / "examples/paid.nfj").read_text(),
                 "<<Filter> {x:1/0}> []", "<<Filter> {x:1/0}> [1]", "<<Filter> {x:x}> [0]",
-                "<<Filter> Not> [<3> 2]", "let a=[<3> 2] in [a,<<Filter> Not> a]",
+                "<<Filter> Not> [<3> 2]", "a:=[<3> 2]; [a,<<Filter> Not> a]",
                 "<<Filter> Not> [true,true]", "<<Filter> {x:x <GT> 0}> [3,0,3,-2,4]",
                 '<<Filter> {"a":true,"b":false}> ["a","b"]',
-                "let [x]=<<Filter> Not> [true,false] in [x,x]",
+                "[x]:=<<Filter> Not> [true,false]; [x,x]",
                 "<<Filter> Not> <<Filter> Not> [true,false]",
                 "<<Map> <Filter> Not> [[true,false],[false]]",
-                "F=<Filter> Not; [<F> [false,true],<F> [false]]",
-                "let k=3; k=k*k in <<Filter> {x:x <GT> k}> [2,12]",
-                moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}",
-                moved + "<Filter> Not]] in {<$f> [false,true]}",
+                "F:=<Filter> Not; [<F> [false,true],<F> [false]]",
+                "k:=3; k=k*k; <<Filter> {x:x <GT> k}> [2,12]",
+                moved + "{x:y:=[x,x]; [y,y]}]]; {<$f> 7}",
+                moved + "<Filter> Not]]; {<$f> [false,true]}",
                 four, (HERE.parent / "examples/grid.nfj").read_text(),
                 (repo / "examples/failover.nfj").read_text(),
                 (repo / "examples/overlay.nfj").read_text(),
-                "AT1={$f:{<$f> 1}}; <AT1> {n:n+1}",
-                "let x=3; x=x+1 in x", "let [x,[y,z]]=[1,[2,3]] in [x,y,z]",
-                "let x=2; x=x*x; x=x*x; x=x*x in x", "<3> 4", "1/0",
+                "AT1:={$f:{<$f> 1}}; <AT1> {n:n+1}",
+                "x:=3; x=x+1; x", "[x,[y,z]]:=[1,[2,3]]; [x,y,z]",
+                "x:=2; x=x*x; x=x*x; x=x*x; x", "<3> 4", "1/0",
                 '<<Map> {x: <<Map> {y:x}> [0,0]}> [0,0]',
-                'A=1; B=<Map> {y:A}; <B> [0,1]',
-                'M={"k":{"a":0}} <Merge> {"k":{"cb":{y:[y,y]}}}; <<<M> "k"> "cb"> 4',
-                'let x= -' + '9'*200 + ' in x*x',
+                'A:=1; B:=<Map> {y:A}; <B> [0,1]',
+                'M:={"k":{"a":0}} <Merge> {"k":{"cb":{y:[y,y]}}}; <<<M> "k"> "cb"> 4',
+                'x:= -' + '9'*200 + '; x*x',
                 '"𝄞🍕β"','"é"*2',r'["a\nb","\u0000","\""]',
                 '1/3','0.1+0.2', '5e-324', '1e300 * 1e300',
                 '"🂡"*0', '{"é":"' + '🚀'*2000 + '"}']
@@ -249,7 +249,7 @@ def check(build):
     # The native syntax must independently justify a fresh arithmetic
     # scalar. Neither an addition nor a division can stand in for a product.
     double = "<<Fold> {[a,x]:a+a}> [2,[0,0]]"
-    for src, operator in [(double, "+"), ("M=2/3; " + double, "/")]:
+    for src, operator in [(double, "+"), ("M:=2/3; " + double, "/")]:
         bad = propose(src, 2)
         bad["text"] = src.replace(operator, "*")
         invalid.append(bad)
@@ -294,27 +294,27 @@ def check(build):
           "native payload substitution passed.")
 
     rejected = [[0, "<<Filter> Not> [true]"], [1, "<<Filter> {x:x == x}> [1]"],
-                [1, moved + "{x:let y=[x,x] in [y,y]}]] in {<$f> 7}"],
+                [1, moved + "{x:y:=[x,x]; [y,y]}]]; {<$f> 7}"],
                 [1, (repo / "examples/fibonacci.nfj").read_text()],
                 [6, (repo / "examples/baskets.nfj").read_text()],
                 [0, folded], [6, "<Fold> {z:z}"], [6, "<Fold> Not"],
                 [6, "<<Fold> {[a,x]:a*a}> [2,[0,0]]"], [6, "<<Fold> {[a,x]:[a,{y:a}]}> [0,[1,2]]"],
                 [6, "<<Fold> {[[a,b],x]:[a,a]}> [[0,0],[1,2]]"],
-                [3, "DUP={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]"],
-                [3, "<<Fold> {[a,x]:let y=a in y*y}> [2,[1,2]]"],
-                [6, "F=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
-                [6, "S={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]"],
+                [3, "DUP:={y:[y,y]}; <<Fold> {[a,x]:<DUP> a}> [0,[1,2]]"],
+                [3, "<<Fold> {[a,x]:y:=a; y*y}> [2,[1,2]]"],
+                [6, "F:=Fold; <<F> {[a,x]:[a,a]}> [0,[1,2]]"],
+                [6, "S:={v:v*v}; <<Fold> {[a,x]:<S> a}> [2,[0,0]]"],
                 [6, "<<Fold> {[a,x]:a*a+1}> [2,[0,0]]"],
-                [6, "<<Fold> {[a,x]:let y=(a+1)*2 in y*y}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:y:=(a+1)*2; y*y}> [2,[0,0]]"],
                 [6, "<<Fold> {[a,x]:(a+1)*(-a)}> [2,[0,0]]"],
-                [6, "<<Fold> {[a,x]:let y=a+1 in y*y}> [2,[1,2]]"],
-                [6, "S={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]"],
+                [6, "<<Fold> {[a,x]:y:=a+1; y*y}> [2,[1,2]]"],
+                [6, "S:={v:v*v}; <<Fold> {[a,x]:<S> (a+1)}> [2,[0,0]]"],
                 [6, "<<Fold> {[a,x]:a*(a+1)+1}> [2,[3,4]]"],
-                [6, "<<Fold> {[a,x]:let x=a+1 in a*x+1}> [2,[3,4]]"],
-                [6, "<<Fold> {[a,x]:let [b,k]=[a,a+1] in b*k+1}> [2,[3,4]]"],
+                [6, "<<Fold> {[a,x]:x:=a+1; a*x+1}> [2,[3,4]]"],
+                [6, "<<Fold> {[a,x]:[b,k]:=[a,a+1]; b*k+1}> [2,[3,4]]"],
                 [6, "<<Fold> {[a,x]:a*x+1}> [2,[1,2,3,<<Fold> {[y,z]:y+y}> [1,[2,3]]]]"],
-                [6, "(s=2;for x in [0,0] (s:=s*s);s)"],
-                [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "let x=1 in [x,x]"],
+                [6, "(s:=2;for x in [0,0] (s=s*s);s)"],
+                [2, four], [0, "<<Map> {x:x}> [1,2]"], [0, "x:=1; [x,x]"],
                 [1, "["], [3, "badname"], [1, "<{$x:[$x,$x]}> <{$x:[$x,$x]}> 0"]]
     pairs = [[v["depth"],s] for v,s in zip(valid,sources,strict=True)]
     result = run_batch(pairs+rejected, build, lean_generator=True)
@@ -343,12 +343,12 @@ def check(build):
     if stream("--stream", pairs + rejected) != result:
         raise AssertionError("streaming execution")
     # A certified expression can fail when evaluated. Never evaluate in check-only mode.
-    items = [[3, four], [2, four], [0, "1/0"], [0, "1+"], [1, "let a=3 in [a,a]"]]
+    items = [[3, four], [2, four], [0, "1/0"], [0, "1+"], [1, "a:=3; [a,a]"]]
     if stream("--check-stream", items) != [{"certified": b} for b in [True,False,True,False,True]]:
         raise AssertionError("streaming certification")
     # The exhaustive comparison is a test oracle only. Each --infer-stream
     # response uses one bounded generation and validation.
-    programs = sources + ["[", "badname", 'DUP = {$x: [$x, $x]}; ' + '<DUP> '*7 + '0']
+    programs = sources + ["[", "badname", 'DUP := {$x: [$x, $x]}; ' + '<DUP> '*7 + '0']
     sweep = [[d, s] for s in programs for d in range(7)]
     decisions = stream("--check-stream", sweep)
     predictions = stream("--infer-stream", sweep)

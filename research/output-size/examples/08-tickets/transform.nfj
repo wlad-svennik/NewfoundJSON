@@ -1,4 +1,5 @@
-let ticket = <INPUT> "ticket" in [
+ticket := <INPUT> "ticket";
+[
   {"op": "replace", "path": "/status", "value": <ticket> "status"},
   {"op": "add", "path": "/notes/-", "value": <ticket> "note"}
 ]

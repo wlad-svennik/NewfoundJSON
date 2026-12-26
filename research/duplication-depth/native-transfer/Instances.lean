@@ -55,9 +55,9 @@ def compare (src : String) (ds : Bindings) (x : E) (expected : String) : IO Unit
   unless Native.render v == expected do throw (IO.userError (Native.render v))
   IO.println s!"{expected}   {visits r} events   {bill nodes r} total nodes   {bill bytes r} total bytes"
 
-#eval compare "TWICE={$f:{$x:<$f> <$f> $x}}; INC={x:x+1}; FOUR=<TWICE> TWICE; <<FOUR> INC> 0"
+#eval compare "TWICE:={$f:{$x:<$f> <$f> $x}}; INC:={x:x+1}; FOUR:=<TWICE> TWICE; <<FOUR> INC> 0"
   four useFour "4"
-#eval compare "TWICE={$f:{$x:<$f> <$f> $x}}; <<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]"
+#eval compare "TWICE:={$f:{$x:<$f> <$f> $x}}; <<<TWICE> Map> {x:x+1}> [[1,2],[3,4]]"
   mapDefs cells "[[2, 3], [4, 5]]"
 
 #print axioms four_cost
@@ -73,7 +73,7 @@ def regress : IO Unit := do
   let .done ys (.lit "int" "1") := countedText "<If> [true, 1, 1 / 0]"
     | throw (IO.userError "If forced a rejected branch")
   unless ys.length == 4 do throw (IO.userError s!"If took {ys.length} events")
-  let .done typed (.lit "int" "729") := countedText "let x=3*3 in (x*x)*x"
+  let .done typed (.lit "int" "729") := countedText "x:=3*3; (x*x)*x"
     | throw (IO.userError "unexpected product")
   let mul := binary "*" (.lit "int" "81") (.lit "int" "9")
   unless typed.contains mul && numberWidth (.lit "int" "81") false == 7 && scratch mul == 212 do
