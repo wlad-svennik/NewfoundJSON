@@ -22,5 +22,30 @@
     ["<", ">"],
     ["\"", "\""]
   ],
-  "wordPattern": "\\$?[A-Za-z_][A-Za-z0-9_]*"
+  "wordPattern": "\\$?[A-Za-z_][A-Za-z0-9_]*",
+  "indentationRules": {
+    "increaseIndentPattern": "^((?!.*?--).)*\\{[^}\"'\\r\\n]*$",
+    "decreaseIndentPattern": "^\\s*\\}"
+  },
+  "onEnterRules": [
+    {
+      "beforeText": "^((?!.*?--).)*\\{\\s*$",
+      "afterText": "^\\s*\\}",
+      "action": {
+        "indent": "indentOutdent"
+      }
+    },
+    {
+      "beforeText": "^((?!.*?--).)*\\{\\s*$",
+      "action": {
+        "indent": "indent"
+      }
+    },
+    {
+      "beforeText": "^((?!.*?--).)*[\\(\\[]\\s*$",
+      "action": {
+        "indent": "none"
+      }
+    }
+  ]
 }

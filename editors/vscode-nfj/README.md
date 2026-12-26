@@ -1,21 +1,23 @@
 # NewfoundJSON for VS Code (`vscode-nfj`)
 
-Lightweight editor support for NewfoundJSON (`.nfj`) and tab-stratified NewfoundJSON (`.nfjt`).
+First-class editor support for braced stratified NewfoundJSON (`.nfj`) and optional tab-layout NewfoundJSON (`.nfjt`).
 
 ## Features
 
-- **File associations & TextMate grammars** for `.nfj` and `.nfjt`, including highlighting for `--` comments, JSON escapes, `$`-prefixed higher-order bindings, uppercase globals/built-ins, `λ` binders, and illegal tabs after spaces in `.nfjt`.
-- **Safe `[nfjt]` editor defaults**:
-  - `"editor.insertSpaces": false` so pressing `Tab` inserts a literal stratification `\t`.
-  - `"editor.renderWhitespace": "boundary"` so leading stratification tabs remain visible.
-  - `"files.trimTrailingWhitespace": false` so tabs-only priming lines in `--to-tabs` output are never stripped on save.
-- **Stratification-preserving `Enter` rules for `.nfjt`**: pressing `Enter` after `(` or `[` keeps the current line's exact `\t` prefix and appends `+2` spaces instead of inserting an extra `\t`.
+- **Braced Stratified `.nfj` (`Column = Stratum`)**:
+  - **`4`-space `{ ... }` / `0`-shift `(` & `[` `Enter` rules**: pressing `Enter` after `{` indents `+4` spaces (`+1` stratum), while pressing `Enter` after `(` or `[` adds `+0` spaces (staying pinned to the active `4 * depth` stratum column).
+  - **Single-pass Stratum Semantic Tokens (`D0`–`D4`)**: tracks `{`/`}` (`+1`/`-1`) and `<`/`>` (`-1`/`+1`) outside strings and `--` comments, coloring `$high` binders and uses by stratum depth (`D0`–`D4`) while distinguishing `low` Cantorian variables, `UPPER` globals, and built-ins, and flagging `$high` stratum mismatches immediately as you type.
+  - **`0`-Shift `( ... )` Scope Rail Decorations**: renders subtle left-border scope rails on multi-line `( ... )` blocks (`nfj.decorateParenBlocks`).
+  - **Format Document / Format on Save (`--fmt`)**: wires VS Code's standard `Format Document` (`Shift+Alt+F`) and `editor.formatOnSave` on `.nfj` files to `nfj --fmt` (with standalone `NewfoundJSON.py --fmt` fallback).
+- **Optional `.nfjt` Tab-Layout Support**:
+  - Preserves literal `\t` stratification (`"editor.insertSpaces": false`, `"editor.renderWhitespace": "boundary"`, `"files.trimTrailingWhitespace": false`) and `0`-shift `(` / `[` `Enter` rules.
+  - `NewfoundJSON: Paste & Re-Align to Current Tab Column` (`Ctrl+Shift+V` / `Cmd+Shift+V` in `.nfjt` editors) via `nfj --paste-tabs COL`.
 - **CLI-backed diagnostics & commands**:
-  - `NewfoundJSON: Check Current File (--check-only)` (also runs automatically on save when `nfj.checkOnSave` is enabled)
+  - `NewfoundJSON: Check Current File (--check-only)` (runs automatically on save when `nfj.checkOnSave` is enabled)
+  - `NewfoundJSON: Format Braced .nfj (--fmt)`
   - `NewfoundJSON: Convert .nfj to Tab Layout (--to-tabs)`
   - `NewfoundJSON: Expand Tab Layout to .nfj (--to-nfj)`
   - `NewfoundJSON: Infer Minimum Duplication Depth (nfj-depth --infer)`
-  - `NewfoundJSON: Paste & Re-Align to Current Tab Column` (`Ctrl+Shift+V` / `Cmd+Shift+V` in `.nfjt` editors) — converts `.nfj` snippets or shifts `.nfjt` snippets to the cursor's active tab column via `nfj --paste-tabs COL` while preserving post-tab spaces.
 
 ## Local Development
 

@@ -9,6 +9,11 @@ const {
   preparePasteEdit,
   parseDiagnostic,
 } = require("./lib/nfjt");
+const {
+  TOKEN_TYPES,
+  TOKEN_MODIFIERS,
+  analyzeNfjStrata,
+} = require("./lib/nfj_stratum");
 
 function workspaceRootFor(doc) {
   const folder = doc ? vscode.workspace.getWorkspaceFolder(doc.uri) : undefined;
@@ -71,6 +76,19 @@ function runCli(cmd, args, stdinText, cwd) {
       child.stdin.end(stdinText, "utf8");
     }
   });
+}
+
+async function formatNfjDocumentText(doc) {
+  const source = doc.getText();
+  const cwd = workspaceRootFor(doc);
+  let res = await runCli(resolveNfjBinary(doc), ["--fmt"], source, cwd);
+  if (res.missing && cwd) {
+    const pyScript = path.join(cwd, "NewfoundJSON.py");
+    if (fs.existsSync(pyScript)) {
+      res = await runCli("python3", [pyScript, "--fmt"], source, cwd);
+    }
+  }
+  return res;
 }
 
 async function checkDocument(doc, diagnostics, notifySuccess) {
@@ -207,11 +225,132 @@ async function pasteAlignedTabs(editor) {
   });
 }
 
+function updateLiveNfjStrataAndDecorations(doc, stratumDiagnostics, parenDecoration) {
+  if (!doc || doc.languageId !== "nfj") {
+    return null;
+  }
+  const analysis = analyzeNfjStrata(doc.getText());
+  const diags = analysis.diagnostics.map((d) => {
+    const line = Math.min(d.line, Math.max(0, doc.lineCount - 1));
+    const lineLen = doc.lineAt(line).text.length;
+    const startChar = Math.min(d.character, lineLen);
+    const endChar = Math.min(startChar + Math.max(1, d.length), lineLen);
+    const diag = new vscode.Diagnostic(
+      new vscode.Range(line, startChar, line, endChar),
+      d.message,
+      vscode.DiagnosticSeverity.Error
+    );
+    diag.source = "NewfoundJSON (stratum)";
+    return diag;
+  });
+  stratumDiagnostics.set(doc.uri, diags);
+
+  const decorateEnabled = vscode.workspace.getConfiguration("nfj").get("decorateParenBlocks", true);
+  for (const editor of vscode.window.visibleTextEditors) {
+    if (editor.document.uri.toString() !== doc.uri.toString()) {
+      continue;
+    }
+    if (!decorateEnabled) {
+      editor.setDecorations(parenDecoration, []);
+      continue;
+    }
+    const ranges = [];
+    for (const block of analysis.multilineParenBlocks) {
+      const startLine = Math.max(0, Math.min(block.startLine, doc.lineCount - 1));
+      const endLine = Math.max(startLine, Math.min(block.endLine, doc.lineCount - 1));
+      const targetCol = Math.max(0, 4 * Math.max(0, block.depth));
+      for (let ln = startLine; ln <= endLine; ln += 1) {
+        const text = doc.lineAt(ln).text;
+        if (text.trim().length === 0) {
+          continue;
+        }
+        const firstNonWs = text.search(/\S/);
+        const anchor = firstNonWs >= 0 ? Math.min(firstNonWs, targetCol) : 0;
+        ranges.push(new vscode.Range(ln, anchor, ln, text.length));
+      }
+    }
+    editor.setDecorations(parenDecoration, ranges);
+  }
+
+  return analysis;
+}
+
 function activate(context) {
   const diagnostics = vscode.languages.createDiagnosticCollection("newfoundjson");
-  context.subscriptions.push(diagnostics);
+  const stratumDiagnostics = vscode.languages.createDiagnosticCollection("newfoundjson-strata");
+  const parenBlockDecoration = vscode.window.createTextEditorDecorationType({
+    isWholeLine: false,
+    borderWidth: "0 0 0 2px",
+    borderStyle: "solid",
+    light: {
+      borderColor: "rgba(47, 129, 247, 0.35)",
+      backgroundColor: "rgba(47, 129, 247, 0.03)",
+    },
+    dark: {
+      borderColor: "rgba(121, 192, 255, 0.32)",
+      backgroundColor: "rgba(121, 192, 255, 0.035)",
+    },
+  });
+  context.subscriptions.push(diagnostics, stratumDiagnostics, parenBlockDecoration);
+
+  const semanticLegend = new vscode.SemanticTokensLegend(TOKEN_TYPES, TOKEN_MODIFIERS);
+  const semanticProvider = {
+    provideDocumentSemanticTokens(doc) {
+      const analysis =
+        updateLiveNfjStrataAndDecorations(doc, stratumDiagnostics, parenBlockDecoration) ||
+        analyzeNfjStrata(doc.getText());
+      const builder = new vscode.SemanticTokensBuilder(semanticLegend);
+      for (const tok of analysis.semanticTokens) {
+        builder.push(tok.line, tok.character, tok.length, tok.typeIndex, tok.modifiers);
+      }
+      return builder.build();
+    },
+  };
+
+  const formattingProvider = {
+    async provideDocumentFormattingEdits(doc) {
+      const res = await formatNfjDocumentText(doc);
+      if (res.missing || res.code !== 0) {
+        return [];
+      }
+      const current = doc.getText();
+      if (res.stdout === current) {
+        return [];
+      }
+      const lastLine = Math.max(0, doc.lineCount - 1);
+      const fullRange = new vscode.Range(0, 0, lastLine, doc.lineAt(lastLine).text.length);
+      return [vscode.TextEdit.replace(fullRange, res.stdout)];
+    },
+  };
+
+  for (const editor of vscode.window.visibleTextEditors) {
+    if (editor.document.languageId === "nfj") {
+      updateLiveNfjStrataAndDecorations(editor.document, stratumDiagnostics, parenBlockDecoration);
+    }
+  }
 
   context.subscriptions.push(
+    vscode.languages.registerDocumentSemanticTokensProvider(
+      { language: "nfj" },
+      semanticProvider,
+      semanticLegend
+    ),
+    vscode.languages.registerDocumentFormattingEditProvider({ language: "nfj" }, formattingProvider),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor && editor.document.languageId === "nfj") {
+        updateLiveNfjStrataAndDecorations(editor.document, stratumDiagnostics, parenBlockDecoration);
+      }
+    }),
+    vscode.workspace.onDidOpenTextDocument((doc) => {
+      if (doc.languageId === "nfj") {
+        updateLiveNfjStrataAndDecorations(doc, stratumDiagnostics, parenBlockDecoration);
+      }
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.document.languageId === "nfj") {
+        updateLiveNfjStrataAndDecorations(event.document, stratumDiagnostics, parenBlockDecoration);
+      }
+    }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (vscode.workspace.getConfiguration("nfj").get("checkOnSave", true)) {
         checkDocument(doc, diagnostics, false);
@@ -219,12 +358,31 @@ function activate(context) {
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
       diagnostics.delete(doc.uri);
+      stratumDiagnostics.delete(doc.uri);
     }),
     vscode.commands.registerCommand("nfj.checkDocument", () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) {
         checkDocument(editor.document, diagnostics, true);
       }
+    }),
+    vscode.commands.registerCommand("nfj.formatDocument", async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== "nfj") {
+        return;
+      }
+      const res = await formatNfjDocumentText(editor.document);
+      if (res.missing) {
+        vscode.window.showWarningMessage(
+          "NewfoundJSON: could not find `nfj` executable. Run `./native/build.sh` or set `nfj.executablePath`."
+        );
+        return;
+      }
+      if (res.code !== 0) {
+        vscode.window.showErrorMessage(`NewfoundJSON (--fmt): ${res.stderr.trim()}`);
+        return;
+      }
+      await vscode.commands.executeCommand("editor.action.formatDocument");
     }),
     vscode.commands.registerCommand("nfj.convertToTabs", () => {
       const editor = vscode.window.activeTextEditor;

@@ -285,14 +285,38 @@ class EditorSupportTests(unittest.TestCase):
         self.assertEqual(defaults["editor.renderWhitespace"], "boundary")
         self.assertIs(defaults["files.trimTrailingWhitespace"], False)
 
+        nfj_defaults = pkg["contributes"]["configurationDefaults"]["[nfj]"]
+        self.assertIs(nfj_defaults["editor.insertSpaces"], True)
+        self.assertEqual(nfj_defaults["editor.tabSize"], 4)
+        self.assertIs(nfj_defaults["editor.semanticHighlighting.enabled"], True)
+
+        token_types = {t["id"] for t in pkg["contributes"]["semanticTokenTypes"]}
+        self.assertTrue({
+            "nfjStratum0", "nfjStratum1", "nfjStratum2", "nfjStratum3", "nfjStratum4",
+            "nfjStratumMismatch", "nfjLowVar", "nfjGlobal", "nfjBuiltin",
+        }.issubset(token_types))
+
         commands = {c["command"] for c in pkg["contributes"]["commands"]}
         self.assertTrue({
             "nfj.checkDocument",
+            "nfj.formatDocument",
             "nfj.convertToTabs",
             "nfj.convertToNfj",
             "nfj.inferDepth",
             "nfj.pasteAlignedTabs",
         }.issubset(commands))
+
+        nfj_cfg = json.loads((ext_dir / "language-configuration.nfj.json").read_text(encoding="utf-8"))
+        brace_outdent, brace_indent, zero_shift = nfj_cfg["onEnterRules"]
+        self.assertIsNotNone(re.compile(brace_outdent["beforeText"]).match("S = {"))
+        self.assertIsNotNone(re.compile(brace_outdent["afterText"]).match("    }"))
+        self.assertEqual(brace_outdent["action"], {"indent": "indentOutdent"})
+        self.assertIsNotNone(re.compile(brace_indent["beforeText"]).match("    $x: {"))
+        self.assertEqual(brace_indent["action"], {"indent": "indent"})
+        self.assertIsNotNone(re.compile(zero_shift["beforeText"]).match("            <<$x> {$z}> ("))
+        self.assertIsNotNone(re.compile(zero_shift["beforeText"]).match("SERVICES = ["))
+        self.assertIsNone(re.compile(zero_shift["beforeText"]).match("-- comment ("))
+        self.assertEqual(zero_shift["action"], {"indent": "none"})
 
         nfjt_cfg = json.loads((ext_dir / "language-configuration.nfjt.json").read_text(encoding="utf-8"))
         paren_rule = nfjt_cfg["onEnterRules"][0]
@@ -347,6 +371,71 @@ assert.deepStrictEqual(
 // 3. Diagnostic parser extracts 0-based line numbers.
 const diag = nfjt.parseDiagnostic("a\\nb\\nc", "NewfoundJSON: line 2: tabs must precede all spaces and code");
 assert.strictEqual(diag.line, 1);
+"""
+        subprocess.run(["node", "-e", script], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which("node"), "requires node")
+    def test_vscode_nfj_stratum_semantic_tokens_and_decorations(self):
+        stratum_js = ROOT / "editors" / "vscode-nfj" / "lib" / "nfj_stratum.js"
+        programs_path = ROOT / "native" / "programs.json"
+        script = f"""
+const assert = require("assert");
+const fs = require("fs");
+const stratum = require({json.dumps(str(stratum_js))});
+
+// 1. S_clamped: $x at D1, $y at D2, $z & $raw at D3, multi-line `(...)` block detected, zero clashes.
+const src = [
+  "S_clamped = {{",
+  "    $x: {{",
+  "        $y: {{",
+  "            $z:",
+  "            <<$x> {{$z}}> (",
+  "            $raw = <$y> $z;",
+  "            if ($raw == null) ($raw := 0);",
+  "            $raw",
+  "            )",
+  "        }}",
+  "    }}",
+  "}};",
+  "LOW_FN = {{low: <Map> {{k: low + k}}}};",
+  "S_clamped",
+].join("\\n");
+const res = stratum.analyzeNfjStrata(src);
+assert.deepStrictEqual(res.diagnostics, []);
+assert.strictEqual(res.multilineParenBlocks.length, 1);
+assert.deepStrictEqual(res.multilineParenBlocks[0], {{ startLine: 4, endLine: 8, depth: 3 }});
+
+const byLineAndCol = new Map(res.semanticTokens.map((t) => [`${{t.line}}:${{t.character}}`, t]));
+assert.strictEqual(byLineAndCol.get("0:0").tokenType, "nfjGlobal");
+assert.strictEqual(byLineAndCol.get("1:4").tokenType, "nfjStratum1");
+assert.strictEqual(byLineAndCol.get("2:8").tokenType, "nfjStratum2");
+assert.strictEqual(byLineAndCol.get("3:12").tokenType, "nfjStratum3");
+assert.strictEqual(byLineAndCol.get("4:14").tokenType, "nfjStratum1"); // <<$x> ...>
+assert.strictEqual(byLineAndCol.get("4:19").tokenType, "nfjStratum3"); // {{$z}}
+assert.strictEqual(byLineAndCol.get("5:12").tokenType, "nfjStratum3"); // $raw =
+assert.strictEqual(byLineAndCol.get("5:20").tokenType, "nfjStratum2"); // <$y>
+assert.strictEqual(byLineAndCol.get("5:24").tokenType, "nfjStratum3"); // $z
+assert.strictEqual(byLineAndCol.get("6:31").tokenType, "nfjStratum3"); // $raw :=
+assert.ok((byLineAndCol.get("6:31").modifiers & stratum.MOD_BIT.modification) !== 0);
+assert.strictEqual(byLineAndCol.get("12:10").tokenType, "nfjLowVar");
+assert.strictEqual(byLineAndCol.get("12:16").tokenType, "nfjBuiltin");
+
+// 2. Stratum mismatches are flagged immediately.
+const clash1 = stratum.analyzeNfjStrata("{{$x: <$x> $x}}");
+assert.strictEqual(clash1.diagnostics.length, 1);
+assert.match(clash1.diagnostics[0].message, /bound at D1, used at D0/);
+assert.ok(clash1.semanticTokens.some((t) => t.tokenType === "nfjStratumMismatch"));
+
+const clash2 = stratum.analyzeNfjStrata("{{$x: {{$y: $x}}}}");
+assert.strictEqual(clash2.diagnostics.length, 1);
+assert.match(clash2.diagnostics[0].message, /bound at D1, used at D2/);
+
+// 3. Zero false-positive stratum diagnostics across all 73 programs in native/programs.json!
+const programs = JSON.parse(fs.readFileSync({json.dumps(str(programs_path))}, "utf8"));
+for (const prog of programs) {{
+  const r = stratum.analyzeNfjStrata(prog);
+  assert.deepStrictEqual(r.diagnostics, [], `Unexpected diagnostic on: ${{prog}} -> ${{JSON.stringify(r.diagnostics)}}`);
+}}
 """
         subprocess.run(["node", "-e", script], check=True, timeout=15)
 
