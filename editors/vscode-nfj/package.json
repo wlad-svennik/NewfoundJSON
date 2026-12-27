@@ -2,7 +2,7 @@
   "name": "vscode-nfj",
   "displayName": "NewfoundJSON",
   "description": "Signed stratum highlighting, block decorations, formatting and CLI diagnostics for NewfoundJSON.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "newfoundjson",
   "license": "BSD-3-Clause",
   "engines": {

@@ -838,7 +838,7 @@ Lean or the checkout on the runtime search path.
 
 ```sh
 python3 -m pip wheel --no-deps . -w dist
-bash tests/check_wheel.sh dist/newfoundjson-0.4.0-*.whl
+bash tests/check_wheel.sh dist/newfoundjson-0.5.0-*.whl
 ```
 
 - **`--check-only`** checks scope, stratification and the restrictions on low parameters without evaluating the program. It prints `OK` on success. The result check in `{e}` and the Boolean checks in `Filter` run during evaluation. Both interpreters report runtime errors such as division by zero or a missing key on stderr and exit with status 1.
