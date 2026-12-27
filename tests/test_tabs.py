@@ -86,7 +86,7 @@ class TabTests(unittest.TestCase):
         long_string = '"' + "a" * 250000 + '"'
         self.assertEqual(cli("--tabs", src=to_tabs("<{$x:$x}> " + long_string)), long_string)
 
-    def test_printing_requires_only_scope(self):
+    def test_printing_skips_purity_and_evaluation(self):
         for src in ("1/0", "<{x:x}> {n:n}"):
             self.assertEqual(cli("--tabs", src=to_tabs(src), ok=False), cli(src=src, ok=False))
         for src in ("{$x:<$x> $x}", "BAD := MISSING; 3", "1 +"):
@@ -135,6 +135,23 @@ class TabTests(unittest.TestCase):
             [8, 2],
         )
         self.value("Fold\n\t{[$f,$x]:$x}\n\t\t[{x:x},[{x:x+1}]]\n\t\t\t41", 42)
+
+    def test_flatten_at_definition_and_result(self):
+        self.value("A := Flatten\n\t[[[1]], [], [[2,3]]]\nFlatten\n\tA", [1, 2, 3])
+        for src in ("([1,2] <Flatten> [3])", "Flatten := <Flatten> [[1], [2,3]]; Flatten"):
+            with self.subTest(src=src):
+                formatted = cli("--fmt", src=src)
+                self.value(to_tabs(formatted), [1, 2, 3])
+        # An open plan can be formatted and exported without binding INPUT.
+        self.assertIn("INPUT", cli("--fmt", src="<Flatten> INPUT"))
+        self.assertIn("INPUT", cli("--to-nfj", src="Flatten\n\tINPUT"))
+
+    def test_flatten_placement_before_export_or_evaluation(self):
+        for src in ("UNUSED := {[a,i]: <Flatten> [a,a]}; 3", "A := 1/0; [<Flatten> []]"):
+            for flags in (("--fmt",), ("--to-tabs",), ("--to-nfj",),
+                          ("--tabs", "--check-only"), ("--tabs",)):
+                with self.subTest(src=src, flags=flags):
+                    self.assertIn("Flatten", cli(*flags, src=src, ok=False))
 
     def test_spaces_comments_and_escapes(self):
         s = (EXAMPLES / "fibonacci.nfjt").read_text()
@@ -369,6 +386,7 @@ class EditorSupportTests(unittest.TestCase):
                 builtin = re.compile(data["repository"]["builtin"]["match"])
                 self.assertIsNotNone(builtin.fullmatch("Keys"))
                 self.assertIsNotNone(builtin.fullmatch("Join"))
+                self.assertIsNotNone(builtin.fullmatch("Flatten"))
             else:
                 self.assertIn({"include": "source.nfj#builtin"}, data["patterns"])
 
@@ -497,8 +515,9 @@ function clean(src) {
 }
 
 const negative = clean("<<{$x: $x}> {x: x}> 1");
-for (const name of ["Keys", "Join"]) {
-  const tokens = clean(name + " := " + name + "; " + name);
+for (const name of ["Keys", "Join", "Flatten"]) {
+  const rhs = name === "Flatten" ? "<Flatten> []" : name;
+  const tokens = clean(name + " := " + rhs + "; " + name);
   assert.deepEqual(tokens.map(t => t.tokenType), ["nfjGlobal", "nfjBuiltin", "nfjGlobal"]);
 }
 assert.deepEqual(negative.slice(0, 2).map(t => t.tokenType), ["nfjStratumNegative", "nfjStratumNegative"]);

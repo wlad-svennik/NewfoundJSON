@@ -27,6 +27,7 @@ Checking MergeDepth
 Checking Link
 'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
 Checking Engine
+'Native.evaluate_eq_fast' depends on axioms: [propext, Quot.sound]
 'Native.evaluate' depends on axioms: [propext, Quot.sound]
 'Native.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Laws
@@ -36,6 +37,14 @@ Checking Laws
 'Native.last_key_wins' depends on axioms: [propext]
 Checking Lexer
 Checking Parser
+Checking Flatten
+Checking FlattenSafety
+'Native.Flatten.Post.reusable' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_calls' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_result' depends on axioms: [propext, Quot.sound]
+Checking FlattenRun
+'Native.Flatten.finish' depends on axioms: [propext]
+'Native.Flatten.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
@@ -121,6 +130,7 @@ Checking MergeDepth
 Checking Link
 'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
 Checking Engine
+'Native.evaluate_eq_fast' depends on axioms: [propext, Quot.sound]
 'Native.evaluate' depends on axioms: [propext, Quot.sound]
 'Native.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Laws
@@ -130,6 +140,17 @@ Checking Laws
 'Native.last_key_wins' depends on axioms: [propext]
 Checking Lexer
 Checking Parser
+Checking Flatten
+Checking FlattenSafety
+'Native.Flatten.Post.reusable' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_calls' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_result' depends on axioms: [propext, Quot.sound]
+Checking FlattenRun
+'Native.Flatten.finish' depends on axioms: [propext]
+'Native.Flatten.finish_flat' depends on axioms: [propext]
+'Native.Flatten.finish_complete' depends on axioms: [propext]
+'Native.Flatten.finish_error_iff' depends on axioms: [propext]
+'Native.Flatten.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
@@ -156,6 +177,7 @@ Checking CLI
 'Native.Layout.translation_preserves_parse' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.Core.roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.Core.program_roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.successful_export' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.read_write' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.tab_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.every_stratified_program' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -235,6 +257,7 @@ test_left_order_and_seed (test_api.FoldTests.test_left_order_and_seed) ... ok
 test_refuse_invalid_forms_and_limits (test_api.FoldTests.test_refuse_invalid_forms_and_limits) ... ok
 test_all_examples (test_api.PythonApiTests.test_all_examples) ... ok
 test_final_branch_bounds_whole_arrays (test_api.PythonApiTests.test_final_branch_bounds_whole_arrays) ... ok
+test_flatten_is_outside_schema_plans (test_api.PythonApiTests.test_flatten_is_outside_schema_plans) ... ok
 test_formulas_and_quotas (test_api.PythonApiTests.test_formulas_and_quotas) ... ok
 test_key_lists_in_map_and_join (test_api.PythonApiTests.test_key_lists_in_map_and_join) ... ok
 test_native (test_api.PythonApiTests.test_native) ... ok
@@ -244,7 +267,7 @@ test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals
 test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 60 tests in 24.345s
+Ran 61 tests in 12.203s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

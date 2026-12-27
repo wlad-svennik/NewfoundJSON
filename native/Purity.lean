@@ -1,7 +1,7 @@
 /- Static check for finitary arguments in the prototype. Inference caches
    a summary for each global and visits both sides of every expression.
    The evaluator also checks that each low variable receives a finitary value. -/
-import Engine
+import Flatten
 namespace Native.Purity
 open Bridge
 
@@ -90,7 +90,7 @@ def applyInfo (f a : Info) : Except String Info := do
     if let .cell _ none _ (.cell _ none x (.cell _ none y .nil)) := a then
       return .simple (clean x && clean y)
     return .simple (clean a)
-  | .prim "Merge" => return .simple (clean a)
+  | .prim "Merge" | .prim "Flatten" => return .simple (clean a)
   | .prim _ => return .simple true
   | .folded g =>
     -- Empty input returns the seed. Every nonempty prefix must also be data.
@@ -130,10 +130,18 @@ def inferInfo (env : Context) (t : E) (acc : Pending := []) : Except String Info
     finish acc r
 
 def check (ds : Bindings) (t : E) : Except String Unit := do
+  -- Traverse the whole program before computing any summaries or evaluating
+  -- any definition. Dead branches and callbacks must obey placement too.
+  if !Flatten.placed ds t then throw Flatten.placementError
   let mut env : Context := fun _ => .simple false
   for (name,rhs) in ds do
     let summary ← inferInfo env rhs
     let old := env
     env := fun x => if x == name then summary else old x
   discard <| inferInfo env t
+
+theorem placed_of_check {ds t} (h : check ds t = .ok ()) : Flatten.placed ds t = true := by
+  cases ok : Flatten.placed ds t with
+  | true => rfl
+  | false => unfold check at h; rw [ok] at h; contradiction
 end Native.Purity

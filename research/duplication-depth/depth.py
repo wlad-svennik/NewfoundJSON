@@ -454,20 +454,27 @@ class Analysis:
         return self.peak
 
 
-def check(source: str, depth: int) -> int:
-    """Return peak abstract depth or raise DepthError / a NewfoundJSON error."""
+def parse(source: str):
+    """Check the source before either depth analysis or certificate export."""
     program = nf.Parser(nf.lex(source)).parse_program()
     definitions = {}
     finitary = nf._PurityChecker(definitions)
     for name, rhs, _ in program.defs:
         if name in definitions:
             raise nf.StratErr(f"duplicate definition {name}")
-        nf._check_levels(rhs, definitions)
+        nf._check_root(rhs, definitions)
         finitary.infer(rhs)
         definitions[name] = rhs
-    nf._check_levels(program.expr, definitions)
+    nf._check_root(program.expr, definitions)
     finitary.infer(program.expr)
-    return Analysis(program, depth).run()
+    if nf._is_flatten(program.expr, None) or any(nf._is_flatten(e, None) for _, e, _ in program.defs):
+        raise DepthError("global Flatten is outside the duplication-depth calculus")
+    return program
+
+
+def check(source: str, depth: int) -> int:
+    """Return peak abstract depth or raise DepthError / a NewfoundJSON error."""
+    return Analysis(parse(source), depth).run()
 
 
 def main():

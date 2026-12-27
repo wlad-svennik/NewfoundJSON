@@ -31,6 +31,10 @@ print('Matched Fold over',n,'integers')
 verify('(s:=0; for x in [' + ','.join(['1']*n) + '] (s=s+x); s)')
 print('Matched a local update over',n,'integers')
 
+# Both the outer array and the new flat spine must work at this width.
+verify('<Flatten> <<Map> {x:[x,0]}> [' + ','.join(map(str, range(n))) + ']')
+print('Matched Flatten over', n, 'rows yielding', 2*n, 'entries')
+
 # New names must be collected in scan order even on a very wide object.
 # Construct the expected output once rather than parsing it a second time.
 keys = [f"k{i}" for i in range(n)]

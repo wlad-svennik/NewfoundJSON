@@ -294,6 +294,8 @@ def check(build):
           "native payload substitution passed.")
 
     rejected = [[0, "<<Filter> Not> [true]"], [1, "<<Filter> {x:x == x}> [1]"],
+                [6, "<Flatten> [[1],[2]]"], [6, "A := <Flatten> []; 0"],
+                [6, (repo / "examples/pairs.nfj").read_text()],
                 [1, moved + "{x:y:=[x,x]; [y,y]}]]; {<$f> 7}"],
                 [1, (repo / "examples/fibonacci.nfj").read_text()],
                 [6, (repo / "examples/baskets.nfj").read_text()],

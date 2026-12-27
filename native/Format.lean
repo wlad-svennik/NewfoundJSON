@@ -1,4 +1,4 @@
-import Main
+import Flatten
 
 /-!
 Stratified formatter for ordinary `.nfj` source.
@@ -453,6 +453,7 @@ deriving instance DecidableEq for Bridge.E
 /-- Reparse the result to check that formatting preserved the named program. -/
 def formatNfj (src : String) : Except String String := do
   let original ← Text.parse src
+  if !Flatten.placed original.1 original.2 then throw Flatten.placementError
   let out := renderSource src
   let formatted ← Text.parse out
   if formatted ≠ original then throw "formatting changed the parsed program"
@@ -467,6 +468,8 @@ theorem formatNfj_preserves_parse {src out : String} (h : formatNfj src = .ok ou
   | ok input =>
     rw [hi] at h
     simp only [Except.bind, bind] at h
+    split at h
+    · contradiction
     cases ho : Text.parse (renderSource src) with
     | error => rw [ho] at h; contradiction
     | ok output =>

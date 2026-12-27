@@ -42,7 +42,7 @@
     },
     "builtin": {
       "name": "support.function.builtin.nfj",
-      "match": "\\b(?:If|And|Or|Not|Map|Fold|Filter|Merge|Keys|Join|LT|GT|LE|GE)\\b"
+      "match": "\\b(?:If|And|Or|Not|Map|Fold|Filter|Merge|Keys|Join|Flatten|LT|GT|LE|GE)\\b"
     },
     "keyword": {
       "name": "keyword.control.nfj",

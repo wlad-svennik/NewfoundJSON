@@ -64,7 +64,7 @@ Checking Witness
 'Depth.Witness.four_trace' does not depend on any axioms
 'Depth.Witness.cells_trace' does not depend on any axioms
 ----------------------------------------------------------------------
-Ran 31 tests in 0.945s
+Ran 32 tests in 0.664s
 
 OK
 failover: VERIFIED d=2 size=108

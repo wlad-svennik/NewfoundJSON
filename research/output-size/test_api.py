@@ -27,6 +27,12 @@ class PythonApiTests(unittest.TestCase):
             with self.assertRaises(nfj.EvaluationError):
                 nfj.evaluate(src)
 
+    def test_flatten_is_outside_schema_plans(self):
+        self.assertEqual(nfj.evaluate("<Flatten> [[1],[2]]"), [1, 2])
+        for src in ("<Flatten> [INPUT,INPUT]", "A := <Flatten> [INPUT]; 0"):
+            with self.assertRaisesRegex(nfj.Uncertified, "Flatten"):
+                nfj.compile(src, ROWS)
+
     def test_formulas_and_quotas(self):
         b = nfj.analyze(MAP, ROWS, max_output_bytes=40, max_work=105)
         self.assertEqual((b.output_bytes, b.work, b.bytes_admitted, b.work_admitted),

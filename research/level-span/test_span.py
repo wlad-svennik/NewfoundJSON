@@ -45,6 +45,32 @@ class SpanTests(unittest.TestCase):
             value = nf.run(f"INPUT:=[{items}]; {source}")
             self.assertEqual(nf.fmt(value), '"' + "x" * (n * n) + '"')
 
+    def test_flatten_at_eager_roots(self):
+        self.assertEqual(measure("<Flatten> INPUT")["<result>"], Interval(0, 1))
+        self.assertEqual(span("INPUT <Flatten> INPUT"), 1)
+        self.assertEqual(span("A := <Flatten> INPUT; B := <Flatten> A; B"), 1)
+        self.assertEqual(measure("A := <Flatten> [[{x:{y:x}}]]; 0"),
+                         {"A": Interval(-2, 1), "<result>": Interval()})
+        self.assertEqual(span("<Flatten> <<Map> {x: <<Map> {y: [x,y]}> INPUT}> INPUT"), 2)
+        pairs = (ROOT / "examples/pairs.nfj").read_text(encoding="utf-8")
+        self.assertEqual(span(pairs), 2)
+        expected = tuple(nf.Array((nf.Lit(x), nf.Lit(y))) for x in "ABC" for y in "ABC" if x != y)
+        self.assertEqual(nf.run(pairs), nf.Array(expected))
+        for bad in ("<Flatten> <Flatten> INPUT", "F := Flatten; F",
+                    "<<Fold> {[a,i]: <Flatten> [a,a]}> [[0],INPUT]"):
+            with self.subTest(source=bad), self.assertRaises(nf.StratErr):
+                span(bad)
+
+    def test_flatten_repeated_squaring_of_arity(self):
+        # Each additional eager operation squares the previous length.
+        src = "A0 := <<Map> {x: 0}> INPUT; "
+        for r in range(4):
+            program = src + f"A{r}"
+            self.assertEqual(span(program), 2)
+            output = nf.run('INPUT := [null, "a"]; ' + program)
+            self.assertEqual(output, nf.Array((nf.Lit(0),) * (2 ** (2 ** r))))
+            src += f"A{r+1} := <Flatten> <<Map> {{x: A{r}}}> A{r}; "
+
     def test_static_only(self):
         self.assertEqual(span("1 / 0"), 1)
         for bad in ("{$x: <$x> $x}", "A:=B; B:=0; A", "x"):

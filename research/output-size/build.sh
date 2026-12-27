@@ -4,13 +4,13 @@ cd "$(dirname "$0")"
 mkdir -p .build
 export LEAN_PATH=.build
 source proof-modules.sh
-modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main "${proofs[@]}" Driver)
+modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Flatten FlattenSafety FlattenRun Purity Main "${proofs[@]}" Driver)
 objs=()
 jobs=()
 for module in "${modules[@]}"; do
   case "$module" in
     NewfoundJSON) dir=../../lean ;;
-    Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser|Purity|Main) dir=../../native ;;
+    Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser|Flatten|FlattenSafety|FlattenRun|Purity|Main) dir=../../native ;;
     *) dir=$(proof_root "$module") ;;
   esac
   echo "Checking $module"

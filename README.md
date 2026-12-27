@@ -6,7 +6,7 @@ seeing the data**. The checker takes a program and an input schema.
 Lean proves the work bound even on evaluation errors and the byte bound
 for every successful result.
 
-[Paper](paper/NewfoundJSON.pdf) · [Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [Tab syntax](native/TABS.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
+[Paper on the core language](paper/NewfoundJSON.pdf) · [Global Flatten](#flatten) · [Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [Tab syntax](native/TABS.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
 
 ## How fast can a loop’s result grow?
 
@@ -100,7 +100,7 @@ The same input attains both work bounds. The [Lean proof](research/output-size/E
 covers success and evaluation errors. Work units count evaluator operations.
 CPU time, memory, parsing and rendering are outside the guarantee.
 
-[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Keys and Join](#keys-and-join) · [Callback results](#callback-results) · [Filter](#filter) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Keys and Join](#keys-and-join) · [Flatten](#flatten) · [Callback results](#callback-results) · [Filter](#filter) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -531,6 +531,7 @@ for a loop that updates a function.
 | `<{[x,y]: x - y}> [5,2]` | `3` | Pair destructuring |
 | `<<Map> {x: x * x}> [2,3]` | `[4,9]` | Map over array |
 | `<<Filter> {n: n <GT> 0}> [2,0,2]` | `[2,2]` | Keep positive numbers |
+| `<Flatten> [[1,1],[],[[2]]]` | `[1,1,[2]]` | Concatenate one layer at the top level |
 | `<<Fold> {[a,x]: a - x}> [10,[2,3]]` | `5` | Left fold, (10 − 2) − 3 |
 | `{"a":1} <Merge> {"a":2}` | `{"a":2}` | Recursive right-biased merge |
 | `<If> [true, 7, 1/0]` | `7` | Lazy conditional |
@@ -546,6 +547,56 @@ for a loop that updates a function.
   [true] == [1]                    -- false
 ]
 ```
+
+## Flatten
+
+The [paper](paper/NewfoundJSON.pdf) proves that the language without
+`Flatten` cannot produce a flat array of $m^2$ zeros on every input of
+length $m$. One global flattening suffices. Build a row and repeat it
+once per item. With three items this returns nine zeros.
+
+```text
+INPUT := ["A","B","C"];
+ROW := <<Map> {x: 0}> INPUT;
+<Flatten> <<Map> {x: ROW}> INPUT
+```
+
+`<Flatten> rows` must be **the whole right-hand side of a global
+definition or the whole final result**. The argument can use earlier
+globals, local bindings, maps, filters and folds. Each row must be an
+array. Flattening preserves order and duplicates, skips empty rows and
+leaves deeper arrays intact. A malformed row gives an evaluation error
+even if the global is never read.
+
+The [ordered pairs example](examples/pairs.nfj) uses the result in a
+filter. The two maps produce three rows of three pairs. Flattening keeps
+the pairs intact, then the filter removes the diagonal.
+
+```text
+INPUT := ["A","B","C"];
+PAIRS := <Flatten> <<Map> {x: <<Map> {y: [x,y]}> INPUT}> INPUT;
+<<Filter> {[x,y]: x != y}> PAIRS
+```
+
+```json
+[["A","B"],["A","C"],["B","A"],["B","C"],["C","A"],["C","B"]]
+```
+
+You can reuse `PAIRS` anywhere a global is allowed. To remove another
+layer, flatten that global in a later definition or as the final result.
+The infix spelling `a <Flatten> b` means `<Flatten> [a,b]` and has the
+same restriction. An earlier user definition named `Flatten` takes precedence.
+
+The checker rejects `F := Flatten`, `[<Flatten> rows]` and calls inside
+callbacks, even in dead branches. In particular, a fold step cannot double
+its accumulator with `<Flatten> [a,a]`. Each occurrence runs at most once
+per program run. If there are at most $M$ rows of at most $M$ entries,
+one flattening gives at most $M^2$ entries. [Lean proves the sharp bound
+for any number of flattenings](research/level-span/#global-flatten)
+and shows that the level-span hierarchy stays strict.
+
+Both interpreters support this rule. The separate duplication-depth and
+schema checkers currently decline programs using the built-in `Flatten`.
 
 ## Keys and Join
 
@@ -719,8 +770,10 @@ a single `Fold` can produce $2^n$ leaves from an array of length $n$.
 At span 3, a single `Fold` can produce $2^{2^n}$. Each further level adds
 one exponential. Lean proves the [bound and matching examples](research/level-span/Hierarchy.lean)
 and [strict inclusion at every level](research/level-span/Strict.lean)
-for successful evaluations in the named semantics, including programs
-that use `Filter` and `{e}`.
+for the core language. The [extended proof](research/level-span/FlattenHierarchy.lean)
+preserves strictness with global `Flatten`. The [native bound](research/level-span/FlattenTransfer.lean)
+covers successful executions on pure data under the [named syntax
+assumptions](research/level-span/#what-lean-checks).
 
 If the **source itself grows**, even span 1 permits exponential output.
 In NewfoundJSON, you can use `$x` as often
@@ -820,9 +873,11 @@ expression ends, even when reducing inside a lambda. The model abstracts away
 object keys and scalar values.
 
 The [native evaluator](native/Engine.lean) uses this theorem to justify recursion
-without a fuel limit. Lean proves that every successful evaluation of a parsed
-program follows the named evaluation rules and corresponds to a reduction
-sequence in the formal model. See [what Lean proves](native/README.md#what-lean-proves)
+without a fuel limit. Lean proves that successful evaluations follow the named
+rules. Ordinary expressions correspond to reductions in the formal model.
+At global boundaries a [separate rule](native/FlattenRun.lean) concatenates
+rows and [preserves normalisation](native/FlattenSafety.lean), including
+for arrays of functions. See [what Lean proves](native/README.md#what-lean-proves)
 for the precise scope. Compatibility with the Python prototype is tested
 empirically.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 import depth
-from depth import nf
+from depth import nf, parse
 
 
 class Producer(depth.Analysis):
@@ -20,21 +20,6 @@ class Producer(depth.Analysis):
     def copy(self, v, stamp):
         self.copy_edges.add((v, stamp))
         return super().copy(v, stamp)
-
-
-def parse(src):
-    p = nf.Parser(nf.lex(src)).parse_program()
-    env = {}
-    fin = nf._PurityChecker(env)
-    for name, e, _ in p.defs:
-        if name in env:
-            raise nf.StratErr(f'duplicate definition {name}')
-        nf._check_levels(e, env)
-        fin.infer(e)
-        env[name] = e
-    nf._check_levels(p.expr, env)
-    fin.infer(p.expr)
-    return p
 
 
 def history(h):

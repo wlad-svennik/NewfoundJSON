@@ -67,6 +67,14 @@ to bound both work and output bytes on supported inputs.
 assert nfj.evaluate('<Join> ["/", <Keys> {"b":1,"a":2,"b":3}]') == "b/a"
 ```
 
+Use `evaluate` for [global Flatten](../README.md#flatten). Both the
+duplication-depth checker and the schema planner decline this form.
+It can appear as a complete global definition or as the final result.
+
+```python
+assert nfj.evaluate("A := <Flatten> [[1,1],[],[2]]; A") == [1, 1, 2]
+```
+
 The installed command supports source files and inline expressions.
 
 ```sh

@@ -11,21 +11,22 @@ if grep -Enw 'sorry|admit|axiom|native_decide|unsafe' -- *.lean; then
 fi
 
 transfer=../duplication-depth/native-transfer
-# Decimal only needs the evaluator. Importing the native command would
-# bring in a second main alongside the existing Span.lean driver.
+# Decimal only needs the evaluator. The transfer also imports the text
+# frontend from Main, without bringing in the CLI entry point.
 # DepthSize belongs to a separate build. Leave all proof bodies intact.
 sed -e 's/^import Main$/import Engine/' -e '/^import DepthSize$/d' \
     "$transfer/Decimal.lean" > "$tmp/Decimal.lean"
 
 modules=(NewfoundJSON Named Objects Scalar Correspondence Calls Checker
-         MergeDepth Link Engine Laws Lexer Parser Decimal FloatRange Growth
+         MergeDepth Link Engine Laws Lexer Parser Flatten FlattenSafety FlattenRun Purity Main Decimal FloatRange Growth
          Span Blocks Ranks Polynomial Trace KeyMerge KeySupport Potential Compose
          Overlay Strings Builtin Stable Scope Promotion Fundamental Upper State
-         Square Witness Strict Work Hierarchy ConcatBoundary)
+         Square Witness Strict Work Hierarchy ConcatBoundary
+         SafeFlatten Rows FlattenHierarchy FlattenTransfer Width Shift Cap)
 for module in "${modules[@]}"; do
     case "$module" in
         NewfoundJSON) root=../../lean ;;
-        Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser)
+        Named|Objects|Scalar|Correspondence|Calls|Checker|MergeDepth|Link|Engine|Laws|Lexer|Parser|Flatten|FlattenSafety|FlattenRun|Purity|Main)
             root=../../native ;;
         Decimal) root="$tmp" ;;
         FloatRange|Growth) root="$transfer" ;;

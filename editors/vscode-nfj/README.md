@@ -2,10 +2,12 @@
 
 The extension supports braced NewfoundJSON (`.nfj`) and the optional tab layout (`.nfjt`).
 
-Both grammars highlight `Keys` and `Join` as built-ins. For example,
+Both grammars highlight `Keys`, `Join` and `Flatten` as built-ins. For example,
 `<Join> [", ", <Keys> {"lon": 1, "fra": 2}]` gives `"lon, fra"`.
-In braced files, semantic highlighting follows a user-defined `Keys` or
-`Join` from the end of its definition.
+Use `<Flatten> [[1], [], [2, 3]]` as the entire result or the entire
+right-hand side of a global definition. The file checker reports nested uses.
+In braced files, semantic highlighting follows a user-defined `Keys`, `Join`
+or `Flatten` from the end of its definition.
 
 ## Features
 

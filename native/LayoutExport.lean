@@ -60,6 +60,9 @@ theorem translation_preserves_parse {src out} (h : translate src = .ok out) :
   | ok x =>
     rcases x with ⟨ts,ds,t⟩
     rw [hr] at h
+    dsimp only at h
+    split at h
+    case isFalse => contradiction
     have he := export_exact (ts := ts) (s := out) h
     refine ⟨_,_,_,read_iff.mp hr,?_⟩
     unfold Text.parse

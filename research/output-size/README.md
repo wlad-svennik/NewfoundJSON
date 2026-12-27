@@ -475,9 +475,11 @@ The [sensor example](examples/07-sensors/transform.nfj) passes a formatter
 as a higher-order argument and reuses the resulting closure. The tests
 also cover Church iteration, shadowing and duplicate-key lookups.
 The analysis can decline programs accepted by ordinary NewfoundJSON.
-Examples include general higher-order tuple binders outside data unpacking, functions returned as output,
-and mapping a fixed
-array literal. Unsupported result paths fail closed.
+Examples include [global Flatten](../../README.md#flatten), general
+higher-order tuple binders outside data unpacking, functions returned as
+output and mapping a fixed array literal. The planner rejects `Flatten`
+even in an unused definition because globals are evaluated eagerly.
+Unsupported result paths fail closed.
 `--fuel` bounds the depth of symbolic evaluation, with a default of 256.
 It gives no limit on the total amount of analysis work.
 

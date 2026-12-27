@@ -64,6 +64,7 @@ def prepareParsed (schema : S) (ds : Bindings) (t : E) (fuel : Nat) : Except Str
   let dummy := ("INPUT",E.nil)::ds
   if !accepts noNames dummy t then throw "level clash, duplicate name or undefined variable"
   Purity.check dummy t
+  if Flatten.enabled ds t then throw "uncertified: the schema planner does not support global Flatten"
   match h : infer fuel schema ds t with
   | none => throw "uncertified: unsupported result, unknown field or analysis depth exhausted"
   | some b => return ⟨schema,ds,t,b,fuel,h⟩

@@ -1,6 +1,6 @@
 # A hierarchy from stratification levels
 
-[Lean theorems](Hierarchy.lean) · [Strict inclusion](Strict.lean) · [Check from source](#reproduce) · [Build log](VERIFY.txt)
+[Lean theorems](Hierarchy.lean) · [Global Flatten](#global-flatten) · [Strict inclusion](FlattenHierarchy.lean) · [Check from source](#reproduce) · [Build log](VERIFY.txt)
 
 How much can a single `Fold` do? Let `INPUT` be a flat array of $m$ zeros.
 These examples have just one occurrence of `Fold` each. The entries count
@@ -99,7 +99,7 @@ keeps this extra factor polynomial.
 
 Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a checked program
 $P$ in [NewfoundJSON](../../README.md), including `Fold`, `Filter`,
-`{e}`, `Keys` and `Join`. Vary its input, a finite JSON tree of size $n$.
+`{e}`, `Keys`, `Join` and global `Flatten`. Vary its input, a finite JSON tree of size $n$.
 Count repeated copies separately.
 
 **Upper bound.** For level span $H$ there is a polynomial $p_P$ such
@@ -132,13 +132,54 @@ successful run of that competitor. The threshold can depend on the
 competitor. This separates the transformations even when the competing
 program uses a different algorithm.
 
-**A limit at every span.** The span-1 expression
-`<Join> [<Join> ["", INPUT], INPUT]` returns a string of $m^2$ bytes on
-$m$ one-byte strings. Yet there is no program at any span that returns
-a flat array of $m^2$ zeros on every array of length $m$. On inputs of
-$m$ zeros the input size is linear in $m$, and the arity of a result is
-at most that size plus a program-dependent constant. The hierarchy therefore
-does not capture every polynomial-time transformation on JSON trees.
+## Global Flatten
+
+Without `Flatten`, output arity is at most $n+K_P$ at **every** span.
+This rules out a flat array of $m^2$ zeros on all arrays of length $m$.
+Take the input itself to be $m$ zeros, so $n$ grows linearly in $m$.
+With one global flattening, the following span-2 program achieves exactly
+that transformation.
+
+```text
+<Flatten> <<Map> {x: <<Map> {y: 0}> INPUT}> INPUT
+```
+
+Each map constructs one dimension. Flattening concatenates the rows
+once, preserving the order and level of each element. The wrapper has
+the interval of an ordinary application. Its argument stays at the
+result level and the head is one level higher. The static check permits
+the wrapper only at a whole global definition or the final result.
+A terminal call counts as a fresh global followed by a lookup.
+
+If a bound $M$ holds for the number of rows and for each row's length,
+the new array has length at most $M^2$. Ordinary expressions preserve
+the current bound. With $r$ flattenings this gives
+
+$$
+\operatorname{arity}(v) \le (n+K_P)^{2^r}.
+$$
+
+The exponent is sharp. Start with an array of $m$ zeros and square the
+length once at each declaration. All these definitions have span 2.
+
+```text
+A := <<Map> {x: 0}> INPUT;
+B := <Flatten> <<Map> {x: A}> A;
+C := <Flatten> <<Map> {x: B}> B;
+C
+```
+
+For $m=3$ the lengths are 3, 9 and 81. In general producing
+$m^{2^r}$ zeros for every input length requires at least $r$
+flattenings, even with arbitrarily high fixed span. A flat array of
+$2^m$ zeros remains impossible for any fixed program. The output **tree**
+may still have exponentially many leaves, as in the first example above.
+
+The [proof](SafeFlatten.lean) bounds each prefix at every width above its
+current bound. It can therefore carry functions stored in the rows into
+later computations without treating a large intermediate value as a
+fresh input. Squaring the width a fixed number of times changes the
+polynomial inside the tower and preserves its height.
 
 ## Why unrestricted array concatenation changes the bound
 
@@ -157,9 +198,13 @@ exceeding the single exponential allowed there on flat inputs of zeros.
 
 [ConcatBoundary.lean](ConcatBoundary.lean) checks the span of this
 hypothetical syntax, calculates the lengths using list append and left
-fold, and proves that no span-2 program in the actual language can return
-that flat result on every array. `Concat` has no evaluation rule in
-NewfoundJSON.
+fold, and separates it from the core language. Global `Flatten` also
+rules out this example because the calls would occur inside callbacks.
+[Shift.lean](Shift.lean) shows why assigning the argument a fixed level
+offset would be insufficient. A low accumulator can still double at
+that level, and chaining folds can increase the tower height at constant
+span. [Cap.lean](Cap.lean) studies an alternative fixed runtime budget
+for that example only. The implemented rule needs no runtime length cap.
 
 ## What Lean checks
 
@@ -176,8 +221,12 @@ NewfoundJSON.
 | Fixed-program bounds, including a corollary for successful `Native.run` calls | [Hierarchy.lean](Hierarchy.lean), `span_upper` and `native_bound` |
 | Definition of the transformation classes and strictness for all natural spans | [Strict.lean](Strict.lean), `Defines` and `hierarchy` |
 | Each output literal costs at least one event in aggregate | [Work.lean](Work.lean), `leaves_le_events` |
-| Linear bound on output arity at every span and the quadratic counterexample | [Upper.lean](Upper.lean), `output_arity` and [ConcatBoundary.lean](ConcatBoundary.lean), `no_square` |
-| Span and length for hypothetical concatenation, and separation from the actual language | [ConcatBoundary.lean](ConcatBoundary.lean), `levels`, `flat_length` and `outside` |
+| Linear arity bound without flattening and the quadratic counterexample | [Upper.lean](Upper.lean), `output_arity` and [ConcatBoundary.lean](ConcatBoundary.lean), `no_square` |
+| Higher-order elements, width and the tower bound with global flattening | [SafeFlatten.lean](SafeFlatten.lean), `flat_val`, `program` and `span_upper` |
+| Exact count of flattenings, arity and work bounds for the native runner | [FlattenTransfer.lean](FlattenTransfer.lean), `counted`, `fast_decls`, `executable_bound` and `text_bound` |
+| Quadratic flat arrays, strictness at every span and impossibility of exponential flat arrays | [Rows.lean](Rows.lean) and [FlattenHierarchy.lean](FlattenHierarchy.lean), `separation`, `hierarchy` and `no_exponential` |
+| Minimum number of flattenings to attain each exponent | [Width.lean](Width.lean), `achieves`, `necessary` and `exact_cost` |
+| Span and length for hypothetical unrestricted concatenation | [ConcatBoundary.lean](ConcatBoundary.lean), `levels`, `flat_length` and `outside` |
 | Exactly one `Fold`, exact span, leaf count, work lower bound and eventual dominance | [Hierarchy.lean](Hierarchy.lean), `Witness.sharp` and `Witness.dominates` |
 
 The store equivalence starts with the block's list of bindings after
@@ -200,10 +249,13 @@ Work counts rules in a successful [named derivation](../../native/Correspondence
 including eager definitions, calls and evaluation of map, filter and fold bodies.
 Scalar arithmetic, lookup, recursive merge and `Join` each take one dispatch
 event. `Keys` takes one dispatch plus one event for each name emitted.
-`native_bound` uses the executable soundness theorem with an
-initial `INPUT` definition. Counting starts after binding the data.
-The existence of witness evaluations is proved in `Native.Exec`.
-The executable corollary goes from successful native runs to derivations.
+`Flatten` costs one dispatch plus one event per row and emitted entry.
+Counting starts after binding the data to `INPUT`. The witnesses have
+derivations in the named semantics. The executable corollaries take
+successful runs of `Native.run` for ordinary programs and
+`Native.Flatten.run` for the extended language to counted derivations.
+`text_bound` gives both bounds for `Native.evalText` when the parser
+returns a pure `INPUT` binding followed by the fixed transformation.
 
 These results concern fixed-source data complexity. They give no claim
 about parser time, peak memory, arbitrary reduction strategies or elapsed
@@ -274,6 +326,7 @@ For the examples with Python 3.10 or later, run
 ```sh
 python3 span.py -e '<<Fold> {[$a,i]: [$a,$a]}> [0, INPUT]'
 python3 span.py ../../examples/subtotals.nfj
+python3 span.py ../../examples/pairs.nfj
 python3 -m unittest test_span
 python3 demo.py
 # Optional, after building ../../native/nfj

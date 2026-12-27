@@ -66,6 +66,46 @@ theorem native_output {ds x e d ev v} (same : Aligned ds x e)
     exact (size _ (List.mem_append_right _ (.head _))).1
   · contradiction
 
+/-- The depth calculus has no global flattening rule. An aligned root
+    therefore still uses the original evaluator, as the meter requires. -/
+private theorem not_flatten {L σ u x} (a : Shape L (refs σ) .tm u x) :
+    x ≠ .fn "Flatten" := by
+  intro eq
+  cases a <;> try contradiction
+  case prim b => cases eq; exact (by decide : ¬ Builtin "Flatten") b
+  case array vs _ _ _ => cases vs <;> contradiction
+  case obj fb _ _ _ _ => cases fb <;> contradiction
+
+private theorem plain_root {L u x} (a : ∀ σ, Shape L (refs σ) .tm u (link σ x)) :
+    (Native.Flatten.splitRoot x).1 = false := by
+  rw [Native.Flatten.splitRoot.eq_def]
+  split
+  · have b := a emptyDefs
+    simp only [link] at b
+    generalize eq : E.ap _ _ = y at b
+    cases b <;> try contradiction
+    case app f _ => cases eq; exact (not_flatten f rfl).elim
+    case neg => simp at eq
+    case bin h _ _ =>
+      unfold binary at eq
+      have z := E.fn.inj (E.ap.inj eq).1
+      subst_vars
+      exact ((by decide : ¬ Bin "Flatten") h).elim
+    case array vs _ _ _ => cases vs <;> contradiction
+    case obj fb _ _ _ _ => cases fb <;> contradiction
+  · rfl
+
+theorem Same.ordinary {L ds x e} (r : Same L ds x e) :
+    Native.Flatten.enabled ds x = false := by
+  induction r with
+  | done d => exact plain_root d
+  | more d _ _ ih => simp [Native.Flatten.enabled,plain_root d,ih]
+
+theorem Aligned.ordinary {ds x e} (a : Aligned ds x e) :
+    Native.Flatten.enabled ds x = false := by
+  obtain ⟨_,_,r⟩ := a
+  exact r.ordinary
+
 /-- The text wrapper runs the original parser and finitary check.
     The trace records evaluator work only. -/
 def countedText (src : String) : Clock.Count E :=
@@ -82,9 +122,12 @@ theorem text_transfer {src ds x e d ev} (parsed : Native.Text.parse src = .ok (d
     bill (fun u => ((inputSize ds x e) + nodes u + 1)^k) (countedText src) ≤ polynomial (inputSize ds x e) d k := by
   rw [countedText,Native.evalText,parsed]
   dsimp only
-  cases Native.Purity.check ds x with
+  cases purity : Native.Purity.check ds x with
   | error => exact ⟨rfl,Nat.zero_le _⟩
-  | ok u => cases u;exact ⟨Clock.eraseRun _ _,native_meter same ok k⟩
+  | ok u =>
+    cases u
+    rw [Native.Flatten.run_plain (Native.Purity.placed_of_check purity) same.ordinary]
+    exact ⟨Clock.eraseRun _ _,native_meter same ok k⟩
 
 #print axioms native_meter
 #print axioms native_output

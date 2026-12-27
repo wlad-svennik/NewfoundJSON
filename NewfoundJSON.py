@@ -38,6 +38,7 @@ NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 - Infix calls a <f> b pass [a, b] to f.
 - <Keys> obj lists distinct explicit keys in insertion order.
 - <Join> [separator, strings] joins an array of strings.
+- <Flatten> rows concatenates one layer at a global definition or the final result.
 - Local bindings and updates: (sum := 0; for x in xs (sum = sum + x); sum).
 """
 from __future__ import annotations
@@ -367,8 +368,11 @@ def precheck_tokens(
 
 CMP_GLOBALS = {"LT", "GT", "LE", "GE"}
 LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
-SHADOWABLE_BUILTINS = {"Fold", "Filter", "Keys", "Join"}
-BUILTINS = {"If", "And", "Or", "Not", "Map", "Merge"} | CMP_GLOBALS | SHADOWABLE_BUILTINS
+SHADOWABLE_BUILTINS = {"Fold", "Filter", "Keys", "Join", "Flatten"}
+# Flatten is an eager root operation. It never denotes a callable value.
+BUILTINS = ({"If", "And", "Or", "Not", "Map", "Merge"} | CMP_GLOBALS
+            | (SHADOWABLE_BUILTINS - {"Flatten"}))
+FLATTEN_PLACEMENT = "Flatten must cover a whole global definition or the final result"
 EXPR_START_KINDS = {
     "(", "[", "{", "<", "STRING", "NUM", "BOOL", "NULL", "UPPER", "LOWER", "STRAT",
 }
@@ -992,7 +996,19 @@ def check_stratified(
     parser = Parser(ts)
     expr = parser._parse_block_body()
     parser.eat("EOF")
-    _check_levels(expr, globals_env)
+    _check_root(expr, globals_env)
+
+
+def _is_flatten(expr: Expr, env: dict[str, Expr] | None) -> TypeGuard[App]:
+    # The parser renames a source definition to Flatten#global. A caller of
+    # run() can also supply an ordinary global under the original spelling.
+    return (isinstance(expr, App) and expr.fn == Var("Flatten", is_global=True)
+            and not (env and "Flatten" in env))
+
+
+def _check_root(expr: Expr, globals_env: dict[str, Expr] | None) -> None:
+    # Peel at most one outer call. The argument stays at the root level.
+    _check_levels(expr.arg if _is_flatten(expr, globals_env) else expr, globals_env)
 
 
 def _check_levels(expr: Expr, globals_env: dict[str, Expr] | None = None) -> None:
@@ -1019,6 +1035,8 @@ def _check_levels(expr: Expr, globals_env: dict[str, Expr] | None = None) -> Non
     def visit(e: Expr, depth: int) -> None:
         if isinstance(e, Var):
             if e.is_global:
+                if e.name == "Flatten" and not (globals_env and e.name in globals_env):
+                    raise StratErr(f"pos {e.pos}: {FLATTEN_PLACEMENT}")
                 if globals_env is not None and e.name not in BUILTINS and e.name not in globals_env:
                     raise StratErr(f"pos {e.pos}: undefined or forward global '{e.name}'")
                 return
@@ -1153,7 +1171,7 @@ class _PurityChecker:
                     return True
                 if fn.name == "Fold":
                     return False
-                if fn.name in {"Merge", "If"}:
+                if fn.name in {"Merge", "If", "Flatten"}:
                     return arg_pure
             if isinstance(fn, App):
                 op = self.resolve(fn.fn)
@@ -1763,6 +1781,15 @@ def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     )
     parser = Parser(tokens, budget)
     original = parser.parse_program()
+    # Permit unresolved names and very long flat expressions. Only the
+    # position of the unshadowed root head may spell the new operation.
+    for name, expr, ts in (*original.defs, ("", original.expr, original.expr_tokens)):
+        head = expr.fn.pos if _is_flatten(expr, None) else None
+        for tok in ts:
+            if tok.kind == "UPPER" and tok.text == "Flatten" and tok.pos != head:
+                raise StratErr(f"pos {tok.pos}: {FLATTEN_PLACEMENT}")
+        if name == "Flatten#global":
+            break
     semi_lines = set(parser.implicit_semi_lines)
 
     raw_items: list[tuple[str, Any, Any]] = []
@@ -2155,7 +2182,12 @@ def run(
         # Use the very same layout grammar as the Lean executable.
         from newfoundjson import from_tabs, NewfoundJSONError
         try:
-            src = from_tabs(src)
+            if globals_env and "Flatten" in globals_env:
+                # Tell the layout reader that the host shadows the special form.
+                # Discard the declaration before the prototype resolves names.
+                src = from_tabs("Flatten := null;\n" + src).partition(";")[2].lstrip()
+            else:
+                src = from_tabs(src)
         except FileNotFoundError as exc:
             raise SyntaxErr("tab syntax needs the native reader; run ./native/build.sh") from exc
         except NewfoundJSONError as exc:
@@ -2168,6 +2200,29 @@ def run(
         raise BudgetErr("interpreter recursion limit exceeded") from exc
     except OverflowError as exc:
         raise EvalErr("arithmetic result out of range") from exc
+
+
+def _eval_root(expr: Expr, env: dict[str, Expr], budget: Budget | None) -> Expr:
+    """Apply the optional one-layer flatten exactly once, outside eval_expr."""
+    if not _is_flatten(expr, env):
+        return eval_expr(expr, env, budget)
+    if budget is not None:
+        budget.tick()
+    rows = eval_expr(expr.arg, env, budget, 1)
+    if not isinstance(rows, Array):
+        raise EvalErr("Flatten expects an array of arrays")
+    if budget is not None:
+        budget.tick(len(rows.items))
+    size = 0
+    for row in rows.items:
+        if not isinstance(row, Array):
+            raise EvalErr("Flatten expects an array of arrays")
+        size += len(row.items)
+    if budget is not None:
+        # Charge all new slots before allocating the output spine.
+        budget.tick(size)
+        budget.alloc(size + 1)
+    return Array(tuple(item for row in rows.items for item in row.items))
 
 
 def _run(
@@ -2189,19 +2244,19 @@ def _run(
     for name, rhs, _ in prog.defs:
         if name in definitions:
             raise StratErr(f"duplicate definition '{name}'")
-        _check_levels(rhs, definitions)
+        _check_root(rhs, definitions)
         checker.infer(rhs)
         definitions[name] = rhs
 
-    _check_levels(prog.expr, definitions)
+    _check_root(prog.expr, definitions)
     checker.infer(prog.expr)
     if check_only:
         return None
 
     genv = dict(globals_env or {})
     for name, rhs, _ in prog.defs:
-        genv[name] = eval_expr(rhs, genv, budget)
-    res = eval_expr(prog.expr, genv, budget)
+        genv[name] = _eval_root(rhs, genv, budget)
+    res = _eval_root(prog.expr, genv, budget)
     if budget is not None:
         check_output_size(res, budget.max_output_nodes)
     return res

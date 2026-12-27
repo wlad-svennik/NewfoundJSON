@@ -50,6 +50,17 @@ produces a function in column 0. Append `→42` to apply that function.
 The parser knows precisely where the body ends, even when the function
 itself is computed.
 
+A built-in `Flatten` call must occupy a complete global right-hand side
+or the final result. This example removes two array layers in two steps
+and returns `[1, 2, 3]`.
+
+```text
+A := Flatten
+→[[[1]], [], [[2, 3]]]
+Flatten
+→A
+```
+
 ## Namespaces in free layout
 
 In this example the two parameters have the same spelling.
@@ -118,8 +129,8 @@ start at a different column at each use.
 ./native/nfj --to-nfj generated.nfjt
 ```
 
-`--to-tabs` accepts ordinary source and checks scope, including every
-unused definition. It does no evaluation or static purity check. This
+`--to-tabs` checks scope and `Flatten` placement, including every unused
+definition. It does no evaluation or static purity check. This
 means you can also translate a stratified expression such as `1/0`.
 
 The printer uses a fully aligned form. For instance, `2<GT>1` becomes
@@ -215,8 +226,9 @@ Build with Lean 4.19.0. `./native/verify.sh` rechecks the proofs with
    every infinite reduction sequence under the [formal semantics](../lean/README.md).
    Neither theorem assumes static purity, a successful run or a cost certificate.
 4. [CLI.lean](CLI.lean) proves `evalTabs_sound` for successful runs.
-   [LayoutExport.lean](LayoutExport.lean) proves that every successful
-   `--to-nfj` export parses back to the very same named program.
+   The evaluator checks placement and uses the same eager flattening rules
+   as the ordinary frontend. [LayoutExport.lean](LayoutExport.lean) proves
+   that every successful `--to-nfj` export parses back to the same named program.
 5. [TabCore.lean](TabCore.lean) proves `program_roundtrip` for every
    `InOrder` core program. Each delimited expression slot uses the original
    [stack parser](TabGrammar.lean). Applications print by concatenation,
@@ -230,8 +242,11 @@ Build with Lean 4.19.0. `./native/verify.sh` rechecks the proofs with
    `every_stratified_program` takes a derivation of `InOrder noNames ds e`
    and constructs a well-scoped tab spelling of exactly `ds` and `e`.
    `tab_complete` also proves exact token recovery and identical evaluation
-   outcomes, including errors. The physical text theorem uses the extended
-   reader, while the core theorem only uses the original implicit grammar.
+   outcomes, including errors, for the scope-only printer.
+   `successful_export` proves that every successfully evaluated program
+   passes the extra placement check in `--to-tabs` and keeps its value.
+   The physical text theorem uses the extended reader, while the core
+   theorem only uses the original implicit grammar.
 
 The reduction relation permits reduction under lambdas. Low pattern matching
 still requires data and `Fold` visits a finite array. A stuck term can be

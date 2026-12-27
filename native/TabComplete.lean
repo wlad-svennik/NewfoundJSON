@@ -75,6 +75,16 @@ theorem successful_program {src v} (h : Native.evalText src = .ok v) :
   obtain ⟨out,_,printed,_,_,_,same⟩ := tab_complete p scope
   exact ⟨out,printed,same.trans h⟩
 
+/-- The CLI enforces placement as well. Successful ordinary programs always
+    pass this extra gate and have the same value after conversion. -/
+theorem successful_export {src v} (h : Native.evalText src = .ok v) :
+    ∃ out, toTabs src true = .ok out ∧ evalTabs out = .ok v := by
+  obtain ⟨_,_,p,_,_,placed,_⟩ := Native.evalText_sound h
+  have eq : toTabs src true = toTabs src := by simp [toTabs,p,placed]
+  rw [eq]
+  exact successful_program h
+
+#print axioms successful_export
 #print axioms read_write
 #print axioms tab_complete
 #print axioms every_stratified_program

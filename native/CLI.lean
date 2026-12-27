@@ -12,11 +12,11 @@ def evalTabs (src : String) : Except String E :=
   | .ok (_,ds,t) =>
     match Purity.check ds t with
     | .error msg => .error msg
-    | .ok () => Native.run ds t
+    | .ok () => Flatten.run ds t
 
 theorem evalTabs_sound {src v} (h : evalTabs src = .ok v) :
-    ∃ ds t, WellScoped src ds t ∧ Exec emptyDefs ds t v ∧
-      Steps (erase nilEnv (expand emptyDefs ds t)) (erase nilEnv v) ∧
+    ∃ ds t, WellScoped src ds t ∧ Flatten.placed ds t = true ∧
+      Flatten.Semantics ds t v ∧
       Terminates (erase nilEnv v) := by
   unfold evalTabs at h
   split at h
@@ -25,7 +25,7 @@ theorem evalTabs_sound {src v} (h : evalTabs src = .ok v) :
     split at h
     · contradiction
     · have hScope := checkSource_iff.mp ok
-      exact ⟨ds, t, ⟨⟨ts,hScope.1⟩,hScope.2⟩, (Native.run_sound h).2⟩
+      exact ⟨ds, t, ⟨⟨ts,hScope.1⟩,hScope.2⟩, (Flatten.run_sound h).2⟩
 
 /-- Export before name resolution so a host can supply INPUT. Verify the
     spelling against the ordinary lexer, including decoded JSON escapes. -/
@@ -36,16 +36,20 @@ def exportTokens (ts : Tokens) : Except String String := do
   if check != ts then throw "layout expansion did not round-trip"
   return s
 
-def translate (src : String) : Except String String := do
-  let (ts,_,_) ← readProgram src
-  exportTokens ts
+def translate (src : String) : Except String String :=
+  match readProgram src with
+  | .error msg => .error msg
+  | .ok (ts,ds,t) =>
+    if Flatten.placed ds t then exportTokens ts else .error Flatten.placementError
 
-/-- Scope suffices. Neither evaluate the source nor require static purity. -/
-def toTabs (src : String) : Except String String :=
+/-- A scope-only round trip is available even for programs that would fail
+    a later static test. The CLI also checks placement before export. -/
+def toTabs (src : String) (checkPlacement : Bool := false) : Except String String :=
   match Text.parse src with
   | .error msg => .error msg
   | .ok (ds,e) =>
-    if accepts noNames ds e then .ok (TabRows.write src)
+    if checkPlacement && !Flatten.placed ds e then .error Flatten.placementError
+    else if accepts noNames ds e then .ok (TabRows.write src)
     else .error "unbound name, duplicate binding or level mismatch"
 
 /-- Preview even an unfinished file. Preserve real tab characters when the
@@ -88,7 +92,7 @@ def report (src : String) (checkOnly pretty tabs toNFJ html : Bool)
     | .ok out => IO.print out; return 0
     | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
   if toLayout then
-    match Native.Layout.toTabs src with
+    match Native.Layout.toTabs src true with
     | .ok out => IO.print out; return 0
     | .error msg => IO.eprintln ("NewfoundJSON: " ++ msg); return 1
   let result := if html then .ok (Native.Layout.preview src)

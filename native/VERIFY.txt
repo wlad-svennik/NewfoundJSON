@@ -37,6 +37,17 @@ Checking Laws
 'Native.last_key_wins' depends on axioms: [propext]
 Checking Lexer
 Checking Parser
+Checking Flatten
+Checking FlattenSafety
+'Native.Flatten.Post.reusable' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_calls' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_result' depends on axioms: [propext, Quot.sound]
+Checking FlattenRun
+'Native.Flatten.finish' depends on axioms: [propext]
+'Native.Flatten.finish_flat' depends on axioms: [propext]
+'Native.Flatten.finish_complete' depends on axioms: [propext]
+'Native.Flatten.finish_error_iff' depends on axioms: [propext]
+'Native.Flatten.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
@@ -63,20 +74,22 @@ Checking CLI
 'Native.Layout.translation_preserves_parse' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.Core.roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.Core.program_roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.successful_export' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.read_write' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.tab_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.every_stratified_program' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.representable_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Native.Layout.successful_program' depends on axioms: [propext, Classical.choice, Quot.sound]
-s................................................................................................................................
+s............................................................................................................................................
 ----------------------------------------------------------------------
-Ran 129 tests in 25.373s
+Ran 141 tests in 8.874s
 
 OK (skipped=1)
-542/542 matched, 295 values, 37 successful checks, 210 matched rejections
+639/639 matched, 326 values, 47 successful checks, 266 matched rejections
 Matched 26287 float literals
 Matched Map over 200000 integers
 Matched Filter over 200000 integers
 Matched Fold over 100000 integers
 Matched a local update over 100000 integers
+Matched Flatten over 100000 rows yielding 200000 entries
 Matched Keys, Join and lookup over 100000 distinct names

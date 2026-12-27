@@ -77,13 +77,14 @@ theorem checked_transfer {keys src e d ev answer}
     cases accept
     rw [Native.evalText,countedText,parsed]
     dsimp only
-    cases Native.Purity.check ds x with
+    cases purity : Native.Purity.check ds x with
     | error msg =>
       have empty : ∀ m, Measured (.error msg) m d :=
         fun _ => ⟨Nat.zero_le _,by simp [Clock.Count.error,trace,results],fun _ => Nat.zero_le _⟩
       exact ⟨rfl,rfl,ds,x,rfl,same,ok,empty _,empty _⟩
     | ok t =>
       cases t
+      rw [Native.Flatten.run_plain (Native.Purity.placed_of_check purity) same.ordinary]
       exact ⟨rfl,Clock.eraseRun _ _,ds,x,rfl,same,ok,
         native_measured same ok treeLimit,native_measured same ok textBound⟩
   · contradiction

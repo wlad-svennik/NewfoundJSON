@@ -1,0 +1,3 @@
+INPUT := ["A","B","C"];
+PAIRS := <Flatten> <<Map> {x: <<Map> {y: [x,y]}> INPUT}> INPUT;
+<<Filter> {[x,y]: x != y}> PAIRS

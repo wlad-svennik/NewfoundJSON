@@ -25,6 +25,7 @@ const BUILTINS = new Set([
   "Merge",
   "Keys",
   "Join",
+  "Flatten",
   "If",
   "And",
   "Or",

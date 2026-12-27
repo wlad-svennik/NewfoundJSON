@@ -38,14 +38,16 @@ class DepthApiTests(unittest.TestCase):
 
     def test_new_primitives_require_the_ordinary_evaluator(self):
         for source, value in [('<Keys> {"name": 1}', ["name"]),
-                              ('<Join> ["-", ["a","b"]]', "a-b")]:
+                              ('<Join> ["-", ["a","b"]]', "a-b"),
+                              ('<Flatten> [[1], [], [2]]', [1, 2]),
+                              ('A := <Flatten> [[1]]; 0', 0)]:
             with self.subTest(source=source):
                 self.assertEqual(nfj.evaluate(source), value)
                 with self.assertRaises(nfj.Uncertified):
                     nfj.infer_depth(source)
                 with self.assertRaises(nfj.Uncertified):
                     nfj.evaluate(source, max_depth=1)
-        for name in ["Keys", "Join"]:
+        for name in ["Keys", "Join", "Flatten"]:
             src = f"{name} := {{x:x}}; <{name}> 1"
             self.assertEqual(nfj.evaluate(src, max_depth=1), 1)
 

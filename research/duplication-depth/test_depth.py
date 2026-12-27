@@ -227,6 +227,13 @@ class CheckerTests(unittest.TestCase):
             base = ROOT if name in ('four', 'grid') else REPO
             self.peak((base/'examples'/f'{name}.nfj').read_text(), k)
 
+    def test_global_flatten_is_outside_depth(self):
+        for src in ("<Flatten> [[1]]", "A := <Flatten> []; 42"):
+            with self.assertRaisesRegex(DepthError, "Flatten"):
+                check(src, 6)
+        with self.assertRaises(nf.StratErr):
+            check("[<Flatten> []]", 6)
+
     def test_repository_corpus(self):
         sources = json.loads((REPO/'native'/'programs.json').read_text())
         self.assertEqual(len(sources), 73)

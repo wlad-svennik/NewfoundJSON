@@ -31,7 +31,7 @@ objects=()
 workers=()
 cd "$tmp"
 export LEAN_PATH=$PWD
-for mod in NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Purity Main \
+for mod in NewfoundJSON Named Objects Scalar Correspondence Calls Checker MergeDepth Link Engine Laws Lexer Parser Flatten FlattenSafety FlattenRun Purity Main \
     "${core[@]}" DepthNamed DepthSize DepthExamples Clock Decimal FloatRange Growth Tokens Shape Mass Clone Args Match Compile Beta Tables Extent Tree Span \
     Cost Loops DataEval MapEval FoldEval LazyPay DispatchPay CallsPay AppPay ArithPay Direct Evaluator Globals Top AdditiveData AdditiveEval AdditiveCalls AdditiveRun Transfer \
     Erase EraseCalls EraseEngine NativeBound Payload SizeLimit Relate Gate Widths BitMeter Escapes Print Request Complete Instances \

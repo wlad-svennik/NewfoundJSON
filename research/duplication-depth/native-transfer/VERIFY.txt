@@ -32,6 +32,7 @@ Checking MergeDepth
 Checking Link
 'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
 Checking Engine
+'Native.evaluate_eq_fast' depends on axioms: [propext, Quot.sound]
 'Native.evaluate' depends on axioms: [propext, Quot.sound]
 'Native.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Laws
@@ -41,6 +42,17 @@ Checking Laws
 'Native.last_key_wins' depends on axioms: [propext]
 Checking Lexer
 Checking Parser
+Checking Flatten
+Checking FlattenSafety
+'Native.Flatten.Post.reusable' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_calls' depends on axioms: [propext, Quot.sound]
+'Native.Flatten.checked_result' depends on axioms: [propext, Quot.sound]
+Checking FlattenRun
+'Native.Flatten.finish' depends on axioms: [propext]
+'Native.Flatten.finish_flat' depends on axioms: [propext]
+'Native.Flatten.finish_complete' depends on axioms: [propext]
+'Native.Flatten.finish_error_iff' depends on axioms: [propext]
+'Native.Flatten.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
@@ -86,6 +98,8 @@ Checking DepthExamples
 'Depth.Fibonacci.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Depth.Scaled.accepted' depends on axioms: [propext, Quot.sound]
 'Depth.Scaled.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Depth.Shifted.accepted' depends on axioms: [propext, Quot.sound]
+'Depth.Shifted.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Clock
 Checking Decimal
 Checking FloatRange
@@ -258,7 +272,7 @@ Checking WholeCost
 'Carry.Front.combined_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking FrontTests
 Verified nested tuple depth 48 in 1565 query steps, huge widths, empty premises and padding.
-20 valid programs parsed, 23 malformed inputs rejected.
+30 valid programs parsed, 30 malformed inputs rejected.
 Checking FactSpace
 'Carry.Gen.Valid.size' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Saturate
@@ -334,7 +348,7 @@ Checking MinimumDepth
 Checking FastCLI
 Native file, expression, depth limits and malformed arguments passed.
 157 checked runs matched, 16 invalid requests rejected, native payload substitution passed.
-Compiled and interpreted drivers agree on 40 targeted cases.
+Compiled and interpreted drivers agree on 43 targeted cases.
 208 generated filters matched both producers and expected outputs, 207 lower depth limits rejected.
 96 generated folds matched both producers and expected outputs, 75 lower depth limits rejected.
 36 generated additive recurrences matched both producers and expected outputs, 30 lower depth limits rejected.
@@ -342,8 +356,8 @@ Compiled and interpreted drivers agree on 40 targeted cases.
 72 generated independent factors matched both producers and expected outputs, 54 lower depth limits rejected.
 4 generated shared Fold histories matched both producers and expected outputs, 4 lower depth limits rejected.
 One-run minima matched 1120 bounded decisions on 160 sources.
-188 streaming results and 5 check-only decisions matched.
-Lean generator matched 157 checked runs and rejected 31 negative cases.
+191 streaming results and 5 check-only decisions matched.
+Lean generator matched 157 checked runs and rejected 34 negative cases.
 Native transfer verification passed.
 
 Additional theorem audit

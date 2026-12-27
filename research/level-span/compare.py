@@ -15,6 +15,9 @@ def corpus():
         for path in sorted(folder.rglob("*.nfj")):
             yield path.read_text(encoding="utf-8")
     yield "INPUT == []"
+    yield "<Flatten> [[], [1,1], [[2],3], []]"
+    yield "A := <Flatten> [[[1]],[[2],[3]]]; <Flatten> A"
+    yield "INPUT := [0,0,0]; <Flatten> <<Map> {x: <<Map> {y: 0}> INPUT}> INPUT"
     yield '<Join> [",", <Keys> INPUT]'
     yield '<Join> ["-", <Keys> <Merge> [INPUT, {"b":0}]]'
     yield '<Join> [<Join> ["", INPUT], INPUT]'

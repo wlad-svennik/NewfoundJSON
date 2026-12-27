@@ -9,6 +9,12 @@ on duplication for every accepted program. At fixed depth, the number of
 reduction steps and the sizes of intermediate values are polynomial in
 the input size, even for computations that end in an error.
 
+The checker declines [global Flatten](../../README.md#flatten).
+The [alignment proof](native-transfer/NativeBound.lean) shows that
+every aligned program uses the ordinary evaluator on the checked path.
+The separate [span and arity bounds](../level-span/#global-flatten)
+cover programs that use the new rule.
+
 The [native transfer theorem](native-transfer/) extends the bound to the
 Lean evaluator. The [checked runner](native-transfer/checked.py) validates
 the certificate against Lean’s own parse and runs that same tree.

@@ -7,6 +7,18 @@ program into a simply typed expression over addition. At the highest type
 level only a fixed number of substitutions are needed, even as the input
 grows. Each remaining level contributes at most one exponential.
 
+The argument below applies to ordinary expressions **between** global
+flattenings. [SafeFlatten.lean](SafeFlatten.lean) uses it at each prefix
+with every width parameter at least the current bound. For a marked
+declaration, evaluating at the smallest such parameter $M$ bounds the
+new length by $M^2$. Evaluating the same estimate at each parameter
+above $M^2$ validates the stored elements there, including their
+higher-order behaviour. This avoids any assumption that a closure's
+bound is monotone in the width parameter. A fixed number of squarings
+still gives a polynomial inside the same tower. See [global
+Flatten](README.md#global-flatten) for the sharp bound and the connection
+to the executable.
+
 ## Lean proof guide
 
 The key correspondence with simply typed lambda calculus is visible in

@@ -1,5 +1,6 @@
 import Parser
 import Purity
+import FlattenRun
 namespace Native
 open Bridge NewfoundJSON.Language
 
@@ -9,14 +10,14 @@ def evalText (src : String) : Except String E :=
   | .ok (ds,t) =>
     match Purity.check ds t with
     | .error msg => .error msg
-    | .ok () => run ds t
+    | .ok () => Flatten.run ds t
 
 /-- The parser and the static check for finitary arguments need no correctness hypotheses
     for the executable soundness result at the syntax-tree boundary. -/
 theorem evalText_sound {src v} (h : evalText src = .ok v) :
     ∃ ds t, Text.parse src = .ok (ds,t) ∧ Purity.check ds t = .ok () ∧
-      accepts noNames ds t = true ∧ Exec emptyDefs ds t v ∧
-      Steps (erase nilEnv (expand emptyDefs ds t)) (erase nilEnv v) ∧
+      accepts noNames ds t = true ∧ Flatten.placed ds t = true ∧
+      Flatten.Semantics ds t v ∧
       Terminates (erase nilEnv v) := by
   unfold evalText at h
   split at h
@@ -25,7 +26,7 @@ theorem evalText_sound {src v} (h : evalText src = .ok v) :
     split at h
     · contradiction
     · rename_i hc
-      exact ⟨ds,t,hp,hc,run_sound h⟩
+      exact ⟨ds,t,hp,hc,Flatten.run_sound h⟩
 
 #print axioms evalText_sound
 
