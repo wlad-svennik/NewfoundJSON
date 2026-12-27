@@ -38,6 +38,39 @@ def asFields (e : E) : Option {xs : Fields // e = fields xs} :=
     return ⟨(k,a)::xs, congrArg (E.cell (some k) a) h⟩
   | _ => none
 
+/-- Read a long object in constant stack space, in the same order as asFields. -/
+def fieldsLoop (source e : E) (acc : Fields)
+    (inv : ∀ xs, e = fields xs → source = fields (acc.reverse ++ xs)) :
+    Option {xs : Fields // source = fields xs} :=
+  match e with
+  | .nil => some ⟨acc.reverse, by simpa using inv [] rfl⟩
+  | .cell (some k) a b => fieldsLoop source b ((k,a)::acc) (by
+      intro xs h
+      simpa using inv ((k,a)::xs) (congrArg (E.cell (some k) a) h))
+  | _ => none
+
+private theorem fieldsLoop_eq (source e acc inv) :
+    fieldsLoop source e acc inv =
+      (asFields e).map (fun p => ⟨acc.reverse ++ p.val, inv _ p.property⟩) := by
+  induction e generalizing acc <;> try rfl
+  case nil => simp [fieldsLoop,asFields]
+  case cell k a b _ ih =>
+    cases k with
+    | none => rfl
+    | some k =>
+      rw [fieldsLoop,ih,asFields]
+      cases h : asFields b with
+      | none => rfl
+      | some p => rcases p with ⟨xs,hx⟩; simp [List.reverse_cons]
+
+def asFieldsFast (e : E) := fieldsLoop e e [] (fun _ h => h)
+
+@[csimp] theorem asFields_eq_fast : asFields = asFieldsFast := by
+  funext e
+  unfold asFieldsFast
+  rw [fieldsLoop_eq]
+  cases asFields e <;> rfl
+
 def asTable (e : E) : Option {t : Fields × Fallback // e = table t.1 t.2} :=
   match e with
   | .obj a => do
@@ -130,7 +163,31 @@ def combine (a b : E) : Reply (.fn "Merge") (arr [a,b]) := do
     subst a b
     exact .merge⟩
 
+def enumerateKeys (a : E) : Reply (.fn "Keys") a := do
+  let some ⟨(xs,f),hx⟩ := asTable a | throw "Keys expects an object"
+  return ⟨keyArray xs, by
+    change a = table xs f at hx
+    subst a
+    exact .keys⟩
+
+def joinText (a : E) : Reply (.fn "Join") a :=
+  match h : joinStrings a with
+  | none => .error "Join expects [separator, array of strings]"
+  | some s => .ok ⟨.lit "str" s,.join h⟩
+
 deriving instance DecidableEq for K
+
+/-- Dispatch operations whose results are always data without callbacks. -/
+def dataPrimitive (name : String) (arg : E) : Reply (.fn name) arg :=
+  match name with
+  | "Keys" => enumerateKeys arg
+  | "Join" => joinText arg
+  | name =>
+    if h : tags name = .prim then
+      match eq : scalarEval name arg with
+      | .ok (k,v) => .ok ⟨.lit k v,.scalar h eq⟩
+      | .error msg => .error msg
+    else .error ("invalid argument to " ++ name)
 
 def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
   match op,a with
@@ -144,12 +201,7 @@ def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
     if h : callable v then .ok ⟨_, .partialFold h⟩ else .error "Fold expects a function or object"
   | "Filter", v =>
     if h : callable v then .ok ⟨_, .partialFilter h⟩ else .error "Filter expects a function or object"
-  | name,arg =>
-    if h : tags name = .prim then
-      match eq : scalarEval name arg with
-      | .ok (k,v) => .ok ⟨_,.scalar h eq⟩
-      | .error msg => .error msg
-    else .error ("invalid argument to " ++ name)
+  | name,arg => dataPrimitive name arg
 
 /-- A lambda consumes one tuple at a time. Tail recursion avoids building
     an application tree as deep as the input. -/
@@ -289,6 +341,62 @@ decreasing_by exact h
     original right-hand sides. Only the cache is needed at runtime. -/
 def save (σ : Defs) (x : String) (v : E) : Defs :=
   fun y => if x = y then v else σ y
+
+private def finishPrefix {source e : E} (ps : Prefix)
+    (inv : ∀ v, Run .eval e v → Run .eval source (rebuild ps v))
+    (r : Result e) : Result source := do
+  let ⟨v,h⟩ ← r
+  return ⟨rebuild ps v,inv _ h⟩
+
+/-- Keep evaluated fields in reverse order. Each field value starts a fresh
+    prefix, while the tail reuses this loop. The invariant is erased. -/
+private def evalLoop (e : E) (ok : CallsEnd e) (source : E) (ps : Prefix)
+    (inv : ∀ v, Run .eval e v → Run .eval source (rebuild ps v)) : Result source :=
+  match e with
+  | .cell (some k) a b => do
+    let ⟨x,r⟩ ← evalLoop a (ok.inv .car) a [] (fun _ h => h)
+    evalLoop b (ok.inv .cdr) source ((some k,x)::ps) (fun _ s => inv _ (.cell r s))
+  | t => finishPrefix ps inv (step t (fun c h => evalLoop c (ok.inv h) c [] (fun _ r => r)))
+termination_by (⟨e,ok⟩ : Frame)
+decreasing_by
+  · exact Calls.car
+  · exact Calls.cdr
+  · exact h
+
+private theorem evalLoop_eq (e : E) (ok : CallsEnd e) (source : E) (ps : Prefix)
+    (inv : ∀ v, Run .eval e v → Run .eval source (rebuild ps v)) :
+    evalLoop e ok source ps inv = finishPrefix ps inv (evaluate ⟨e,ok⟩) := by
+  induction ok generalizing source ps with
+  | intro e children ih =>
+    have ih0 (c : E) (h : Calls e c) : evalLoop c (children c h) c [] (fun _ r => r) =
+        evaluate ⟨c,children c h⟩ := by
+      rw [ih c h]
+      cases evaluate ⟨c,children c h⟩ <;> rfl
+    rw [evaluate,evalLoop.eq_def]
+    split
+    · rename_i k a b _
+      rw [ih0 a .car]
+      simp only [step,node]
+      cases evaluate ⟨a,children a .car⟩ with
+      | error => rfl
+      | ok x =>
+        obtain ⟨x,h⟩ := x
+        simp only [bind,Except.bind]
+        rw [ih b .cdr]
+        cases evaluate ⟨b,children b .cdr⟩ <;> rfl
+    · congr 2
+      funext c h
+      exact ih0 c h
+
+private def evaluateFast (frm : Frame) : Result frm.term :=
+  evalLoop frm.term frm.ok frm.term [] (fun _ h => h)
+
+@[csimp] theorem evaluate_eq_fast : evaluate = evaluateFast := by
+  funext frm
+  rw [evaluateFast,evalLoop_eq]
+  cases evaluate frm <;> rfl
+
+#print axioms evaluate_eq_fast
 
 inductive Exec : Defs → Bindings → E → E → Prop where
   | done : Run .eval (link σ t) v → Exec σ [] t v

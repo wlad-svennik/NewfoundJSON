@@ -24,6 +24,26 @@ def findLast (key : String) : Fields → Option E
   | [] => none
   | (k,v)::xs => (findLast key xs).or (if k = key then some v else none)
 
+/-- Keep only the latest match while scanning a long record. -/
+private def track (key : String) (best : Option E) : Fields → Option E
+  | [] => best
+  | (k,v)::xs => track key (if k = key then some v else best) xs
+
+private theorem track_eq (key best xs) :
+    track key best xs = (findLast key xs).or best := by
+  induction xs generalizing best with
+  | nil => rfl
+  | cons p xs ih =>
+    rcases p with ⟨k,v⟩
+    rw [track,ih,findLast]
+    split <;> cases findLast key xs <;> rfl
+
+private def findLastFast (key xs) := track key none xs
+@[csimp] private theorem findLast_eq_fast : findLast = findLastFast := by
+  funext key xs
+  rw [findLastFast,track_eq]
+  cases findLast key xs <;> rfl
+
 theorem find_mem {key xs v} (h : findLast key xs = some v) : (key,v) ∈ xs := by
   induction xs with
   | nil => cases h

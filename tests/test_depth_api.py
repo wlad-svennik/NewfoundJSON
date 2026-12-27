@@ -36,6 +36,19 @@ class DepthApiTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 nfj.evaluate(LOOP, max_depth=1)
 
+    def test_new_primitives_require_the_ordinary_evaluator(self):
+        for source, value in [('<Keys> {"name": 1}', ["name"]),
+                              ('<Join> ["-", ["a","b"]]', "a-b")]:
+            with self.subTest(source=source):
+                self.assertEqual(nfj.evaluate(source), value)
+                with self.assertRaises(nfj.Uncertified):
+                    nfj.infer_depth(source)
+                with self.assertRaises(nfj.Uncertified):
+                    nfj.evaluate(source, max_depth=1)
+        for name in ["Keys", "Join"]:
+            src = f"{name} := {{x:x}}; <{name}> 1"
+            self.assertEqual(nfj.evaluate(src, max_depth=1), 1)
+
     def test_inference_does_not_execute(self):
         self.assertEqual(nfj.infer_depth("1/0"), 0)
         for source in ["1/0", "{x:x}"]:

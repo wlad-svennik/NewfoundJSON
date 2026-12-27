@@ -82,11 +82,25 @@ The retained items form an ordered sublist. [Builtin.lean](Builtin.lean)
 proves that even retained higher-order values obey their original bound.
 The strictness witnesses below still separate the enlarged classes.
 
+## Keys and Join
+
+`<Join> [",", <Keys> INPUT]` has span 1. Even after a sequence of merges,
+`Keys` can emit only distinct explicit names from the input or the fixed
+source. A fallback adds no names. A string computed by `Join` can select a
+field but cannot create a new field name.
+
+The separator can itself be computed. For example, if `INPUT` is an array
+of $m$ one-byte strings, `<Join> [<Join> ["", INPUT], INPUT]` returns $m^2$
+bytes. The inner join produces an $m$-byte separator, and the outer join
+copies it into each of the $m-1$ gaps when $m>0$. The array length bound
+keeps this extra factor polynomial.
+
 ## Statement
 
 Write $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. Fix a checked program
-$P$ in [NewfoundJSON](../../README.md), including `Fold`, `Filter` and `{e}`. Vary its input,
-a finite JSON tree of size $n$. Count repeated copies separately.
+$P$ in [NewfoundJSON](../../README.md), including `Fold`, `Filter`,
+`{e}`, `Keys` and `Join`. Vary its input, a finite JSON tree of size $n$.
+Count repeated copies separately.
 
 **Upper bound.** For level span $H$ there is a polynomial $p_P$ such
 that the expanded result size and the number of evaluation events in
@@ -116,14 +130,44 @@ lower-span competitor. On all sufficiently long flat arrays of zeros,
 the witness exceeds **both** the output size and the work of every
 successful run of that competitor. The threshold can depend on the
 competitor. This separates the transformations even when the competing
-program uses a different algorithm. Whether every function computable
-within a given time bound is expressible is a separate question.
+program uses a different algorithm.
+
+**A limit at every span.** The span-1 expression
+`<Join> [<Join> ["", INPUT], INPUT]` returns a string of $m^2$ bytes on
+$m$ one-byte strings. Yet there is no program at any span that returns
+a flat array of $m^2$ zeros on every array of length $m$. On inputs of
+$m$ zeros the input size is linear in $m$, and the arity of a result is
+at most that size plus a program-dependent constant. The hierarchy therefore
+does not capture every polynomial-time transformation on JSON trees.
+
+## Why unrestricted array concatenation changes the bound
+
+Suppose a hypothetical `<Concat> [a,b]` appended two arrays. Starting
+from `[0]`, each iteration of the inner fold would double the length
+of a **flat** array. The outer fold could iterate over every new entry.
+
+```text
+<<Fold> {[$a,$i]: <Concat> [$a,$a]}> [[0],
+  <<Fold> {[$a,$i]: <Concat> [$a,$a]}> [[0], INPUT]]
+```
+
+For three inputs the first fold would give eight zeros and the second
+would give 256. In general the length would be $2^{2^m}$ at span 2,
+exceeding the single exponential allowed there on flat inputs of zeros.
+
+[ConcatBoundary.lean](ConcatBoundary.lean) checks the span of this
+hypothetical syntax, calculates the lengths using list append and left
+fold, and proves that no span-2 program in the actual language can return
+that flat result on every array. `Concat` has no evaluation rule in
+NewfoundJSON.
 
 ## What Lean checks
 
 | Result | Where to look |
 | --- | --- |
 | Data checks, level intervals and normalisation for `{e}` and `Filter` | [Promotion.lean](Promotion.lean), `promote_iff`, `promote_levels`, `filter_levels`, `promote_normalises` and `filter_normalises` |
+| Every key enumeration uses distinct names from the source and input | [KeyMerge.lean](KeyMerge.lean), [KeySupport.lean](KeySupport.lean), [Upper.lean](Upper.lean), `limit_execution` |
+| UTF-8 bounds for emitted keys and repeated separators | [Strings.lean](Strings.lean), `keys_cost` and `join_size` |
 | Selection preserves the logical bound and charges all predicates | [Builtin.lean](Builtin.lean), `sublist_val` and `partial_filter` |
 | Execution of block bindings in source order agrees with their translation into nested applications | [State.lean](State.lean), `store_iff` and `block_iff` |
 | Exact interval conditions for assignments, loops and their enclosing blocks | [Blocks.lean](Blocks.lean), `assignment_levels`, `for_levels` and `loop_in_block` |
@@ -132,6 +176,8 @@ within a given time bound is expressible is a separate question.
 | Fixed-program bounds, including a corollary for successful `Native.run` calls | [Hierarchy.lean](Hierarchy.lean), `span_upper` and `native_bound` |
 | Definition of the transformation classes and strictness for all natural spans | [Strict.lean](Strict.lean), `Defines` and `hierarchy` |
 | Each output literal costs at least one event in aggregate | [Work.lean](Work.lean), `leaves_le_events` |
+| Linear bound on output arity at every span and the quadratic counterexample | [Upper.lean](Upper.lean), `output_arity` and [ConcatBoundary.lean](ConcatBoundary.lean), `no_square` |
+| Span and length for hypothetical concatenation, and separation from the actual language | [ConcatBoundary.lean](ConcatBoundary.lean), `levels`, `flat_length` and `outside` |
 | Exactly one `Fold`, exact span, leaf count, work lower bound and eventual dominance | [Hierarchy.lean](Hierarchy.lean), `Witness.sharp` and `Witness.dominates` |
 
 The store equivalence starts with the block's list of bindings after
@@ -152,8 +198,9 @@ for data constructors, without validating literal spellings.
 nodes with UTF-8 lengths for literal tags, payloads and field names.
 Work counts rules in a successful [named derivation](../../native/Correspondence.lean),
 including eager definitions, calls and evaluation of map, filter and fold bodies.
-Scalar arithmetic, lookup and recursive merge each take one dispatch
-event. `native_bound` uses the executable soundness theorem with an
+Scalar arithmetic, lookup, recursive merge and `Join` each take one dispatch
+event. `Keys` takes one dispatch plus one event for each name emitted.
+`native_bound` uses the executable soundness theorem with an
 initial `INPUT` definition. Counting starts after binding the data.
 The existence of witness evaluations is proved in `Native.Exec`.
 The executable corollary goes from successful native runs to derivations.

@@ -6,7 +6,7 @@ seeing the data**. The checker takes a program and an input schema.
 Lean proves the work bound even on evaluation errors and the byte bound
 for every successful result.
 
-[Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [Tab syntax](native/TABS.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
+[Paper](paper/NewfoundJSON.pdf) · [Python API](newfoundjson/README.md) · [Native Lean interpreter](native/README.md) · [Tab syntax](native/TABS.md) · [14 transformations](research/output-size/WORK.md) · [Polynomial work](research/duplication-depth/) · [Level-span hierarchy](research/level-span/)
 
 ## How fast can a loop’s result grow?
 
@@ -100,7 +100,7 @@ The same input attains both work bounds. The [Lean proof](research/output-size/E
 covers success and evaluation errors. Work units count evaluator operations.
 CPU time, memory, parsing and rendering are outside the guarantee.
 
-[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Callback results](#callback-results) · [Filter](#filter) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
+[14 measured transformations](research/output-size/WORK.md) · [Tight byte bounds](research/output-size/DEMOS.md) · [Keys and Join](#keys-and-join) · [Callback results](#callback-results) · [Filter](#filter) · [Local updates](#local-updates) · [Fold](#fold) · [Native correspondence](research/output-size/NativeWork.lean)
 
 ## What happens when your backup fails?
 
@@ -377,6 +377,15 @@ plain local name.
 $f := {n: n + 1}; y := {<$f> 1}; [y, {<$f> y}]  -- [2, 3]
 ```
 
+If you need the same result at several depths, call the function once
+and bind the result to a low local. The single brace around the call
+balances its angle bracket. The local `y` can then appear at either depth.
+
+```text
+DISTRIBUTE := {$f: y := {<$f> 1}; {"a": {"b": y}, "c": y}}
+<DISTRIBUTE> {n: n + 1}  -- {"a": {"b": 2}, "c": 2}
+```
+
 The check happens at runtime. A function, an object with a fallback, or
 a container holding either causes an error. A plain JSON lookup table
 passes. The checker still rejects `{$x: {<$x> $x}}` because the two uses
@@ -537,6 +546,42 @@ for a loop that updates a function.
   [true] == [1]                    -- false
 ]
 ```
+
+## Keys and Join
+
+Which services are down? The [service report](examples/services.nfj)
+uses the names already present in the input.
+
+```text
+SERVICES := {"billing": "up", "search": "down", "files": "down"};
+names := <Keys> SERVICES;
+down := <<Filter> {name: <SERVICES> name == "down"}> names;
+<Join> [", ", down]
+```
+
+The result is `"search, files"`. An empty selection produces `""`.
+
+* `<Keys> object` returns each explicit field name once, in order of first
+  appearance. A fallback contributes no names and is never called. For
+  `{"b":1,"a":2,"b":3}` the names are `["b","a"]` and looking up `"b"`
+  returns `3`. Two objects can compare equal and list their keys in
+  different orders.
+* `<Join> [separator, strings]` inserts the separator between adjacent
+  strings. The separator and every array element must be strings.
+  An empty string is an ordinary element, so
+  `<Join> ["/", ["a","","b"]]` returns `"a//b"`.
+
+An earlier definition named `Keys` or `Join` takes precedence. Both
+operations use ordinary application. The [level-span proof](research/level-span/)
+covers both, including a computed separator.
+
+The [schema checker](research/output-size/README.md#enumerating-keys-and-joining-strings)
+can bound work and encoded output bytes for both operations. It can
+certify `<Join> ["/", <Keys> INPUT]` on a bounded data object. Closed
+records use the field order in the schema. For now it declines `Map`
+directly over a `Keys` result, objects with a callable fallback as input
+to `Keys`, and `Join` when the two argument positions are opaque.
+The separate duplication-depth checker declines both primitives.
 
 ## Filter
 
@@ -811,8 +856,20 @@ bash tests/check_wheel.sh dist/newfoundjson-0.4.0-*.whl
 | Output nodes | 2,000 | `max_output_nodes` | `--max-output` |
 | Evaluation depth | 128 | `max_eval_depth` | |
 | Integer bits | 128 | `max_int_bits` | |
+| Cumulative UTF-8 payload bytes returned by `Keys` and `Join` | 1,048,576 | `max_string_bytes` | |
 
-These limits do not cap string output length beyond node and byte bounds, total memory, or wall-clock time—use OS-level process limits for untrusted input.
+The byte budget counts the UTF-8 payloads produced by those two operations.
+JSON escaping and repeated use of the same value can make the printed result
+larger. Use OS-level limits for memory and elapsed time on untrusted input.
+
+## Checking the repository
+
+Run `bash tools/check-all.sh` with Lean 4.19.0, Python 3.10 or later and
+Node.js. The [GitHub workflow](.github/workflows/verify.yml) runs this
+command on pushes and pull requests. It checks the core, the native
+interpreter, the level hierarchy, both duplication-depth suites and the
+schema checker. Build logs checked into this repository record a particular
+run. Consult the workflow for the status of a specific commit.
 
 ## License and credit
 

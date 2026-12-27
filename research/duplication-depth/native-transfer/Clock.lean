@@ -118,7 +118,31 @@ def combine (a b : E) : Reply (.fn "Merge") (arr [a,b]) := do
     subst a b
     exact .merge⟩
 
+def enumerateKeys (a : E) : Reply (.fn "Keys") a := do
+  let some ⟨(xs,f),hx⟩ := asTable a | Count.error "Keys expects an object"
+  return ⟨keyArray xs, by
+    change a = table xs f at hx
+    subst a
+    exact .keys⟩
 
+def joinText (a : E) : Reply (.fn "Join") a :=
+  match h : joinStrings a with
+  | none => .error "Join expects [separator, array of strings]"
+  | some s => Count.add (List.replicate s.utf8ByteSize .nil) (.ok ⟨.lit "str" s,.join h⟩)
+
+
+
+/-- Dispatch operations whose results are always data without callbacks. -/
+def dataPrimitive (name : String) (arg : E) : Reply (.fn name) arg :=
+  match name with
+  | "Keys" => enumerateKeys arg
+  | "Join" => joinText arg
+  | name =>
+    if h : tags name = .prim then
+      match eq : scalarEval name arg with
+      | .ok (k,v) => .ok ⟨.lit k v,.scalar h eq⟩
+      | .error msg => .error msg
+    else .error ("invalid argument to " ++ name)
 
 def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
   match op,a with
@@ -132,12 +156,7 @@ def primitive (op : String) (a : E) (go : Next (.fn op) a) : Reply (.fn op) a :=
     if h : callable v then .ok ⟨_, .partialFold h⟩ else .error "Fold expects a function or object"
   | "Filter", v =>
     if h : callable v then .ok ⟨_, .partialFilter h⟩ else .error "Filter expects a function or object"
-  | name,arg =>
-    if h : tags name = .prim then
-      match eq : scalarEval name arg with
-      | .ok (k,v) => .ok ⟨_,.scalar h eq⟩
-      | .error msg => .error msg
-    else .error ("invalid argument to " ++ name)
+  | name,arg => dataPrimitive name arg
 
 /-- A lambda consumes one tuple at a time. Tail recursion avoids building
     an application tree as deep as the input. -/

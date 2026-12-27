@@ -119,14 +119,21 @@ def folded (go : Runner) (p : P) (e x : E) : R :=
     | none => fail "Fold expects [seed, array]"
   else fail "checked Fold requires JSON data"
 
-def primFee (op : String) (x : E) : Nat :=
-  if op = "Merge" then nodes x * nodes x else measure x
+/-- Pay for the whole argument and one copy of the quoted separator per
+    slot. This also covers malformed elements and an unused last separator. -/
+def separatorCharge : E → Nat
+  | .cell none sep (.cell none parts .nil) => slots parts * measure sep
+  | _ => 0
 
-/-- Use the native primitive implementation directly. The cost analyser
-    only admits strict scalar primitives and Merge on this path. -/
+def primFee (op : String) (x : E) : Nat :=
+  if op = "Merge" then nodes x * nodes x
+  else if op = "Join" then measure x + separatorCharge x
+  else measure x
+
+/-- Run strict primitives through their ordinary native implementation. -/
 def prim (op : String) (x : E) : R :=
   pay (primFee op x) <|
-    if op ∈ ["If","And","Or","Map","Fold","Filter"] then fail "unsupported primitive"
+    if op ∈ controlOps then fail "unsupported primitive"
     else match Native.primitive op x (fun _ _ => .error "unexpected callback") with
     | .ok v => give v.val
     | .error s => fail s

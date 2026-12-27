@@ -97,6 +97,9 @@ components are constructed as follows.
   provenance of their descendants is primitive recursive on codes.
   Rebuild record tables one level down where needed. Lazy primitives
   inspect their tags and evaluate only the required subterms.
+  `Keys` removes repeated names in the coded field list. `Join`
+  interleaves copies of the coded separator with the coded strings.
+  Both computations are primitive recursive and return pure data.
 * Application invokes the appropriate action. `Range` constructs codes
   by numerical recursion and its result is pure. For `Fold` at level
   $j+2$, store the action of the partial application at $j+1$.

@@ -1,7 +1,7 @@
 import Lexer
 namespace Native.Text
 open Bridge
-def builtins := ["Map","Fold","Filter","Merge","If","And","Or","Not","LT","GT","LE","GE"]
+def builtins := ["Map","Fold","Filter","Merge","Keys","Join","If","And","Or","Not","LT","GT","LE","GE"]
 def isVar (s : String) := localStart s.front && !["true","false","null"].contains s
 
 def dropNl : List String → List String
@@ -323,7 +323,7 @@ def reduce (t : String) (op : Op) (s : Stack) : Except String Stack :=
   | .builtin => .ok (.tm (.fn t)::s.1,s.2)
   | .value =>
     -- Honour earlier definitions of formerly available global names.
-    if (t == "Fold" || t == "Filter") && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::s.1,s.2)
+    if ["Fold","Filter","Keys","Join"].contains t && s.2.any (fun d => d.1 == t) then .ok (.tm (.g t)::s.1,s.2)
     else (literal t).map (fun x => (.tm x::s.1,s.2))
   | .binder =>
     if isVar t then .ok (.pat (.lo t)::s.1,s.2)
@@ -403,7 +403,7 @@ def plan (ts : List String) (task : Task) : Move task :=
     else
       let crest := peekNonNl 2 rest
       if t.front.isUpper && isGlobalAssign crest then
-        if builtins.contains t && t != "Fold" && t != "Filter" then .fail s!"invalid definition '{t}'"
+        if builtins.contains t && !["Fold","Filter","Keys","Join"].contains t then .fail s!"invalid definition '{t}'"
         else if crest.headD "" == "=" then .fail s!"expected ':=' after '{t}'"
         else .shift .name [.eat ":", .eat "=", .expr .stmt 1, .endDef, .act .defn, .top] (by decide)
       else .expand .beginBlock [.sequence .topLevel] (by decide)

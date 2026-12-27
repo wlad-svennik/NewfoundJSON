@@ -1,8 +1,8 @@
 import Work
 import Promotion
 
-/- Principal results for the language with Fold, Filter and {e}, measured on fixed
-   checked programs with an external data parameter INPUT. -/
+/- Principal results for fixed checked programs with an external data
+   parameter INPUT, including Fold, Filter, {e}, Keys and Join. -/
 namespace Hierarchy
 open Bridge LevelSpan
 
@@ -22,7 +22,7 @@ private theorem link_data {x} (p : pureJSON x = true) : link emptyDefs x = x := 
 /-- Instantiate the existing executable soundness result. The input
     literal is supplied as the leading definition. Its size varies and
     its internal levels are excluded from the span of the fixed source.
-    w counts rules of the named derivation after binding the input. -/
+    w counts named rules and emitted keys after binding the input. -/
 theorem native_bound {ds t} (sc : accepts known ds t = true) (rg : regular ds t) :
     ∃ p, Poly p ∧ ∀ {x v}, pureJSON x = true →
       Native.run (("INPUT",x)::ds) t = .ok v →
@@ -98,6 +98,10 @@ theorem dominates {k ds e} (sc : accepts known ds e = true) (rg : regular ds e)
 end Witness
 
 #print axioms counted
+#print axioms limit_execution
+#print axioms keys_cost
+#print axioms join_size
+#print axioms Paid.repeatGround
 #print axioms span_upper
 #print axioms native_bound
 #print axioms Witness.sharp

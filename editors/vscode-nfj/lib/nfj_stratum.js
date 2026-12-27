@@ -23,6 +23,8 @@ const BUILTINS = new Set([
   "Fold",
   "Filter",
   "Merge",
+  "Keys",
+  "Join",
   "If",
   "And",
   "Or",

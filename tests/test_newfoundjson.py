@@ -85,6 +85,96 @@ class CallbackAndFilterTests(unittest.TestCase):
             nj.run('<<Filter> {n:false}> [1,2,3,4,5]', budget=nj.Budget(max_steps=16))
 
 
+class KeysAndJoinTests(unittest.TestCase):
+    def test_explicit_keys_have_first_insertion_order(self):
+        self.assertEqual(render('<Keys> {}'), [])
+        self.assertEqual(render(r'<Keys> {"z":1, "":2, "a":3, "\u007a":4, "A":5}'),
+                         ["z", "", "a", "A"])
+        self.assertEqual(render('<Keys> ({"b":0,"a":1} <Merge> {"b":2,"c":3})'),
+                         ["b", "a", "c"])
+        # Explicit values are evaluated. The fallback is never called.
+        self.assertEqual(render('<Keys> {"x":Map, "y":{z:z}, k:1/0}'), ["x", "y"])
+        with self.assertRaisesRegex(nj.EvalErr, "division by zero"):
+            nj.run('<Keys> {"x":1/0, "x":1}')
+
+    def test_join_strict_strings(self):
+        self.assertEqual(render('<Join> ["-", []]'), "")
+        self.assertEqual(render('<Join> ["-", ["only"]]'), "only")
+        self.assertEqual(render('"|" <Join> ["","a",""]'), "|a|")
+        self.assertEqual(render('<Join> ["", ["α", "β", "🥝"]]'), "αβ🥝")
+        self.assertEqual(render(r'<Join> ["\u0000", ["a\n", "\t", "b"]]'), "a\n\0\t\0b")
+        self.assertEqual(render('if false (<Join> ["-", [null]]) else ("ok")'), "ok")
+
+    def test_calls_in_composition_and_higher_order_positions(self):
+        self.assertEqual(render('K := Keys; J := Join; <J> ["/", <K> {"d":0,"e":1}]'), "d/e")
+        self.assertEqual(render('ks := <<Map> Keys> [{"a": Map}, {"b": 2, k:k}]; ks'),
+                         [["a"], ["b"]])
+        self.assertEqual(render('js := <<Map> Join> [["-", ["a","b"]], ["/", []]]; js'),
+                         ["a-b", ""])
+        self.assertEqual(render('s := <<Fold> Join> [",", [["a","b"], ["x","y"]]]; s'), "xa,by")
+        self.assertEqual(render('<{$obj: names := <Keys> $obj; names}> {"a":Map}'), ["a"])
+        self.assertEqual(render('<{$pair: name := <Join> $pair; name}> ["-",["a","b"]]'), "a-b")
+
+    def test_wrong_shapes_fail_at_runtime(self):
+        for arg in ("[]", "true", "0", "null", '"a"', "{x:x}", "Map"):
+            with self.subTest(arg=arg), self.assertRaisesRegex(nj.EvalErr, "Keys"):
+                nj.run("<Keys> " + arg)
+        for arg in ('[]', '[""]', '["",[],1]', 'true', '{}', '["","x"]', '[1,[]]',
+                    '[null,[]]', '["-",[1]]', '["", ["a",false]]', '["", [null]]',
+                    '["", [Map]]', '["", [[]]]', '["", [{}]]'):
+            with self.subTest(arg=arg), self.assertRaisesRegex(nj.EvalErr, "Join"):
+                nj.run("<Join> " + arg)
+        for src in ('<Keys> []', '<Join> [0,[]]'):
+            self.assertIsNone(nj.run(src, check_only=True))
+
+    def test_globals_can_shadow_the_primitives(self):
+        self.assertEqual(render('Keys := <Keys> {"a":1, "b":2}; Join := <Join> ["/",Keys]; Join'),
+                         "a/b")
+        self.assertEqual(render('K := Keys; J := Join; Keys := {x:x+1}; Join := {x:x*2}; '
+                                '[<J> ["", <K> {"ok":1}], <Keys> 1, <Join> 5]'), ["ok", 2, 10])
+        for name in ("Keys", "Join"):
+            with self.subTest(name=name), self.assertRaises(nj.StratErr):
+                nj.run(f"{name} := 0; {name} := 1; {name}")
+
+    def test_check_purity_of_arguments_and_shadowed_names(self):
+        for src in ('x := Keys; x', 'x := Join; x', '<Keys> {"k": <{x:x}> Map}',
+                    '<Join> ["", [<{x:x}> Map]]', 'Keys := {x: Map}; k := <Keys> {}; k',
+                    'Join := {x: Map}; s := <Join> ["",[]]; s'):
+            with self.subTest(src=src), self.assertRaises(nj.PurityErr):
+                nj.run(src, check_only=True)
+
+    def test_open_calls_can_be_substituted(self):
+        for name in ("Keys", "Join"):
+            term = nj.App(nj.Var(name, is_global=True), nj.Var("arg"))
+            self.assertEqual(nj.eval_expr(term), term)
+
+    def test_budget_counts_nodes_and_traversal(self):
+        for src, limits, message in (
+            ('<Keys> {"a":1,"b":2}', {"max_steps": 6}, "step budget"),
+            ('<Keys> {"a":1,"b":2}', {"max_alloc_nodes": 5}, "allocation budget"),
+            ('<Keys> {"a":1,"b":2}', {"max_output_nodes": 2}, "output size"),
+            ('<Join> ["",["a","b"]]', {"max_steps": 8}, "step budget"),
+            ('<Join> ["",["a","b"]]', {"max_alloc_nodes": 6}, "allocation budget"),
+        ):
+            with self.subTest(src=src, limits=limits), self.assertRaisesRegex(nj.BudgetErr, message):
+                nj.run(src, sandbox=True, budget=nj.Budget(**limits))
+
+    def test_budget_counts_cumulative_utf8_payloads(self):
+        for src, size in (
+            ('<Keys> {"é":1,"雪":2,"é":3}', 5),
+            ('<Join> ["🥝", ["a", "", "b"]]', 10),
+            ('<Join> ["+", <Keys> {"a":1, "b":2}]', 5),
+            ('s := "x"; for n in [1,2,3,4] (s = <Join> ["", [s,s]]); s', 30),
+        ):
+            with self.subTest(src=src):
+                b = nj.Budget(max_string_bytes=size)
+                nj.run(src, sandbox=True, budget=b)
+                self.assertEqual(b.string_bytes, size)
+                with self.assertRaisesRegex(nj.BudgetErr, "string budget"):
+                    nj.run(src, sandbox=True, budget=nj.Budget(max_string_bytes=size - 1))
+        self.assertEqual(render('<Join> ["unused", []]', budget=nj.Budget(max_string_bytes=0)), "")
+
+
 class LexerAndParserTests(unittest.TestCase):
     def test_token_classes_and_positions(self):
         src = 'A = [x, $f, "a--b", true, null, 2e-1]; -- ignored\nA != -1'
@@ -111,6 +201,21 @@ class LexerAndParserTests(unittest.TestCase):
     def test_json_round_trip(self):
         src = r'{"data":[-3,2.5e-4,null,true,false,[],{}],"k\"y":"\u2603\n--"}'
         self.assertEqual(render(src), json.loads(src))
+
+    def test_unicode_surrogate_escapes(self):
+        self.assertEqual(render(r'<Keys> {"\ud83e\udd5d":0,"🥝":1,"\\ud800":2}'),
+                         ["🥝", r"\ud800"])
+        self.assertEqual(render(r'<Join> ["\ud83e\udd5d", ["a","b"]]'), "a🥝b")
+        for src in (r'<Keys> {"\ud800":0}', r'<Join> ["\udfff", []]',
+                    r'"\ud800\u0041"', r'<Join> ["", ["\ud800","\udc00"]]'):
+            for check in (False, True):
+                with self.subTest(src=src, check=check), self.assertRaisesRegex(
+                    nj.SyntaxErr, "unpaired Unicode surrogate"
+                ):
+                    nj.run(src, check_only=check)
+        for action in (nj.run, nj.format_nfj):
+            with self.assertRaisesRegex(nj.SyntaxErr, "unpaired Unicode surrogate"):
+                action('"\ud800"', budget=nj.Budget())
 
     def test_syntax_errors_use_language_exceptions(self):
         for src in ("@", "$Bad", "01", "[1,]", '{"a":1,}', r'"\q"', r'{"\q":1}',

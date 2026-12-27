@@ -166,5 +166,7 @@ theorem infer_sound {m schema ds t b input v}
 #print axioms fallback_ok
 #print axioms Overlay.nested_safe
 #print axioms Overlay.deep_ok
+#print axioms TextBounds.keys_fit
+#print axioms TextBounds.join_fit
 #print axioms infer_sound
 end Wire

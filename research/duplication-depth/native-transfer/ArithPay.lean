@@ -29,10 +29,10 @@ theorem scalarPay {o : String} {go : Next (.fn o) x} {j mark}
     (op : Bin o ∨ o = "neg") (hk : Depth.scalar w mark ∈ p) (pos : 0 < j)
     (le : W c w*j ≤ m) (fit : mark = 0 → Supports o x (chunk L*j)) :
     paid L c B m 0 (dispatch _ _ go) p := by
-  have no : o ≠ "If" ∧ o ≠ "And" ∧ o ≠ "Or" ∧ o ≠ "Merge" ∧ o ≠ "Map" ∧ o ≠ "Fold" ∧ o ≠ "Filter" := by
+  have no : o ≠ "If" ∧ o ≠ "And" ∧ o ≠ "Or" ∧ o ≠ "Merge" ∧ o ≠ "Map" ∧ o ≠ "Fold" ∧ o ≠ "Filter" ∧ o ≠ "Keys" ∧ o ≠ "Join" := by
     simp [Bin] at op
     rcases op with (rfl|rfl|rfl|rfl|rfl|rfl)|rfl <;> decide
-  rw [dispatch.eq_2,primitive.eq_8]
+  rw [dispatch.eq_2,primitive.eq_8,dataPrimitive.eq_3]
   · split
     · split
       · rename_i eq

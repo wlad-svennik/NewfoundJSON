@@ -1,0 +1,401 @@
+% Build twice with pdflatex. All examples use the binding convention of 0.4.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,microtype,booktabs,fancyvrb,upquote}
+\usepackage[left=29mm,right=29mm,top=28mm,bottom=26mm,headheight=15pt]{geometry}
+\usepackage{xcolor,fancyhdr,titlesec}
+\definecolor{ink}{HTML}{172B3C}
+\definecolor{teal}{HTML}{00685F}
+\usepackage[colorlinks=true,allcolors=teal,pdftitle={A strict hierarchy of JSON transformations by level span},pdfauthor={R. Gutin}]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{teal}NewfoundJSON}
+\fancyhead[R]{\small\sffamily\color{ink}R. Gutin}
+\fancyfoot[L]{\footnotesize\sffamily\color{ink}Level span and array arity}
+\fancyfoot[R]{\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.25pt}
+\titleformat{\section}{\sffamily\Large\bfseries\color{ink}}{\thesection}{.65em}{}
+\titlespacing*{\section}{0pt}{1.25ex}{1.1ex}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newcommand{\lead}[1]{\par\smallskip\noindent{\bfseries\color{teal}#1.}\enspace}
+\newcommand{\nf}[1]{\texttt{#1}}
+\newcommand{\cl}{\mathcal C}
+\newcommand{\Nat}{\mathbb N}
+\newcommand{\size}[1]{\lvert #1\rvert}
+\newcommand{\Fold}{\mathsf{Fold}}
+\newcommand{\Keys}{\mathsf{Keys}}
+\newcommand{\TextJoin}{\mathsf{Join}}
+\DefineVerbatimEnvironment{code}{Verbatim}{fontsize=\small,xleftmargin=1em,formatcom=\color{ink}}
+\setlength{\parindent}{1.25em}
+\setlength{\parskip}{2.6pt}
+\raggedbottom
+\begin{document}
+\thispagestyle{empty}
+\noindent{\color{teal}\sffamily\bfseries NewfoundJSON\hfill Research draft\enspace /\enspace December 2026}
+\par\vspace{12pt}
+{\noindent\sffamily\bfseries\huge\color{ink}A strict hierarchy of JSON\\[3pt]transformations by level span\par}
+\vspace{8pt}
+\noindent{\large R. Gutin}
+\par\vspace{10pt}
+\noindent\textbf{Abstract.}
+A loop that copies its accumulator twice can return a binary tree with
+$2^m$ leaves after $m$ iterations. If the accumulator is a function, the same
+loop can instead double the number of applications of the tree constructor.
+We measure this distinction by the range of relative levels in a program.
+For each fixed, checked NewfoundJSON program of span $H$, the expanded
+result size and the number of evaluation events on successful runs are
+bounded by a tower of $\max(0,H-1)$ exponentials over a polynomial in
+the input size. The induced classes of transformations form a strict
+hierarchy. The proof in Lean admits enumeration of explicit field names
+and joining strings with a computed separator. A program of span one
+can return a string of $m^2$ bytes from $m$ one-byte strings. No span
+suffices to produce a flat array of $m^2$ zeros on all inputs of length $m$.
+
+\section{What can one fold do?}
+Let \nf{INPUT} be an array of $m$ zeros. In the following program the
+accumulator starts at zero. Each step replaces it by a pair of copies.
+\begin{code}
+<<Fold> {[$a,i]: [$a,$a]}> [0, INPUT]
+\end{code}
+For two input elements the result is \nf{[[0,0],[0,0]]}. Now keep a function in
+the accumulator and compose it with itself at each step.
+\begin{code}
+DUP := {$x: [$x,$x]}
+TWICE := {$f: {$x: <$f> <$f> $x}}
+F := <<Fold> {[$f,i]: <TWICE> $f}> [DUP, INPUT]
+<F> 0
+\end{code}
+After two steps \nf{F} invokes \nf{DUP} four times, giving sixteen leaves.
+In general $F_m=\mathrm{DUP}^{\,2^m}$, so the result has $2^{2^m}$ leaves.
+Both programs contain a single fold. Their respective level spans are
+two and three.
+
+The separation below applies to every implementation at the lower
+span. A different algorithm at span two still cannot produce the second
+family of trees for all $m$. The reason involves both the levels of
+functions and the lengths of the arrays over which they iterate.
+\newpage
+\section{Programs and relative levels}
+A program consists of a finite sequence of eager definitions followed
+by an expression. Every definition sees only the preceding definitions.
+The external parameter \nf{INPUT} denotes finite data. Values include
+arrays, objects, functions and partially applied primitives. Application
+\verb|<f> x| associates to the right. An object acts by lookup, with an
+optional function to handle a missing key. The last explicit occurrence
+of a key determines its value.
+
+\lead{Relative typing}
+Assign an arbitrary integer to the root. If an application is at level
+$j$, its function is at $j+1$ and its argument at $j$. A function at
+$j+1$ binds its parameters at $j$ and has body at $j$. An object's
+fields are likewise one level below the object. Arrays preserve levels.
+These are the relative typing rules of Holmes~\cite{holmes} on the pure
+function fragment.
+
+Each high parameter, written with a dollar sign, must occur at its
+binding level. In \verb|{$f: {$x: <$f> <$f> $x}}| the two uses of
+\verb|$f| lie one level above the use of \verb|$x|, as their binders do.
+In \verb|{$f: <$f> $f}| the uses disagree. A low parameter can occur at
+several levels because binding it requires a recursively data-only value.
+In particular a function or an object with a fallback cannot pass this
+guard. An earlier global definition can be shifted as a whole at each use.
+
+\lead{Span}
+Include every node of the expanded expression, including applications
+introduced by the parser. If $I(t)$ is the interval of visited levels
+relative to zero, with $\sqcup$ denoting interval hull, then
+\[
+ I(f\,a)=[0,0]\sqcup(1+I(f))\sqcup I(a),\qquad
+ I(\lambda x.b)=[0,0]\sqcup(-1+I(b)).
+\]
+The span of one root is the difference of its endpoints. The program
+span is the maximum over the result and all eager definitions. Caching
+the two endpoints of each definition gives the same answer as expanding
+it at every use. The data supplied for \nf{INPUT} contribute to input
+size and have no effect on the span of the fixed program.
+
+\lead{Surface forms}
+A block binds a name with \verb|:=|. An update with \verb|=| passes a new
+value to the rest of the block. A loop translates to a left fold over
+the tuple of updated locals. At level $j$ its step is at $j+1$ and the
+fold primitive at $j+2$. The step body is back at $j$. Thus loops can
+nest without increasing the span. In the optional layout syntax, leading
+tabs give the column of a relative level and spaces provide ordinary
+indentation. The proof of the hierarchy takes the named syntax tree as
+its starting point.
+\newpage
+\section{The arity invariant}
+Two measures of an array matter. Its \emph{arity} counts the entries at
+its root. Its \emph{size} counts the whole expanded tree, including repeated
+copies. Size also charges UTF-8 bytes for literal tags, payloads and
+field names, and counts syntax inside closures. Write $n$ for the input
+size and $P$ for the fixed source.
+
+\begin{lemma}[Bounded arity]
+There is a constant $c_P$ such that every array traversed by an
+iterator or returned as data in a successful evaluation on input of
+size $n$ has length at most $M=n+c_P$.
+\end{lemma}
+\begin{proof}
+Choose $c_P$ large enough for the fixed spines in the source, the pairs
+used by folds and the field labels of the program. Substitution replaces
+entries of an array and preserves its spine. A literal fixes its number
+of entries. A map keeps this number, a filter can only decrease it, and a
+fold passes the accumulator and an item to the step as a pair. Lookup
+returns an existing field or calls a fallback. Merging two objects may
+increase their number of fields, but the operation on colliding arrays
+selects the right value.
+
+The remaining case is $\Keys$. Consider the set of field labels written
+in the source or present anywhere in the input. Substitution, linking
+and evaluation preserve membership of every explicit label in this set.
+For a merge, each write either updates a previous label or copies a label
+from one of the two operands. The same argument applies recursively at
+collisions. A computed string can select an existing field, but field
+construction requires a literal name. Hence an enumeration, which returns
+each explicit label once, has length at most the size of the set. This
+is at most the number of source label occurrences plus $n$.
+\end{proof}
+
+\lead{A computed separator}
+For $k$ strings $s_i$ and separator $d$, the UTF-8 payload length of a
+successful $\TextJoin$ is exactly
+\[
+ \sum_{i=1}^k \size{s_i}_{\rm bytes}
+       +\max(0,k-1)\size{d}_{\rm bytes}.
+\]
+The separator can be as long as the data. For example,
+\begin{code}
+<Join> [<Join> ["", INPUT], INPUT]
+\end{code}
+has span one and returns $m^2$ bytes on $m$ one-byte strings. The repeated copies of $d$ therefore
+matter. The lemma bounds their number by $M$. In the size convention
+above, a bound for the entire result literal is $(M+1)\size{a}+4$,
+where $a$ is the argument pair. This factor can be paid by polynomially
+many additions to the cost expression.
+
+\lead{A transformation outside every span}
+Consider the function returning a flat array of one zero per ordered
+pair of input positions. On an array of $m$ zeros, $n=am+1$ for a
+fixed constant $a$. Its output would have arity $m^2$, greater than
+$am+1+c_P$ for large $m$. The lemma rules this out at \emph{every}
+span. This is an elementary quadratic-time transformation. The
+obstruction is the shape of the output.
+\newpage
+\section{An elementary upper bound}
+Let $E_0(x)=x$ and $E_{i+1}(x)=2^{E_i(x)}$. An event is one rule in a
+successful named evaluation, with one extra event per key emitted by
+$\Keys$. In particular the account includes the calls made by a fold,
+the predicate calls of a filter and the evaluation of eager definitions.
+Scalar arithmetic and a complete recursive merge each cost one dispatch.
+Elapsed time and the cost of printing are separate quantities.
+
+\begin{theorem}[Span bound]\label{th:upper}
+Fix a scope-checked, stratified program $P$ with regular syntax and span
+$H$. There is a polynomial $p_P$ such that, for any pure data input of
+size $n$ and any successful evaluation with result $v$ and event count $w$,
+\[
+   \max(\size v,w) \le E_{\max(0,H-1)}(p_P(n)).
+\]
+\end{theorem}
+\noindent
+Regularity requires a fixed source spine for each array and field list,
+with a possible final fallback. It also excludes internal reference nodes
+from the source. These hypotheses prevent a hand-built syntax tree from
+inserting an arbitrary expression as the tail of an array.
+
+\lead{Proof outline}
+Shift each expanded root to have minimum level zero. Interpret a value
+at level $i$ by a majorant in $D_i$, where
+\[
+ D_0=\Nat,\quad D_{i+1}=D_i\to D_i,\quad
+ q_0(a)=a,\quad q_{i+1}(F)=q_i(F(0_i)).
+\]
+Here $0_i$ is the constant zero at rank $i$ and addition is pointwise.
+The number $q_i(a)$ bounds the size of a value and pays for its
+evaluation. A function with majorant $F$ acting on an argument bounded by
+$a$ must produce a result bounded by $F(a)$ and spend at most $q_i(F(a))$
+events on the call. Fields are read one rank down. Bounds on data can be
+reintroduced at any rank by constant lifting. This accounts for low
+parameters. Application pays separately for $F(a)$, $F(0_i)$ and the
+operands, so arbitrary endofunctions suffice.
+
+The key induction constructs an additive, simply typed expression for
+the bound. Charge an application with child weights $a,b$ the weight
+$(a+1)(b+1)$ when the callee has top rank $H$, and $a+b+1$ otherwise.
+An iterator at level $i+2$ repeats a step at $i+1$. Binding its preceding
+state once makes each of the $M$ repetitions cost only additive weight.
+Thus the expression has polynomial weight for fixed $P$. The top rank
+can be eliminated by substitution within its multiplicative allowance.
+Each remaining rank costs at most one exponential, since reweighting an
+additive expression of weight $s$ costs at most $2^s$. Ground evaluation
+is bounded by the remaining weight. This gives the stated exponent
+count. For $H=0$ use the same estimate as for $H=1$.\hfill$\square$
+\newpage
+\section{Strictness and the role of flat arrays}
+Let $\cl_H$ consist of the transformations from finite arrays of pure
+data to pure data defined by a single checked, regular program of span
+at most $H$. The program must return the prescribed result on every
+such input.
+
+\begin{theorem}[Strictness]\label{th:strict}
+For every $H\geq 0$, $\cl_H\subsetneq\cl_{H+1}$. For each $H\geq 2$
+there is a span-$H$ witness containing exactly one fold and returning
+$E_{H-1}(m)$ zero leaves on each input array of length $m$.
+\end{theorem}
+\begin{proof}
+At span zero an application is impossible. Induction over the definitions
+shows that if the result is a literal, its value cannot depend on which
+array was supplied. At span one, \nf{INPUT == []} distinguishes the empty
+array from a singleton.
+
+For the higher levels write $d(x)=[x,x]$ and $S(f)=f\circ f$. Iterating
+$d$ on zero $m$ times gives $2^m$ leaves. Iterating $S$ on $d$ instead
+gives $S^m(d)=d^{2^m}$, so applying this function to zero gives
+$2^{2^m}$ leaves. Repeating the same construction one rank higher gives
+$(S^m(S))(d)(0)$. Here $S^m(S)$ means that the seed and the step are
+copies of $S$ at successive levels. The identity
+$S^m(f)=f^{2^m}$ proves by induction that each additional rank adds
+one exponential. Unfolding the level rules gives exactly span $H$.
+\[
+\begin{array}{c|rrr}
+  H & m=0 & m=1 & m=2 \\ \hline
+  2 & 1 & 2 & 4 \\
+  3 & 2 & 4 & 16 \\
+  4 & 4 & 16 & 65\,536
+\end{array}
+\]
+On arrays of $m$ zeros the input size is affine in $m$. Every result
+with $L$ literal leaves has size at least $L$. Since $E_{i+1}(m)$
+eventually dominates $E_i(p(m))$ for every polynomial $p$, Theorem~\ref{th:upper}
+excludes every program of smaller span. Inclusion follows by relaxing
+the span constraint.
+\end{proof}
+
+\lead{A counterexample to adding array concatenation}
+Suppose an ordinary primitive could append two arrays. Start with
+$[0]$ and replace $a$ by $a\mathbin{+\!+}a$ for each input item.
+Repeat this fold with a fresh seed $[0]$, using the first result as the
+iteration array. Both folds fit at span two. The flat lengths are $2^m$
+and $2^{2^m}$. The latter exceeds the span-two bound. The tree
+constructor $[a,a]$ always has two immediate entries, however large
+$a$ becomes. This is why the first example in Section~1 cannot be
+used as the iteration array in the same argument.
+\newpage
+\section{Mechanisation and scope}
+The development uses Lean 4.19.0. Three interfaces separate the
+qualitative and quantitative claims.
+
+\lead{Termination}
+The core erases payloads and uses de Bruijn indices. A reducibility
+argument establishes strong normalisation for a relation that permits
+reductions even under abstractions. The erasure of $\Keys$ may produce
+arbitrary closed data, reducible at every level. The erasure of $\TextJoin$
+returns an atom. A simulation connects successful named evaluation to
+this relation. A terminating computation may still fail, for example
+when a string operation receives a function.
+
+\lead{Complexity}
+The cost relation records named evaluation rules. Erasing event counts
+gives exactly the corresponding successful executions. A second relation
+imposes the arity bound on key enumeration. The field-label invariant
+transports an ordinary derivation to this relation with its result and
+event count unchanged. This matters because assuming a width bound
+without that transport would give only a conditional result. The
+formalisation proves the span bound, strictness and the impossibility of
+the quadratic flat array. It also proves the two-fold length calculation
+of Section~5 using list
+append and establishes that no current span-two program defines that
+flat output family. There is no executable array-concatenation primitive.
+
+\lead{Specific resource limits}
+The tower bound gives no useful byte quota for most individual
+programs. A separate schema analysis applies to a fragment. For example,
+in the stock export supplied with the implementation, retrieving the
+warehouse table once outside a loop changes the work estimate for $m$
+rows from $18m^2+103m+27$ to $95m+39$. At $m=120$ these are $271{,}587$
+and $11{,}439$ units with the same $13{,}440$-byte output bound. These
+numbers use the schema checker's cost model. They are distinct from the
+event count of Theorem~\ref{th:upper}.
+
+For a smaller example, let \nf{INPUT} contain up to three strings,
+each taking at most eight bytes including JSON quotes and escapes.
+The compact array needs at most 30 bytes, including brackets and
+separators. For \verb|<Join> ["/", INPUT]| the checker adds three
+copies of the quoted separator width. This gives a conservative
+39-byte limit. The proof uses the identity
+$Q(st)+2=Q(s)+Q(t)$ for the encoded width $Q$ of a quoted string.
+
+\lead{Related work}
+Holmes~\cite{holmes} studies relative typing in a calculus motivated by
+New Foundations. Beckmann~\cite{beckmann} bounds reduction lengths in
+typed lambda calculus as both term length and type order vary.
+Hillebrand and Kanellakis~\cite{hk} characterise complexity classes
+through bounded-order lambda encodings. Baillot and Mazza~\cite{bm} use
+levels for proof nets. Here the program is fixed, the input is an
+ordinary data tree and a single source interval controls the height
+of the bound. The quadratic example in Section~3 precludes a
+characterisation by running time alone for this direct representation
+of data.
+\newpage
+\section{Reproducing the results}
+The \href{https://github.com/wlad-svennik/NewfoundJSON}{NewfoundJSON repository}
+contains the interpreter and proofs. Use the checkout containing this
+paper. From its root the following commands check the core, rebuild
+the hierarchy and exercise the example of Section~3.
+\begin{code}
+bash lean/check.sh
+bash research/level-span/verify.sh
+python3 research/level-span/test_span.py
+python3 NewfoundJSON.py -e 'INPUT := ["a","b","c"]
+<Join> [<Join> ["", INPUT], INPUT]'
+\end{code}
+The last command returns \nf{"aabcbabcc"}, a nine-byte payload. The
+surrounding JSON quotes take two further bytes. Run
+\nf{bash tools/check-all.sh} for the full set of checks. The hierarchy
+build uses the Lean kernel with trust level zero and reports the axioms
+used by its main results.
+
+\lead{Guide to the formal statements}
+The following files are in \nf{research/level-span/}. The named
+operational semantics and the exact UTF-8 identity for joining strings
+are in \nf{native/Correspondence.lean}. For the separate proofs about
+the number of bytes after JSON escaping, see
+\nf{research/output-size/KeyJoin.lean}.
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+File & Selected Lean declarations \\
+\midrule
+\nf{Span.lean} & \nf{exact\_bounds}, \nf{program\_eq} \\
+\nf{KeySupport.lean} & \nf{limit\_trace} \\
+\nf{Strings.lean} & \nf{keys\_cost}, \nf{join\_size} \\
+\nf{Ranks.lean} & \nf{B.lower}, \nf{Lin.weight}, \nf{B.bound} \\
+\nf{Upper.lean} & \nf{limit\_execution}, \nf{output\_arity}, \nf{upper} \\
+\nf{Hierarchy.lean} & \nf{span\_upper}, \nf{native\_bound}, \nf{Witness.sharp} \\
+\nf{Strict.lean} & \nf{hierarchy} \\
+\nf{ConcatBoundary.lean} & \nf{flat\_length}, \nf{outside}, \nf{no\_square} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{4pt}
+\bibitem{holmes} M. Randall Holmes.
+\href{https://doi.org/10.1007/BFb0014056}{Untyped $\lambda$-calculus with relative typing}.
+In \emph{Typed Lambda Calculi and Applications}, LNCS 902, pp.~235--248, 1995.
+\bibitem{beckmann} Arnold Beckmann.
+\href{https://doi.org/10.2307/2695106}{Exact bounds for lengths of reductions in typed $\lambda$-calculus}.
+\emph{Journal of Symbolic Logic} 66(3), 1277--1285, 2001.
+\bibitem{hk} Gerd G. Hillebrand and Paris C. Kanellakis.
+\href{https://doi.org/10.1109/LICS.1996.561337}{On the expressive power of simply typed and let-polymorphic lambda calculi}.
+In \emph{LICS}, pp.~253--263, 1996.
+\bibitem{bm} Patrick Baillot and Damiano Mazza.
+\href{https://doi.org/10.1016/j.tcs.2009.09.015}{Linear logic by levels and bounded time complexity}.
+\emph{Theoretical Computer Science} 411(2), 470--503, 2010.
+\end{thebibliography}
+\endgroup
+\end{document}

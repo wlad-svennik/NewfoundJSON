@@ -11,6 +11,127 @@ open NewfoundJSON NewfoundJSON.Language
 
 def arr (xs : List E) := xs.foldr (E.cell none) E.nil
 
+/-- Keep the first occurrence of each explicit key. The fallback is never called. -/
+private def freshKeys (seen : Std.HashSet String) : List String → List String
+  | [] => []
+  | x::xs => if x ∈ seen then freshKeys seen xs else x :: freshKeys (seen.insert x) xs
+
+private theorem fresh_spec (xs : List String) (seen : Std.HashSet String) :
+    (freshKeys seen xs).Sublist xs ∧ (freshKeys seen xs).Nodup ∧
+    ∀ k, k ∈ freshKeys seen xs ↔ k ∈ xs ∧ k ∉ seen := by
+  induction xs generalizing seen with
+  | nil => simp [freshKeys]
+  | cons x xs ih =>
+    rw [freshKeys]
+    split
+    · rename_i hx
+      obtain ⟨sub,nd,mem⟩ := ih seen
+      refine ⟨.cons _ sub,nd,fun k => ?_⟩
+      rw [mem,List.mem_cons]
+      by_cases e : k = x
+      · subst k; simp [hx]
+      · simp [e]
+    · rename_i hx
+      obtain ⟨sub,nd,mem⟩ := ih (seen.insert x)
+      refine ⟨.cons₂ _ sub,List.nodup_cons.mpr ⟨by simp [mem],nd⟩,fun k => ?_⟩
+      by_cases e : k = x
+      · subst k; simp [hx]
+      · simp [mem,Std.HashSet.mem_insert,e,Ne.symm e]
+
+/-- Compile the specification to a tail-recursive scan, including the
+    case where all the names are distinct. -/
+private def collectKeys (seen : Std.HashSet String) (rev : List String) : List String → List String
+  | [] => rev.reverse
+  | x::xs =>
+    if x ∈ seen then collectKeys seen rev xs
+    else collectKeys (seen.insert x) (x::rev) xs
+
+private theorem collectKeys_eq (seen rev xs) :
+    collectKeys seen rev xs = rev.reverse ++ freshKeys seen xs := by
+  induction xs generalizing seen rev with
+  | nil => simp [collectKeys,freshKeys]
+  | cons x xs ih =>
+    rw [collectKeys,freshKeys]
+    split <;> simp [ih]
+
+private def keysFast (s xs) := collectKeys s [] xs
+
+@[csimp] private theorem keysFast_eq : freshKeys = keysFast := by
+  funext s xs
+  exact (collectKeys_eq s [] xs).symm
+
+def keyNames (xs : Fields) := freshKeys ∅ (xs.map Prod.fst)
+def keyArray (xs : Fields) := arr ((keyNames xs).map (E.lit "str"))
+
+theorem keyNames_sublist (xs : Fields) : (keyNames xs).Sublist (xs.map Prod.fst) :=
+  (fresh_spec _ _).1
+theorem keyNames_nodup (xs : Fields) : (keyNames xs).Nodup := (fresh_spec _ _).2.1
+theorem mem_keyNames {xs : Fields} {k} : k ∈ keyNames xs ↔ k ∈ xs.map Prod.fst := by
+  simp [keyNames,(fresh_spec (xs.map Prod.fst) ∅).2.2]
+
+theorem keyArray_pure (xs : Fields) : pureJSON (keyArray xs) = true := by
+  unfold keyArray
+  induction keyNames xs with
+  | nil => rfl
+  | cons _ _ ih => exact Bool.and_eq_true_iff.mpr ⟨rfl,ih⟩
+
+/-- No coercion or flattening. Only insert separators between strings.
+    The accumulator makes the scan tail-recursive on the array spine. -/
+def joinLoop (sep acc : String) : E → Option String
+  | .nil => some acc
+  | .cell none (.lit "str" x) xs => joinLoop sep (acc ++ sep ++ x) xs
+  | _ => none
+
+def joinStrings : E → Option String
+  | .cell none (.lit "str" sep) (.cell none xs .nil) =>
+    match xs with
+    | .nil => some ""
+    | .cell none (.lit "str" x) rest => joinLoop sep x rest
+    | _ => none
+  | _ => none
+
+private theorem utf8_append (x y : String) :
+    (x ++ y).utf8ByteSize = x.utf8ByteSize + y.utf8ByteSize := by
+  obtain ⟨xs⟩ := x
+  obtain ⟨ys⟩ := y
+  change String.utf8ByteSize.go (xs++ys) = String.utf8ByteSize.go xs + String.utf8ByteSize.go ys
+  induction xs with
+  | nil => simp [String.utf8ByteSize.go]
+  | cons x xs ih => simp only [List.cons_append,String.utf8ByteSize.go,ih]; omega
+
+private theorem joinLoop_spec {sep acc xs s} (h : joinLoop sep acc xs = some s) :
+    ∃ ss : List String, xs = arr (ss.map (E.lit "str")) ∧
+      s.utf8ByteSize = acc.utf8ByteSize + (ss.map String.utf8ByteSize).sum +
+        ss.length * sep.utf8ByteSize := by
+  induction xs generalizing acc <;> unfold joinLoop at h <;> try contradiction
+  case nil => cases h; exact ⟨[],rfl,by simp⟩
+  case cell ih =>
+    split at h <;> try contradiction
+    rename_i x tail eq
+    cases eq
+    obtain ⟨ss,rfl,hs⟩ := ih h
+    refine ⟨x::ss,rfl,?_⟩
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul, utf8_append] at *
+    omega
+
+theorem joinStrings_exact {a s} (h : joinStrings a = some s) :
+    ∃ (sep : String) (ss : List String), a = arr [.lit "str" sep,arr (ss.map (E.lit "str"))] ∧
+      s.utf8ByteSize = (ss.map String.utf8ByteSize).sum + (ss.length - 1) * sep.utf8ByteSize := by
+  unfold joinStrings at h
+  split at h <;> try contradiction
+  rename_i sep xs
+  split at h <;> try contradiction
+  · cases h; exact ⟨sep,[],rfl,by simp; rfl⟩
+  · rename_i x rest
+    obtain ⟨ss,rfl,hs⟩ := joinLoop_spec h
+    exact ⟨sep,x::ss,rfl,by simpa using hs⟩
+
+theorem joinStrings_bound {a s} (h : joinStrings a = some s) :
+    ∃ (sep : String) (ss : List String), a = arr [.lit "str" sep,arr (ss.map (E.lit "str"))] ∧
+      s.utf8ByteSize ≤ (ss.map String.utf8ByteSize).sum + ss.length * sep.utf8ByteSize := by
+  obtain ⟨sep,ss,e,r⟩ := joinStrings_exact h
+  exact ⟨sep,ss,e,by rw [r]; exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.sub_le ..)) _⟩
+
 /-- Build the finite left-associated expression in a single spine traversal. -/
 def foldExpr (f a : E) : List E → E
   | [] => a
@@ -105,6 +226,8 @@ inductive Run : Phase → E → E → Prop where
       Run call (.ap (.fn "If") (arr [c,t,e])) r
   | branchF : Run eval c (boolLit false) → Run eval e r →
       Run call (.ap (.fn "If") (arr [c,t,e])) r
+  | keys : Run call (.ap (.fn "Keys") (table xs fb)) (keyArray xs)
+  | join : joinStrings a = some s → Run call (.ap (.fn "Join") a) (.lit "str" s)
   | scalar : tags op = .prim → scalarEval op a = .ok (k,v) → Run call (.ap (.fn op) a) (.lit k v)
   | short : op ∈ ["And","Or"] → flag = (op == "Or") → Run eval a (boolLit flag) →
       Run call (.ap (.fn op) (arr [a,b])) (boolLit flag)
@@ -216,6 +339,8 @@ theorem forward {phase e v} (run : Run phase e v) (ρ : Env) :
   | fallback _ m _ ih => exact .trans (.one (miss_step m _ _ _)) ih
   | branchT _ _ _ ih => exact .trans (.one .yes) ih
   | branchF _ _ _ ih => exact .trans (.one .no) ih
+  | keys => exact .one (.keys (pure_data (keyArray_pure _) _))
+  | join _ => exact .one .scalar
   | scalar h _ =>
     simp only [erase,h]
     exact .one .scalar

@@ -49,7 +49,7 @@ def encode(t, defs, scope=()):
             return defs[t.name]
         if t.name not in nj.BUILTINS:
             raise ValueError("unbound global " + t.name)
-        tag = {"If": "pick", "Merge": "merge", "Map": "map", "Fold": "fold", "Filter": "filter"}.get(t.name, "prim")
+        tag = {"If": "pick", "Merge": "merge", "Keys": "keys", "Map": "map", "Fold": "fold", "Filter": "filter"}.get(t.name, "prim")
         return f"(con .{tag})"
     if isinstance(t, nj.Lit):
         return "(con .atom)"

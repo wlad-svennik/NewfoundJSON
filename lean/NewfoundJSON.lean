@@ -40,6 +40,7 @@ inductive K where
   | filter -- curried Filter
   | fold   -- curried left fold
   | prim   -- scalar-valued primitive
+  | keys   -- field names are erased, result is closed data
   | pick   -- choose from the argument, e.g. If
   | merge
 
@@ -321,6 +322,7 @@ inductive Step : Tm → Tm → Prop where
   | snd : Step (pair x y) y
   | lookup : Step (app (obj x) k) x
   | scalar : Step (app (con .prim) a) (con .atom)
+  | keys : Data z → Step (app (con .keys) a) z
   | pick : Step (app (con .pick) a) a
   | curryFold : Step (app (con .fold) f) (folder f)
   | fold : Step (app (folder f) (Language.array [a,Language.array xs])) (foldTerm f a xs)
@@ -346,6 +348,7 @@ theorem Step.subst {t u} (h : Step t u) (σ) : Step (sub σ t) (sub σ u) := by
   | snd => exact .snd
   | lookup => exact .lookup
   | scalar => exact .scalar
+  | keys h => rw [h.sub_eq]; exact .keys h
   | pick => exact .pick
   | curryFold => exact .curryFold
   | fold =>
@@ -627,6 +630,7 @@ theorem red_con (c n) : Red n (con c) := by
       | left r => cases r
       | right r => exact ia _ r (ha.next r)
       | scalar => exact red_atom _
+      | keys h => exact h.red _
       | pick => exact ha
       | curryMap | curryFilter => exact red_mapper ha
       | curryFold => exact red_folder ha
@@ -898,6 +902,7 @@ inductive Reduce : Tm → Tm → Prop where
   | miss : Matches p a xs →
       Reduce (app (pair (obj (array vs)) (lam p b)) a) (inst b xs)
   | scalar : Reduce (app (con .prim) a) (con .atom)
+  | keys : Data z → Reduce (app (con .keys) a) z
   | yes : Reduce (app (con .pick) (array [c, t, e])) t
   | no : Reduce (app (con .pick) (array [c, t, e])) e
   | fold : Reduce (app (app (con .fold) f) (array [a,array xs])) (foldTerm f a xs)
@@ -920,6 +925,7 @@ theorem simulate {x y} (r : Reduce x y) : Path x y := by
     exact Relation.TransGen.trans (.tail (.single (.left .fst)) .lookup) (field_path h)
   | miss h => exact .tail (.single (.left .snd)) (.beta h)
   | scalar => exact .single .scalar
+  | keys h => exact .single (.keys h)
   | yes => exact .tail (.tail (.single .pick) .snd) .fst
   | no => exact .tail (.tail (.tail (.single .pick) .snd) .snd) .fst
   | fold => exact .tail (.single (.left .curryFold)) .fold

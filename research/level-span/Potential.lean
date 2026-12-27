@@ -64,7 +64,7 @@ structure Pack (m s : Nat) (P : E → Prop) (e : E) : Prop where
   info : P e
 
 def Acts (m j : Nat) (P : D j → E → Prop) (F : D (j+1)) (e : E) : Prop :=
-  ∀ {x v w} (a : D j), Pack m (read j a) (P a) x → T call (.ap e x) v w →
+  ∀ {x v w} (a : D j), Pack m (read j a) (P a) x → Limited m call (.ap e x) v w →
     Pack m (read j (F a)) (P (F a)) v ∧ w ≤ read j (F a)
 
 def Info (m : Nat) : (i : Nat) → D i → E → Prop
@@ -153,7 +153,7 @@ theorem from_data {s} (p : pureJSON v = true) (w : Narrow m v) (z : sz v ≤ s) 
   ⟨by simpa using z,w,pure_val p,pure_info p i s⟩
 
 def Result (m i : Nat) (a : D i) (e : E) :=
-  ∀ {v w}, T eval e v w → V m i a v ∧ w ≤ read i a
+  ∀ {v w}, Limited m eval e v w → V m i a v ∧ w ≤ read i a
 
 /-- Keep the component estimates for a syntactic argument of a lazy call. -/
 def Parts (P : E → Prop) : E → Prop
@@ -214,14 +214,14 @@ def invoke (j) (f : D (j+1)) (a : D j) :=
 
 theorem acts_on {f x v w} {F : D (i+1)}
     (q : Acts m i (Info m i) F f) (r : V m i a x)
-    (t : T call (.ap f x) v w) :
+    (t : Limited m call (.ap f x) v w) :
     V m i (invoke i F a) v ∧ w ≤ read i (invoke i F a) := by
   obtain ⟨u,l⟩ := q a r t
   have p : Below i (F a) (invoke i F a) := (Below.left ..).trans (raise ..)
   exact ⟨grow u p,Nat.le_trans l p.read_le⟩
 
 theorem invoke_ok {f x v w} {F : D (i+1)} (q : V m (i+1) F f) (r : V m i a x)
-    (t : T call (.ap f x) v w) :
+    (t : Limited m call (.ap f x) v w) :
     V m i (invoke i F a) v ∧ w ≤ read i (invoke i F a) := by
   have action := q.info; rw [Info] at action
   cases t with
@@ -245,11 +245,13 @@ theorem invoke_ok {f x v w} {F : D (i+1)} (q : V m (i+1) F f) (r : V m i a x)
   | fold v => rw [Walk] at action; exact acts_on action r (.fold v)
   | map v => rw [Walk] at action; exact acts_on action r (.map v)
   | merge => rw [Walk] at action; exact acts_on action r .merge
+  | keys l => rw [Walk] at action; exact acts_on action r (.keys l)
+  | join h => rw [Walk] at action; exact acts_on action r (.join h)
 
 /-- Use component bounds directly when a lazy branch avoids evaluating
     the entire argument. -/
 theorem lazy_ok {op x v w} (l : op ∈ ["If","And","Or"])
-    (p : Parts (Result m i a) x) (t : T call (.ap (.fn op) x) v w) :
+    (p : Parts (Result m i a) x) (t : Limited m call (.ap (.fn op) x) v w) :
     V m i a v ∧ w ≤ read i a + read i a + 1 := by
   cases t with
   | scalar u s =>
@@ -281,6 +283,6 @@ theorem lazy_ok {op x v w} (l : op ∈ ["If","And","Or"])
     have b := (parts_root p.2.1 c).2
     have d := parts_root p.2.2.2.1 r
     exact ⟨d.1,Nat.succ_le_succ (Nat.add_le_add b d.2)⟩
-  | partialMap | partialFilter | partialFold | merge => simp at l
+  | partialMap | partialFilter | partialFold | merge | keys | join => simp at l
 
 end Hierarchy

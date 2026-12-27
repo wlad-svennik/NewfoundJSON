@@ -58,6 +58,15 @@ if it cannot find a certificate, including for the loop above with the
 update changed to `a=a*a`. Certification can succeed for a program that
 later raises `EvaluationError`, such as `1/0`.
 
+The depth checker currently declines `Keys` and `Join`. Use ordinary
+`nfj.evaluate` for these primitives, or the [schema
+checker](../research/output-size/README.md#enumerating-keys-and-joining-strings)
+to bound both work and output bytes on supported inputs.
+
+```python
+assert nfj.evaluate('<Join> ["/", <Keys> {"b":1,"a":2,"b":3}]') == "b/a"
+```
+
 The installed command supports source files and inline expressions.
 
 ```sh

@@ -89,6 +89,7 @@ theorem logicPay {o} {go : Next (.fn o) (arr [x,y])}
     · exact literal k (by decide) (fun _ => by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) false)
     · exact literal k (by decide) (fun _ => by rw [Nat.mul_one];exact boolean (b:=chunk L) (by omega) true)
 
+set_option maxHeartbeats 650000 in
 theorem lazyPay {o} {go : Next (.fn o) x} {q}
     (ck : Checks L.prog c) (ih : NextOK L c B go)
     (hop : o ∈ ["If","And","Or"]) (hk : f.k = cat o)
@@ -113,23 +114,27 @@ theorem lazyPay {o} {go : Next (.fn o) x} {q}
     change f.k = K.test at hk
     simp only [Depth.audit,hk,decide_eq_true_eq] at ok
     exact weaken (logicPay (by simp) ih ((link a k).2 _ ok) (by omega) r) (by omega) (by omega)
-  · contradiction
-  · contradiction
-  · contradiction
-  · contradiction
-  · split
-    · rename_i tag
-      simp only [List.mem_cons,List.not_mem_nil,or_false] at hop
-      rcases hop with rfl|rfl|rfl <;> try contradiction
-      all_goals
-        split
-        · rename_i eq
-          obtain ⟨xs,rfl⟩ := ax
-          obtain ⟨a,k,_⟩ := jobArr v
-          have ok := Depth.checked ck (link a k).1
-          change f.k = K.test at hk
-          simp only [Depth.audit,hk,decide_eq_true_eq] at ok
-          exact weaken (Carry.ok (testResult ((link a k).2 _ ok) (by simp [Builtin]) eq)) (by omega) (Nat.le_refl _)
-        · exact fail
-    · exact fail
+  · exact ((by decide : "Merge" ∉ ["If","And","Or"]) hop).elim
+  · exact ((by decide : "Map" ∉ ["If","And","Or"]) hop).elim
+  · exact ((by decide : "Fold" ∉ ["If","And","Or"]) hop).elim
+  · exact ((by decide : "Filter" ∉ ["If","And","Or"]) hop).elim
+  · unfold dataPrimitive
+    split
+    · exact ((by decide : "Keys" ∉ ["If","And","Or"]) hop).elim
+    · exact ((by decide : "Join" ∉ ["If","And","Or"]) hop).elim
+    · split
+      · rename_i tag
+        simp only [List.mem_cons,List.not_mem_nil,or_false] at hop
+        rcases hop with rfl|rfl|rfl <;> try contradiction
+        all_goals
+          split
+          · rename_i eq
+            obtain ⟨xs,rfl⟩ := ax
+            obtain ⟨a,k,_⟩ := jobArr v
+            have ok := Depth.checked ck (link a k).1
+            change f.k = K.test at hk
+            simp only [Depth.audit,hk,decide_eq_true_eq] at ok
+            exact weaken (Carry.ok (testResult ((link a k).2 _ ok) (by simp [Builtin]) eq)) (by omega) (Nat.le_refl _)
+          · exact fail
+      · exact fail
 end Carry

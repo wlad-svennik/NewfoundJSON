@@ -43,6 +43,18 @@ class PythonApiTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "closed"):
             plan.run([])
 
+    def test_key_lists_in_map_and_join(self):
+        rows = {"type": "array", "maxItems": 4, "items": {"x-maxEncodedBytes": 128}}
+        src = '<Join> [",", <<Map> {x: <Join> ["|", <Keys> x]}> INPUT]'
+        with nfj.compile(src, rows) as plan:
+            with self.assertRaises(nfj.EvaluationError):
+                plan.run([3])
+            for xs in ([], [{}], [{"x": 1, "z": 2}, {"y": 0}], [{"💡": 1, "λ": 0}] * 4):
+                r = plan.measure(xs)
+                self.assertEqual(r.value, ",".join("|".join(row) for row in xs))
+                self.assertLessEqual(r.work, plan.bounds.work)
+                self.assertLessEqual(r.output_bytes, plan.bounds.output_bytes)
+
     def test_size_only_and_refusals(self):
         src = "<If> [{z: z}, 1, 2]"
         self.assertEqual(nfj.check_size(src, INT), 1)

@@ -23,6 +23,7 @@ theorem combinePay (ck : Checks L.prog c) (ok : Depth.mergeCall c f a)
     · exact fail
   · exact fail
 
+set_option maxHeartbeats 650000 in
 theorem primPay {o} {go : Next (.fn o) x}
     (ck : Checks L.prog c) (ih : NextOK L c B go)
     (dem : (f,a) ∈ c.calls) (builtin : Builtin o) (hk : f.k = cat o)
@@ -62,16 +63,20 @@ theorem primPay {o} {go : Next (.fn o) x}
     split
     · exact ok ⟨_,audit.1,V.pack (.predicate rfl audit.2.1 ⟨_,audit.2.2,v⟩)⟩
     · exact fail
-  · split
-    · rename_i h
-      have ht : f.k = K.test := by
-        rw [hk]
-        unfold tags at h;split at h <;> try contradiction
-        unfold cat; split <;> try contradiction
-        rfl
-      simp only [Depth.audit,ht,decide_eq_true_eq] at audit
-      split
-      · exact weaken (ok (testResult (a:=x) audit builtin (by assumption))) (by omega) (Nat.le_refl _)
+  · unfold dataPrimitive
+    split
+    · exact False.elim ((by decide : ¬ Builtin "Keys") builtin)
+    · exact False.elim ((by decide : ¬ Builtin "Join") builtin)
+    · split
+      · rename_i h
+        have ht : f.k = K.test := by
+          rw [hk]
+          unfold tags at h;split at h <;> try contradiction
+          unfold cat; split <;> try contradiction
+          rfl
+        simp only [Depth.audit,ht,decide_eq_true_eq] at audit
+        split
+        · exact weaken (ok (testResult (a:=x) audit builtin (by assumption))) (by omega) (Nat.le_refl _)
+        · exact fail
       · exact fail
-    · exact fail
 end Carry

@@ -102,11 +102,22 @@ theorem plain_ok {go s t g x out} (runs : Runs go) (h : Fits s g) (p : Fits t x)
   exact enough.relabel fun r => .data (project_ok h p ok (dispatch_hit runs r))
 
 def fee (op : String) (s : S) : B :=
-  if op = "Merge" then .times (volume s) (volume s) else width s
+  if op = "Merge" then .times (volume s) (volume s)
+  else if op = "Join" then
+    .plus (width s) (match pairArgs s with
+      | some p => .times (slotBound p.2) (width p.1)
+      | none => .num 0)
+  else width s
 
-theorem fee_ok {op : String} {s x} (h : Fits s x) : primFee op x ≤ (fee op s).val := by
+theorem fee_ok {op : String} {s x out} (h : Fits s x) (ok : primitive op s = some out) :
+    primFee op x ≤ (fee op s).val := by
   unfold primFee fee; split
   · exact Nat.mul_le_mul (volume_ok h) (volume_ok h)
+  split
+  · subst op
+    obtain ⟨p,sep,parts,e,rfl,ha,hb,_⟩ := join_args h ok
+    rw [e]
+    exact Nat.add_le_add (bounds h false false) (Nat.mul_le_mul (slot_ok hb) (bounds ha false false))
   · exact bounds h false false
 
 theorem prim_ok {go s x op out} (runs : Runs go) (h : Fits s x)
@@ -118,7 +129,7 @@ theorem prim_ok {go s x op out} (runs : Runs go) (h : Fits s x)
     have ns : op ≠ "Filter" := by intro e; subst op; cases ok
     rw [show dispatch go (.fn op) x = prim op x by simp [dispatch,ne,nf,ns]]
     unfold prim
-    refine charge (n:=0) (fee_ok h) ?_
+    refine charge (n:=0) (fee_ok h ok) ?_
     split
     · exact err
     split

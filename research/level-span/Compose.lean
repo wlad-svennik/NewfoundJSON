@@ -9,7 +9,7 @@ def consB (i) (k : Option String) (a b : D i) :=
   bump i (plus i a b) (keyLen k + 1)
 
 theorem cons_ready (l : Ready m i a x) (r : Ready m i b y)
-    (len : ∀ {v w}, T eval y v w → ar (.cell k x v) ≤ m) :
+    (len : ∀ {v w}, Limited m eval y v w → ar (.cell k x v) ≤ m) :
     Ready m i (consB i k a b) (.cell k x y) := by
   have u : Below i a (consB i k a b) := (Below.left ..).trans (raise ..)
   have z : Below i b (consB i k a b) := (Below.right ..).trans (raise ..)
@@ -62,11 +62,11 @@ theorem ar_arr (xs : List E) : ar (arr xs) = xs.length := by
     change ar (arr r) + 1 = _
     rw [ih];rfl
 
-theorem ar_eval {xs : List E} {v w} (t : T eval (arr xs) v w) : ar v = xs.length := by
+theorem ar_eval {cap} {xs : List E} {v w} (t : Counted cap eval (arr xs) v w) : ar v = xs.length := by
   induction xs generalizing v w with
-  | nil => change T _ .nil _ _ at t; cases t; rfl
+  | nil => change Counted cap _ .nil _ _ at t; cases t; rfl
   | cons x xs ih =>
-    change T _ (.cell none x (arr xs)) _ _ at t
+    change Counted cap _ (.cell none x (arr xs)) _ _ at t
     cases t with
     | cell _ r => rw [ar,ih r]; rfl
 

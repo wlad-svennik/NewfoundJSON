@@ -11,6 +11,16 @@ A failed evaluation pays for its prefix through the failing operation. The theor
 
 [Carry.Work.primitive_transfer](PolynomialWork.lean) goes further. For each fixed depth, Lean constructs a single polynomial in parsed program size that bounds [the work of the individual algorithms](PRIMITIVES.md). These include binary arithmetic, decimal conversion, substitution, merging, sorting and dictionary operations. The compiled interpreter keeps its existing runtime primitives. [Carry.Work.degree_bound](DegreeWork.lean) gives a combined upper bound of $K_d(p+1)^{89+36d}$ for evaluation and rendering, with $p$ the parsed size. The exponent is deliberately loose.
 
+### Scope of certification
+
+The ordinary evaluator accepts `Keys` and `Join`. The duplication-depth
+checker excludes these two primitives from its [supported operations](Shape.lean).
+A loop can double a string at each step without increasing the number of
+nodes. The instrumented evaluator records one extra tick per UTF-8 byte
+emitted by a successful `Join` so the general token-width lemma also
+covers executions outside the certified fragment. Certified runs never
+incur that charge.
+
 ## Run it
 
 The [Python package](../../../newfoundjson/README.md#certify-a-self-contained-program)

@@ -49,6 +49,7 @@ abbrev nilEnv : Env := fun _ => .con .atom
 def tags : String → K
   | "If" => .pick
   | "Merge" => .merge
+  | "Keys" => .keys
   | "Map" => .map
   | "Filter" => .filter
   | "Fold" => .fold

@@ -1,0 +1,4 @@
+SERVICES := {"billing": "up", "search": "down", "files": "down"};
+names := <Keys> SERVICES;
+down := <<Filter> {name: <SERVICES> name == "down"}> names;
+<Join> [", ", down]

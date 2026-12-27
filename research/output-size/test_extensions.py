@@ -73,6 +73,62 @@ class ExtensionTests(unittest.TestCase):
         self.outputs('<{"first": 12, "second": "abc"}> <If> [INPUT, "first", "second"]',
                      {"type": "boolean"}, [True, False], 5)
 
+    def test_keys_contract(self):
+        src = '<Keys> INPUT'
+        props = record(z=INT, a=TEXT)
+        # The host normalizes closed records into schema order.
+        self.assertEqual(self.outputs(src, props, [{"a":"x", "z":1}]), [["z", "a"]])
+        values = [{}, {'"':1, '💡':[], '\n':0}]
+        self.assertEqual(self.outputs(src, OPAQUE, values, 512), [list(v) for v in values])
+        program = '<Join> ["|", <Keys> {"z":INPUT, "a":0, "z":1}]'
+        self.assertEqual(self.outputs(program, INT, [0]), ["z|a"])
+        report, out = check(program, INT, inputs=[0], work=True)
+        self.assertEqual(out, [b'"z|a"'])
+        self.assertLessEqual(report["actualWork"][0], report["workBound"])
+
+    def test_join_contract(self):
+        strings = {"type":"array", "maxItems":3,
+                   "items":{"type":"string", "x-maxEncodedBytes":8}}
+        src = '<Join> ["/", INPUT]'
+        inputs = [[], ["one"], ["a", "b"], ["123456"] * 3]
+        self.assertEqual(self.outputs(src, strings, inputs, 39), ["/".join(x) for x in inputs])
+        report, out = check(src, strings, 39, inputs, work_limit=68)
+        self.assertEqual([decode(p) for p in out], ["/".join(x) for x in inputs])
+        self.assertEqual(report["workBound"], 68)
+        self.assertEqual(report["actualWork"], [19, 31, 41, 68])
+        for size, work in ((38, 68), (39, 67)):
+            low, out = check(src, strings, size, inputs, work_limit=work)
+            self.assertEqual((low["admitted"], low["actualWork"], out), (False, [], []))
+
+    def test_repeated_and_escaped_separators(self):
+        # Generic binary arithmetic cannot pay for the repeated separator.
+        src = 'J := Join; <J> [INPUT, ["", "", "", ""]]'
+        inputs = ["", "x" * 30, '💡\n"\\']
+        self.assertEqual(self.outputs(src, TEXT, inputs, 144), [x * 3 for x in inputs])
+        src = '<Join> [INPUT, ["💡", "a", "λ"]]'
+        report, out = check(src, TEXT, inputs=inputs, work=True)
+        for x, raw, work in zip(inputs, out, report["actualWork"], strict=True):
+            self.assertEqual(decode(raw), x.join(["💡", "a", "λ"]))
+            self.assertLessEqual(len(raw), report["bound"])
+            self.assertLessEqual(work, report["workBound"])
+            compare_native(src, TEXT, x, raw)
+
+    def test_keys_and_join_errors(self):
+        # Valid bounds still allow a type error. The meter charges failed calls.
+        for src, msg in (('<Keys> [INPUT]', "Keys expects"),
+                         ('<Join> ["", [INPUT, 1]]', "Join expects"),
+                         ('<Join> [false, []]', "Join expects")):
+            with self.subTest(src=src), self.assertRaisesRegex(ValueError, msg + ".*work units"):
+                check(src, TEXT, inputs=["a"], work=True)
+        # Join needs a pair, Keys needs plain data and Map needs an array shape.
+        for src in ('<Join> INPUT', '<Keys> {"x": INPUT, k:k}', '<<Map> {x:x}> <Keys> INPUT'):
+            for work in (False, True):
+                with self.subTest(src=src, work=work), self.assertRaisesRegex(ValueError, "uncertified"):
+                    check(src, OPAQUE, work=work)
+        for name in ("Keys", "Join"):
+            src = f"{name} := {{x:x}}; <{name}> INPUT"
+            self.assertEqual(check(src, TEXT, inputs=["a"], work=True)[1], [b'"a"'])
+
     def test_merge_order_and_projection(self):
         src = ('A := {"a":{"lost": 1}, "a":{"x":0}, "z": 4}; '
                'B := {"a":{"c":1}, "a":{"d":3}}; A <Merge> B')

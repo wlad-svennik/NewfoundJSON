@@ -74,24 +74,37 @@ theorem replay_merge {xs ys f g} :
     Hit (prim "Merge" (arr [table xs f,table ys g]))
       (deepMerge (depth (fields ys)) xs ys f g) := by
   unfold prim; apply paid
-  simp only [show "Merge" ∉ ["If","And","Or","Map","Fold","Filter"] by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
+  simp only [show "Merge" ∉ controlOps by decide,if_false,arr,List.foldr_cons,List.foldr_nil,Native.primitive,Native.combine,read_table]; rfl
 
-theorem replay_scalar {op x k v} (ne : op ∉ ["If","And","Or","Map","Fold","Filter"])
+theorem replay_keys {xs fb} : Hit (prim "Keys" (table xs fb)) (keyArray xs) := by
+  unfold prim; apply paid
+  simp [controlOps,Native.primitive,Native.dataPrimitive,Native.enumerateKeys,read_table,Hit,give]; rfl
+
+theorem replay_join {a s} (h : joinStrings a = some s) :
+    Hit (prim "Join" a) (.lit "str" s) := by
+  unfold prim; apply paid
+  simp [controlOps,Native.primitive,Native.dataPrimitive,Native.joinText,Hit,give]
+  split <;> rename_i eq <;> split at eq <;> try contradiction
+  all_goals rename_i ev; rw [h] at ev; cases ev <;> cases eq <;> rfl
+
+theorem replay_scalar {op x k v} (ne : op ∉ controlOps)
     (tag : tags op = .prim) (p : scalarEval op x = .ok (k,v)) :
     Hit (prim op x) (.lit k v) := by
   have neq : op ≠ "Merge" := by intro e; subst op; cases tag
-  simp at ne
+  simp [controlOps] at ne
   obtain ⟨a,b,c,d,f,g⟩ := ne
+  have keys : op ≠ "Keys" := by intro e; subst op; cases tag
+  have join : op ≠ "Join" := by intro e; subst op; exact no_scalar_join p
   unfold prim; split
-  · simp [a,b,c,d,f,g] at *
+  · simp [controlOps,a,b,c,d,f,g,keys,join] at *
   apply paid
-  simp [Native.primitive,a,b,c,d,f,g,neq,tag,p,Hit,give]
+  simp [Native.primitive,Native.dataPrimitive,a,b,c,d,f,g,keys,join,neq,tag,p,Hit,give]
   split <;> rename_i eq <;> split at eq <;> try contradiction
   all_goals rename_i ev; rw [p] at ev; cases ev <;> cases eq <;> rfl
 
 theorem replay_prim {go s z op x v} (ok : primitive op s = some z)
     (r : Run .call (.ap (.fn op) x) v) : Hit (dispatch go (.fn op) x) v := by
-  have ne : op ∉ ["If","And","Or","Map","Fold","Filter"] := by
+  have ne : op ∉ controlOps := by
     intro bad; simp [primitive,bad] at ok
   rw [show dispatch go (.fn op) x = prim op x by
     have : op ≠ "Map" := by intro e; subst op; cases ok
@@ -103,6 +116,8 @@ theorem replay_prim {go s z op x v} (ok : primitive op s = some z)
   case lookup => unfold table at e; split at e <;> contradiction
   case scalar tag r => cases e; exact replay_scalar ne tag r
   case merge => cases e; exact replay_merge
+  case keys => cases e; exact replay_keys
+  case join h => cases e; exact replay_join h
   case short h _ _ | both h _ _ _ =>
     cases e; simp at h; rcases h with rfl|rfl <;> cases ok
   all_goals cases e; cases ok

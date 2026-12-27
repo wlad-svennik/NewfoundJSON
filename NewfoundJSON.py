@@ -36,6 +36,8 @@ NewfoundJSON: A JSON expression language inspired by NF + AxCount.
 - Bare primitive operators: ==, !=, +, -, *, /, unary -.
 - Prefix application associates to the right: <f> <g> x means <f> (<g> x).
 - Infix calls a <f> b pass [a, b] to f.
+- <Keys> obj lists distinct explicit keys in insertion order.
+- <Join> [separator, strings] joins an array of strings.
 - Local bindings and updates: (sum := 0; for x in xs (sum = sum + x); sum).
 """
 from __future__ import annotations
@@ -115,9 +117,11 @@ class Budget:
     max_output_nodes: int = 2_000
     max_eval_depth: int = 128
     max_int_bits: int = 128
+    max_string_bytes: int = field(default=1_048_576, kw_only=True)
 
     steps: int = 0
     alloc_nodes: int = 0
+    string_bytes: int = 0
 
     def tick(self, n: int = 1) -> None:
         self.steps += n
@@ -132,6 +136,30 @@ class Budget:
     def check_int(self, val: int | float) -> None:
         if isinstance(val, int) and not isinstance(val, bool) and val.bit_length() > self.max_int_bits:
             raise BudgetErr(f"integer bit-width exceeded ({self.max_int_bits} bits)")
+
+    def charge_string(self, s: str, copies: int = 1) -> None:
+        """Count cumulative Keys/Join payloads before allocating a joined string."""
+        if copies <= 0:
+            return
+        # Count UTF-8 bytes without allocating an encoded copy of a long key.
+        size = len(s) if s.isascii() else sum(
+            1 + (c >= 0x80) + (c >= 0x800) + (c >= 0x10000) for c in map(ord, s)
+        )
+        self.string_bytes += copies * size
+        if self.string_bytes > self.max_string_bytes:
+            raise BudgetErr(f"string budget exceeded ({self.max_string_bytes} UTF-8 bytes)")
+
+
+def _check_input_size(src: str, budget: Budget | None) -> None:
+    if budget is None:
+        return
+    limit = budget.max_input_bytes
+    try:
+        too_large = len(src) > limit or len(src.encode("utf-8")) > limit
+    except UnicodeEncodeError as exc:
+        raise SyntaxErr(f"pos {exc.start}: unpaired Unicode surrogate in source") from exc
+    if too_large:
+        raise SandboxErr(f"input size limit exceeded ({limit} bytes)")
 
 
 def lex(src: str, max_tokens: int | None = None) -> list[Token]:
@@ -339,7 +367,8 @@ def precheck_tokens(
 
 CMP_GLOBALS = {"LT", "GT", "LE", "GE"}
 LOW_INFIX_GLOBALS = CMP_GLOBALS | {"And", "Or"}
-BUILTINS = {"If", "And", "Or", "Not", "Map", "Fold", "Filter", "Merge"} | CMP_GLOBALS
+SHADOWABLE_BUILTINS = {"Fold", "Filter", "Keys", "Join"}
+BUILTINS = {"If", "And", "Or", "Not", "Map", "Merge"} | CMP_GLOBALS | SHADOWABLE_BUILTINS
 EXPR_START_KINDS = {
     "(", "[", "{", "<", "STRING", "NUM", "BOOL", "NULL", "UPPER", "LOWER", "STRAT",
 }
@@ -446,6 +475,10 @@ class Parser:
             value = json.loads(tok.text)
         except ValueError as exc:
             raise SyntaxErr(f"pos {tok.pos}: invalid JSON literal ({exc})") from exc
+        # json.loads combines valid escaped pairs but leaves lone surrogates
+        # in the result. Native strings contain only Unicode scalar values.
+        if isinstance(value, str) and not value.isascii() and re.search(r"[\ud800-\udfff]", value):
+            raise SyntaxErr(f"pos {tok.pos}: unpaired Unicode surrogate in string")
         if isinstance(value, float) and not math.isfinite(value):
             raise SyntaxErr(f"pos {tok.pos}: number out of range")
         if self.budget and tok.kind == "NUM":
@@ -495,7 +528,7 @@ class Parser:
             or self.peek(1).kind == "="
         ):
             name_tok = self.eat("UPPER")
-            if name_tok.text in BUILTINS and name_tok.text not in {"Fold", "Filter"}:
+            if name_tok.text in BUILTINS and name_tok.text not in SHADOWABLE_BUILTINS:
                 raise SyntaxErr(f"pos {name_tok.pos}: cannot redefine built-in '{name_tok.text}'")
             if self.peek().kind == "=":
                 raise SyntaxErr(f"pos {self.peek().pos}: expected ':=' after '{name_tok.text}'")
@@ -513,7 +546,7 @@ class Parser:
                 tok = self.peek()
                 raise SyntaxErr(f"pos {tok.pos}: expected ';' or newline, got {tok.kind!r} ({tok.text!r})")
             name = name_tok.text
-            if name in {"Fold", "Filter"}:
+            if name in SHADOWABLE_BUILTINS:
                 self.shadowed.add(name)
                 name += "#global"
             defs.append((name, rhs, tuple(self.tokens[start:end])))
@@ -1137,6 +1170,10 @@ class _PurityChecker:
         raise TypeError(e)
 
     def call(self, fn: Expr, arg: Expr, fn_pure: bool, *, mapped: bool) -> bool:
+        # Successful calls return data even if the argument contains functions.
+        # This also covers aliases and use as a Map callback.
+        if isinstance(fn, Var) and fn.is_global and fn.name in {"Keys", "Join"}:
+            return True
         if isinstance(fn, Lam):
             pat = fn.pat
         elif isinstance(fn, Obj) and fn.fallback is not None:
@@ -1546,6 +1583,40 @@ def eval_expr(
                 return eval_expr(subst(fn.body, bindings, budget), genv, budget, _depth + 1)
             return _stuck_call(fn, arg, "argument does not match parameter pattern")
 
+        if isinstance(fn, Var) and fn.is_global and fn.name == "Keys":
+            if not isinstance(arg, Obj):
+                return _stuck_call(fn, arg, "Keys expects an object")
+            if budget is not None:
+                budget.tick(len(arg.pairs))
+                budget.alloc()
+            keys: dict[str, Lit] = {}
+            for key, _ in arg.pairs:
+                if key not in keys:
+                    if budget is not None:
+                        budget.alloc()
+                        budget.charge_string(key)
+                    keys[key] = Lit(key)
+            return Array(tuple(keys.values()))
+
+        if isinstance(fn, Var) and fn.is_global and fn.name == "Join":
+            if not (isinstance(arg, Array) and len(arg.items) == 2
+                    and isinstance(arg.items[0], Lit) and isinstance(arg.items[0].val, str)
+                    and isinstance(arg.items[1], Array)):
+                return _stuck_call(fn, arg, "Join expects [string separator, array of strings]")
+            sep, items = arg.items
+            if budget is not None:
+                budget.tick(len(items.items))
+                budget.alloc()
+                budget.charge_string(sep.val, len(items.items) - 1)
+            parts: list[str] = []
+            for item in items.items:
+                if not (isinstance(item, Lit) and isinstance(item.val, str)):
+                    return _stuck_call(fn, arg, "Join expects an array of strings")
+                if budget is not None:
+                    budget.charge_string(item.val)
+                parts.append(item.val)
+            return Lit(sep.val.join(parts))
+
         if isinstance(fn, Var) and fn.is_global and fn.name == "Fold":
             if _is_callable(arg):
                 return App(fn, arg)
@@ -1682,11 +1753,7 @@ def _same_syntax(a: Program, b: Program) -> bool:
 
 def format_nfj(src: str, *, budget: Budget | None = None) -> str:
     """Indent braced source by four spaces per open brace minus open angle brackets."""
-    if budget is not None and (
-        len(src) > budget.max_input_bytes
-        or len(src.encode("utf-8")) > budget.max_input_bytes
-    ):
-        raise SandboxErr(f"input size limit exceeded ({budget.max_input_bytes} bytes)")
+    _check_input_size(src, budget)
     norm = src.replace("\r\n", "\n").replace("\r", "\n")
     tokens = lex(norm, max_tokens=budget.max_tokens if budget else None)
     precheck_tokens(
@@ -2107,11 +2174,7 @@ def _run(
     src: str, globals_env: dict[str, Expr] | None, sandbox: bool,
     budget: Budget | None, check_only: bool,
 ) -> Expr | None:
-    if budget is not None and (
-        len(src) > budget.max_input_bytes
-        or len(src.encode("utf-8")) > budget.max_input_bytes
-    ):
-        raise SandboxErr(f"input size limit exceeded ({budget.max_input_bytes} bytes)")
+    _check_input_size(src, budget)
     tokens = lex(src, max_tokens=budget.max_tokens if budget else None)
     precheck_tokens(
         tokens,

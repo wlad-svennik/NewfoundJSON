@@ -28,6 +28,7 @@ Checking MergeDepth
 Checking Link
 'Native.link_eq_fast' depends on axioms: [propext, Quot.sound]
 Checking Engine
+'Native.evaluate_eq_fast' depends on axioms: [propext, Quot.sound]
 'Native.evaluate' depends on axioms: [propext, Quot.sound]
 'Native.run_sound' depends on axioms: [propext, Quot.sound]
 Checking Laws
@@ -43,12 +44,17 @@ Checking Growth
 Checking Span
 Checking Blocks
 'LevelSpan.loop_in_block' depends on axioms: [propext, Classical.choice, Quot.sound]
+'LevelSpan.branch_in_block' depends on axioms: [propext, Classical.choice, Quot.sound]
+'LevelSpan.if_expr_levels' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking Ranks
 Checking Polynomial
 Checking Trace
+Checking KeyMerge
+Checking KeySupport
 Checking Potential
 Checking Compose
 Checking Overlay
+Checking Strings
 Checking Builtin
 Checking Stable
 Checking Scope
@@ -73,8 +79,18 @@ Checking Work
 'Hierarchy.Witness.work_floor' depends on axioms: [propext, Quot.sound]
 Checking Hierarchy
 'Hierarchy.counted' depends on axioms: [propext, Quot.sound]
+'Hierarchy.limit_execution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.keys_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.join_size' depends on axioms: [propext, Quot.sound]
+'Hierarchy.Paid.repeatGround' depends on axioms: [propext, Quot.sound]
 'Hierarchy.span_upper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Hierarchy.native_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Hierarchy.Witness.sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Hierarchy.Witness.dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Hierarchy.hierarchy' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking ConcatBoundary
+'Hierarchy.output_arity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.ConcatBoundary.no_square' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Hierarchy.ConcatBoundary.levels' depends on axioms: [propext]
+'Hierarchy.ConcatBoundary.flat_length' depends on axioms: [propext]
+'Hierarchy.ConcatBoundary.outside' depends on axioms: [propext, Classical.choice, Quot.sound]

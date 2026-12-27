@@ -82,6 +82,14 @@ private theorem sublist_le {ys xs : List E} (s : ys.Sublist xs) :
   | cons _ _ i => exact Nat.le_trans i (Nat.le_add_left ..)
   | cons₂ _ _ i => exact Nat.add_le_add_left i _
 
+private theorem key_leaves (xs) : leaves (keyArray xs) = (keyNames xs).length := by
+  unfold keyArray
+  induction keyNames xs with
+  | nil => rfl
+  | cons k ks ih =>
+    change 1 + leaves (arr (ks.map (E.lit "str"))) = ks.length + 1
+    omega
+
 private theorem events {p e v w} (r : T p e v w) : leaves v ≤ w + credit p e := by
   induction r with
   | @strict _ f _ _ a _ _ _ _ _ _ u v s =>
@@ -100,6 +108,7 @@ private theorem events {p e v w} (r : T p e v w) : leaves v ≤ w + credit p e :
   | filter _ s _ =>
     have := sublist_le s.sublist
     simp [credit,lazyHead,leaves]; omega
+  | keys => rw [key_leaves]; omega
   | @merge xs f ys g =>
     have := merge_le (depth (fields ys)) xs ys f g
     simp [credit,lazyHead,leaves];omega

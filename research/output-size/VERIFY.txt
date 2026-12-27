@@ -52,8 +52,9 @@ Checking Symbolic
 Checking Lookup
 Checking MergeCost
 Checking MergeShape
-Checking Primitives
 Checking Footprint
+Checking KeyJoin
+Checking Primitives
 Checking FoldShape
 Checking FoldLogic
 Checking Routing
@@ -64,6 +65,8 @@ Checking Analyse
 'Wire.fallback_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Overlay.nested_safe' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Overlay.deep_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.TextBounds.keys_fit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.TextBounds.join_fit' depends on axioms: [propext, Quot.sound]
 'Wire.infer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Checking GateSize
 'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
@@ -130,12 +133,42 @@ Checking Parser
 Checking Purity
 Checking Main
 'Native.evalText_sound' depends on axioms: [propext, Quot.sound]
+Checking TabGrammar
+'Native.Layout.parse_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.unambiguous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.unique_boundary' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking TabRows
+'Native.TabRows.physical_roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.TabRows.tokens_write' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking Layout
+'Native.Layout.read_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.source_unambiguous' depends on axioms: [propext, Classical.choice, Quot.sound]
+Checking LayoutProof
+'Native.Layout.checkSource_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.strong_normalisation' depends on axioms: [propext, Quot.sound]
+'Native.Layout.checked_source_normalises' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.no_infinite_reduction' depends on axioms: [propext, Quot.sound]
+Checking Paste
+Checking Format
+'Native.Format.formatNfj_preserves_parse' depends on axioms: [propext, Quot.sound]
+Checking CLI
+'Native.Layout.evalTabs_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.translation_preserves_parse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.Core.roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.Core.program_roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.read_write' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.tab_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.every_stratified_program' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.representable_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Native.Layout.successful_program' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.FP.rendered' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Arith.calc_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.project_ok' depends on axioms: [propext, Quot.sound]
 'Wire.fallback_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Overlay.nested_safe' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.Overlay.deep_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.TextBounds.keys_fit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Wire.TextBounds.join_fit' depends on axioms: [propext, Quot.sound]
 'Wire.infer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Wire.validate_ok' depends on axioms: [propext, Quot.sound]
 'Wire.Plan.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -164,10 +197,14 @@ test_string_and_key_width (test_size.SizeTests.test_string_and_key_width) ... ok
 test_fixtures (test_extensions.ExtensionTests.test_fixtures) ... ok
 test_float_rendering (test_extensions.ExtensionTests.test_float_rendering) ... ok
 test_integer_tag_checked_by_lean (test_extensions.ExtensionTests.test_integer_tag_checked_by_lean) ... ok
+test_join_contract (test_extensions.ExtensionTests.test_join_contract) ... ok
 test_keys_and_fallback (test_extensions.ExtensionTests.test_keys_and_fallback) ... ok
+test_keys_and_join_errors (test_extensions.ExtensionTests.test_keys_and_join_errors) ... ok
+test_keys_contract (test_extensions.ExtensionTests.test_keys_contract) ... ok
 test_many_nested_overlays (test_extensions.ExtensionTests.test_many_nested_overlays) ... ok
 test_merge_order_and_projection (test_extensions.ExtensionTests.test_merge_order_and_projection) ... ok
 test_opaque_merge (test_extensions.ExtensionTests.test_opaque_merge) ... ok
+test_repeated_and_escaped_separators (test_extensions.ExtensionTests.test_repeated_and_escaped_separators) ... ok
 test_signed_and_carry (test_extensions.ExtensionTests.test_signed_and_carry) ... ok
 test_branch_costs_and_errors (test_work.WorkTests.test_branch_costs_and_errors) ... ok
 test_cli_and_independent_quotas (test_work.WorkTests.test_cli_and_independent_quotas) ... ok
@@ -197,14 +234,17 @@ test_invoice (test_api.FoldTests.test_invoice) ... ok
 test_left_order_and_seed (test_api.FoldTests.test_left_order_and_seed) ... ok
 test_refuse_invalid_forms_and_limits (test_api.FoldTests.test_refuse_invalid_forms_and_limits) ... ok
 test_all_examples (test_api.PythonApiTests.test_all_examples) ... ok
+test_final_branch_bounds_whole_arrays (test_api.PythonApiTests.test_final_branch_bounds_whole_arrays) ... ok
 test_formulas_and_quotas (test_api.PythonApiTests.test_formulas_and_quotas) ... ok
+test_key_lists_in_map_and_join (test_api.PythonApiTests.test_key_lists_in_map_and_join) ... ok
 test_native (test_api.PythonApiTests.test_native) ... ok
 test_session_validation_and_snapshot (test_api.PythonApiTests.test_session_validation_and_snapshot) ... ok
+test_short_circuit_logic_and_tuple_unpacking (test_api.PythonApiTests.test_short_circuit_logic_and_tuple_unpacking) ... ok
 test_size_only_and_refusals (test_api.PythonApiTests.test_size_only_and_refusals) ... ok
 test_unicode_and_concurrent_use (test_api.PythonApiTests.test_unicode_and_concurrent_use) ... ok
 
 ----------------------------------------------------------------------
-Ran 53 tests in 10.331s
+Ran 60 tests in 24.345s
 
 OK
 Case                  Sample      Bound    Witness      Quota   Decision

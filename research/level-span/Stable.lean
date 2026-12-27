@@ -147,7 +147,15 @@ theorem stable_sublist {xs ys : List E} (s : ys.Sublist xs)
 theorem stable_run {phase e v} (t : Run phase e v) (s : Stable e) : Stable v := by
   induction t with
   | literal | builtin | lambda | nil | partialFold | partialMap | partialFilter => exact s
-  | short | both | scalar => intro d _;rfl
+  | short | both | scalar | join => intro d _;rfl
+  | @keys xs fb =>
+    intro d _
+    unfold keyArray
+    induction keyNames xs with
+    | nil => rfl
+    | cons k ks ih =>
+      change E.cell none (.lit "str" k) (replace d (arr (ks.map (E.lit "str")))) = _
+      rw [ih]; rfl
   | global _ i => apply i;simpa [Stable,replace] using s
   | object _ i => exact Stable.obj.mpr (i (Stable.obj.mp s))
   | cell _ _ i j =>

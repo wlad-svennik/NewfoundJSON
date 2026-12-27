@@ -1,6 +1,7 @@
 /- Bounds for the primitive dispatch rules. Reuse the native decimal and
    binary floating-point growth proofs for scalar payloads. -/
 import Overlay
+import Strings
 namespace Hierarchy
 noncomputable section
 open Bridge Phase Carry
@@ -28,19 +29,20 @@ theorem scalar_size {op x k v} (r : scalarEval op x = .ok (k,v)) :
   dsimp at h g
   rw [sz];have := byteLe v;omega
 
-def std (i) (a : D i) : D i := bump i (plus i a a) (floatLimit + 32)
+def std (m i : Nat) (a : D i) : D i :=
+  bump i (bump i (plus i a a) (floatLimit + 32)) ((m+5) * read i a)
 def extra (m : Nat) : (i : Nat) → D i → D i
   | 0, a => a
   | j+1, a => fun b => bump j (iterB j a b m) 1
 
 def builtinB (m : Nat) : (i : Nat) → D i
   | 0 => K 0 2
-  | j+1 => fun a => plus j (std j a) (extra m j a)
+  | j+1 => fun a => plus j (std m j a) (extra m j a)
 
 variable {m i : Nat} {v f : E} {a : D i}
 
-theorem std_ge (a : D i) : Below i a (std i a) :=
-  (Below.left ..).trans (raise ..)
+theorem std_ge (m) (a : D i) : Below i a (std m i a) :=
+  (Below.left ..).trans ((raise ..).trans (raise ..))
 
 theorem partial_map {F : D (i+1)} (h : V m (i+1) F f) :
     Acts m i (Info m i) (extra m (i+1) F) (.ap (.fn "Map") f) := by
@@ -106,12 +108,16 @@ theorem partial_fold {F : D (i+1)} (lo : 2 ≤ m) (h : V m (i+1) F f) :
     exact ⟨grow g (d.trans (raise _ 1)),by
       simp only [extra,bump_num];exact Nat.succ_le_succ (Nat.le_trans z d.read_le)⟩
 
-def out (m i) (a : D i) := plus i (std i a) (extra m i a)
+def out (m i) (a : D i) := plus i (std m i a) (extra m i a)
 theorem out_le (m) (a : D i) : Below i a (out m i a) :=
-  (std_ge a).trans (Below.left ..)
+  (std_ge m a).trans (Below.left ..)
 theorem out_sz (m) (a : D i) :
     read i a + read i a + (floatLimit + 32) ≤ read i (out m i a) := by
-  simp [out,std]
+  simp only [out,std,bump_num,read_plus]; omega
+
+theorem out_strings (m) (a : D i) :
+    (m+5) * read i a + 4 ≤ read i (out m i a) := by
+  simp only [out,std,bump_num,read_plus]; omega
 
 theorem builtin_act (lo : 2 ≤ m) (op : String) :
     Acts m i (Info m i) (builtinB m (i+1)) (.fn op) := by
@@ -119,6 +125,17 @@ theorem builtin_act (lo : 2 ≤ m) (op : String) :
   change V m i (out m i a) v ∧ w ≤ read i (out m i a)
   have s := out_sz m a
   cases t with
+  | @keys xs fb l =>
+    obtain ⟨z,e⟩ := keys_cost xs fb
+    have mult := Nat.mul_le_mul (show 5 ≤ m+5 by omega) q.size
+    have t := out_strings m a
+    exact ⟨⟨by omega,keys_narrow l,pure_val (keyArray_pure _),keys_info _ _ _ _⟩,by omega⟩
+  | join h =>
+    have mult := Nat.mul_le_mul (show m+1 ≤ m+5 by omega) q.size
+    have r := join_size h q.narrow
+    have t := out_strings m a
+    refine ⟨⟨by omega,trivial,.lit,?_⟩,by omega⟩
+    cases i <;> trivial
   | scalar p r =>
     have := scalar_size r;have := q.size
     refine ⟨⟨by omega,trivial,.lit,?_⟩,by omega⟩
@@ -146,7 +163,7 @@ theorem builtin_act (lo : 2 ≤ m) (op : String) :
       | succ i => rw [Info,Walk];exact partial_map q
   | merge =>
     have r := fun n => Overlay.merged (n:=n) (val_head q) (val_head (val_tail q))
-    exact ⟨grow (r _) ((raise ..).trans (Below.left ..)),by omega⟩
+    exact ⟨grow (r _) ((raise ..).trans ((raise ..).trans (Below.left ..))),by omega⟩
   | branchT r u =>
     obtain ⟨d,b⟩ := lazy_ok (by simp) (val_parts q) (.branchT r u)
     exact ⟨grow d (out_le ..),by omega⟩
@@ -172,6 +189,22 @@ theorem builtin_ready (lo : 2 ≤ m) (i op) : Ready m i (builtinB m i) (.fn op) 
     | zero => trivial
     | succ j => rw [Info,Walk];exact builtin_act lo op
 
+/-- A separator can be copied many times. The count is bounded by the
+    external width parameter, so ground addition suffices at every rank. -/
+theorem Paid.repeatGround {X} {c : Ctx X} {h} {a : F X 0}
+    (u : Paid h c 0 a) {p} (pp : Poly p) :
+    Paid h c 0 (fun n x => p n * read 0 (a n x)) := by
+  obtain ⟨f,pf,build⟩ := u
+  refine ⟨_,.add (.const 1) (.mul pp (.add pf (.const 1))), ?_⟩
+  intro n
+  suffices ∀ k : Nat, B h c 0 (fun x => k * read 0 (a n x)) (1 + k * (f n + 1)) from this (p n)
+  intro k
+  induction k with
+  | zero => simp only [Nat.zero_mul,Nat.add_zero]; exact .lit 0
+  | succ k ih =>
+    simp only [Nat.succ_mul]
+    exact (B.add ih (build n)).le (by omega)
+
 theorem paid_builtin {X} {c : Ctx X} {h} (l : i ≤ h) :
     Paid h c i (fun n _ => builtinB n i) := by
   cases i with
@@ -179,7 +212,9 @@ theorem paid_builtin {X} {c : Ctx X} {h} (l : i ≤ h) :
   | succ j =>
     apply Paid.lam (c:=c) (f:=fun n x => out n j x.2) l
     have v : Paid h (More c j) j (fun _ x => x.2) := .var .arg
-    refine ((v.add v).add (.lit (.const _) j (by omega))).add ?_
+    have le : j ≤ h := by omega
+    have copies := ((v.q le).repeatGround (.add .input (.const 5))).up le
+    refine (((v.add v).add (.lit (.const _) j le)).add copies).add ?_
     cases j with
     | zero => exact v
     | succ j =>

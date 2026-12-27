@@ -35,6 +35,16 @@ class SpanTests(unittest.TestCase):
         self.assertEqual(span("<<Filter> {x:x <GT> 1}> INPUT"), 2)
         self.assertEqual(span("<<Filter> {x:true}> <<Filter> {x:false}> INPUT"), 2)
 
+    def test_keys_and_join(self):
+        self.assertEqual(span('<Join> [",", <Keys> INPUT]'), 1)
+        self.assertEqual(span('<Join> ["-", <Keys> <Merge> [INPUT, {"b":0}]]'), 2)
+        source = '<Join> [<Join> ["", INPUT], INPUT]'
+        self.assertEqual(span(source), 1)
+        for n in [0, 1, 2, 9]:
+            items = ",".join(['"x"'] * n)
+            value = nf.run(f"INPUT:=[{items}]; {source}")
+            self.assertEqual(nf.fmt(value), '"' + "x" * (n * n) + '"')
+
     def test_static_only(self):
         self.assertEqual(span("1 / 0"), 1)
         for bad in ("{$x: <$x> $x}", "A:=B; B:=0; A", "x"):

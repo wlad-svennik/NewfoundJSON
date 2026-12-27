@@ -13,6 +13,12 @@ src = src.replace('Except String', 'Count').replace('throw "', 'Count.error "')
 old = '  step frm.term (fun c h => evaluate ⟨c,frm.ok.inv h⟩)'
 assert src.count(old) == 1
 src = src.replace(old, '  Count.add [frm.term] ('+old.strip()+')')
+# Join can emit a token wider than every operand. Account for each emitted
+# byte in the general token-width lemma, even for uncertified programs.
+# No successful depth certificate currently admits the Join primitive.
+joined = '.ok ⟨.lit "str" s,.join h⟩'
+assert src.count(joined) == 1
+src = src.replace(joined, 'Count.add (List.replicate s.utf8ByteSize .nil) (' + joined + ')')
 # Also account for the evaluated operands of every strict dispatch.
 dispatch = 'dispatch g u (fun c hc => go c (.eager h hu hc))'
 assert src.count(dispatch) == 1

@@ -183,8 +183,8 @@ def pad : E → Nat
   | .ap x y => pad x + pad y
   | _ => 0
 
-theorem spine_eval {y σ d v w} (s : Spine y)
-    (t : T eval (replace d (link σ y)) v w) : ar v = ar y := by
+theorem spine_eval {cap y σ d v w} (s : Spine y)
+    (t : Counted cap eval (replace d (link σ y)) v w) : ar v = ar y := by
   induction y generalizing v w <;> try contradiction
   case nil => simp only [link,replace] at t;cases t;rfl
   case lam => simp only [link,replace] at t;cases t;rfl

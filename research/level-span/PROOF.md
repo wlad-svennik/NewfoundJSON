@@ -24,7 +24,7 @@ differences in the formalisation.
 * [Potential.lean](Potential.lean) uses all endofunctions with a pointwise
   order. The application estimate pays for $F(A)$ and $F(0)$ separately,
   avoiding a monotonicity assumption on arbitrary functions. The formal
-  resource conclusions concern result size and rule count. The discussion
+  resource conclusions concern result size and event count. The discussion
   of maximum intermediate value size below is on paper.
 * [Compose.lean](Compose.lean) uses a common bound `iterB` for `Map`, `Filter` and
   `Fold`. The proof of `paid_iter` binds the preceding state once. An
@@ -44,9 +44,11 @@ differences in the formalisation.
 Fix the source and consider a successful evaluation on data of size $n$.
 Take the [named call rules](../../native/Correspondence.lean) as a guide.
 Count evaluation and dispatch events, including one per cell and loop
-iteration. A scalar operation, object search, merge or pattern match is
-one primitive event. Count value size on trees, including the syntax
-inside closures and the lengths of keys and scalar payloads. Equivalently
+iteration. Scalar operations, object search, merge, pattern matching and
+`Join` each cost one primitive event. `Keys` costs one dispatch and one
+event for each emitted string. Count value size on trees, including the
+syntax inside closures and the UTF-8 byte lengths of field names,
+literal tags and scalar payloads. Equivalently
 one can use closures paired with their captured values, accounting for
 each occurrence of a capture when measuring the substituted syntax.
 
@@ -62,21 +64,35 @@ definitions are acyclic and pure, so induction along the definitions
 justifies this convention. The number of substitutions of such bounds
 in the translation is fixed by the source, independently of the input.
 
-Let $M$ be the maximum of $2,n$ and all source array arities. Every
-individual array encountered has length at most $M$.
+Let $L$ count occurrences of field names in the fixed source, including
+eager definitions and lambda bodies. Take $M$ to be the maximum of
+$2$, $n+L$ and all source array arities. Every individual array encountered
+has length at most $M$.
 
 * An array literal fixes its arity. Substitution replaces entries and
   never splices them into their parent.
 * Pattern matching and lookup select existing values. A merge may
   combine object fields but never concatenates arrays. Object field
   lists are internal and cannot be used as arrays.
+* `Keys` returns each explicit name at most once. The input contributes
+  at most $n$ names, even counting empty names because each field costs
+  a cell. Substitution and [recursive merge](KeyMerge.lean) preserve
+  this supply of names. A fallback contributes no extra entries, and
+  `Join` produces a string without creating a field.
 * `Map` preserves the length. `Filter` can only delete entries. `Fold` starts with an existing seed and
   passes a pair to its step. The step itself obeys the same invariant.
 
-This is an induction over the evaluation tree, including intermediate
-calls. It applies to arrays inside values, even inside closures. A tree
-of $2^{2^m}$ leaves can obey the invariant with every output arity at
-most two. The invariant is precisely the point that fails for `Range`.
+[KeySupport.lean](KeySupport.lean) proves this name invariant by induction
+over evaluation, including intermediate calls. [Upper.lean](Upper.lean)
+extends the invariant across definitions. It turns every counted execution
+into one with each enumeration bounded by $M$, preserving the result and
+event count. The subsequent estimates use this property only internally.
+
+The array bound follows by induction over the evaluation tree. It applies
+to arrays inside values, even inside closures. A tree of $2^{2^m}$ leaves
+can obey the invariant with every output arity at most two. Both `Range`
+and [unrestricted array concatenation](README.md#why-unrestricted-array-concatenation-changes-the-bound)
+would break it.
 
 ## 2. A language for upper bounds
 
@@ -107,7 +123,8 @@ Say that $A\in D_j$ bounds a value $v$ under the arity invariant if
    function separately by $A$ as well, including calls that would have
    been masked by a key in the original object.
 3. When $j>0$, for every argument bounded by $X\in D_{j-1}$, every
-   successful call of $v$ on that argument has result bounded by $A(X)$.
+   successful call of $v$ on that argument within the enumeration
+   bound has result bounded by $A(X)$.
    Its dispatch and all work underneath, and the largest value produced
    there, are bounded numerically by $q_{j-1}(A(X))$. The argument and
    callee have already been evaluated.
@@ -178,6 +195,19 @@ only on the fixed syntax and the convention for counting events.
   there. A combined plain object can only project such a field. A
   surviving fallback already has the required action bound. This also
   handles duplicate keys since overwriting discards the old entry.
+* **Keys.** Each name in the output occurs in a separate input field.
+  The output contains at most the original name bytes, plus five units
+  per name for a string tag, literal node and array cell, and a final
+  terminator. Both the expanded size and the event count are at most
+  $5q_j(A)+1$.
+* **Join.** The string array has at most $M$ members. The output contains
+  their bytes and at most $M$ copies of the separator. With the literal
+  tag and node, this costs at most $(M+1)q_j(A)+4$ units, even for a
+  computed separator. [Strings.lean](Strings.lean) proves both size
+  estimates. [Builtin.lean](Builtin.lean) constructs the input-dependent
+  multiplier by repeating a ground addition. The term being repeated
+  reads the argument **variable** of the built-in's bound. Its type level
+  is at most $j$, strictly below the built-in's $j+1$.
 
 For the curried iterators the following construction controls both the
 numerical bound and the **syntax size** needed to express it. Suppose the
@@ -229,16 +259,17 @@ Apply $q$ to the final bound for each root and sum the answers. We have
 a closed ground term with the following properties.
 
 * Its types have levels at most $H$.
-* Its syntax has size polynomial in $n$. All copies made by expression
-  translation outside the iterator templates are fixed by the source.
-  Within a template $M$ copies of $L$ suffice. Neither the actual callback
-  expression nor the actual array expression is textually unrolled.
+* Its syntax has size polynomial in $n$. The iterator template uses
+  $M$ copies of $L$. The separator estimate uses $O(M)$ copies of a
+  ground read. The actual callback and array expressions stay outside
+  these repeated terms.
 * The number of beta redexes of rank $H$ is bounded by a constant
   depending only on the source. Rank is the level of the applied
   abstraction. In a template the repeated term $L$ has level $j+1$,
   strictly below the iterator's $j+2$. Its internal operations have
-  level at most $j+1$ as well. The only other input-dependent syntax
-  is a sum of ones at ground level.
+  level at most $j+1$ as well. The repeated reads in the separator
+  estimate are also below the ceiling. Input size itself is represented
+  by a sum of ones at ground level.
 
 Here is the rank-elimination argument in full. Process ranks from $H$
 down to 1. At rank $r$, first clean the children of a node recursively.

@@ -110,6 +110,8 @@ class TabTests(unittest.TestCase):
         self.value('λx\n\tλy\n\tx\n1\n\t2', 1)
 
     def test_bulk_operations(self):
+        self.value('Keys\n\t{"b":1,"a":2,"b":3,k:1/0}', ["b", "a"])
+        self.value('Join\n\t["+",["abc","def"]]', "abc+def")
         self.value("Fold\n\t\tλ[a,x]\n\t\ta+x\n\t\t[0,[1,2,3]]", 6)
         self.value("Map\n\t{n:n*n}\n\t\t[3,4]", [9,16])
         self.value("Filter\n\t{n:n <GT> 0}\n\t\t[-1,0,3]", [3])
@@ -363,6 +365,12 @@ class EditorSupportTests(unittest.TestCase):
             self.assertIn("repository", data)
             self.assertNotIn("property", data["repository"])
             self.assertFalse(any(entry["include"].endswith("#property") for entry in data["patterns"]))
+            if grammar == "nfj.tmLanguage.json":
+                builtin = re.compile(data["repository"]["builtin"]["match"])
+                self.assertIsNotNone(builtin.fullmatch("Keys"))
+                self.assertIsNotNone(builtin.fullmatch("Join"))
+            else:
+                self.assertIn({"include": "source.nfj#builtin"}, data["patterns"])
 
     @unittest.skipUnless(shutil.which("node") and NATIVE.exists(), "requires node and native/nfj")
     def test_vscode_paste_helper_end_to_end(self):
@@ -489,6 +497,10 @@ function clean(src) {
 }
 
 const negative = clean("<<{$x: $x}> {x: x}> 1");
+for (const name of ["Keys", "Join"]) {
+  const tokens = clean(name + " := " + name + "; " + name);
+  assert.deepEqual(tokens.map(t => t.tokenType), ["nfjGlobal", "nfjBuiltin", "nfjGlobal"]);
+}
 assert.deepEqual(negative.slice(0, 2).map(t => t.tokenType), ["nfjStratumNegative", "nfjStratumNegative"]);
 assert.match(analyze("<<{$x: <$x> 0}> 1> 2").diagnostics[0].message, /bound at D-1, used at D-2/);
 

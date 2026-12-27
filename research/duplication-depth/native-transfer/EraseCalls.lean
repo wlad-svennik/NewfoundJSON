@@ -43,9 +43,21 @@ theorem erasePrim {o} {go : Next (.fn o) x} {ng : Native.Next (.fn o) x} (ih : p
   · rw [Native.primitive.eq_6];split <;> rfl
   · rw [Native.primitive.eq_7];split <;> rfl
   · rw [Native.primitive.eq_8]
-    · split
-      · split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf <;> rfl
-      · rfl
+    · unfold dataPrimitive
+      split
+      · rw [Native.dataPrimitive.eq_1]
+        unfold enumerateKeys Native.enumerateKeys
+        cases Native.asTable x with
+        | none => rfl
+        | some a => obtain ⟨⟨_,_⟩,_⟩ := a; rfl
+      · rw [Native.dataPrimitive.eq_2]
+        unfold joinText Native.joinText
+        split <;> rename_i h <;> split <;> rename_i h' <;> rw [h] at h' <;>
+          cases h' <;> first | rfl | exact erase_add _ _
+      · rw [Native.dataPrimitive.eq_3] <;> try assumption
+        split
+        · split <;> rename_i he <;> split <;> rename_i hf <;> rw [he] at hf <;> cases hf <;> rfl
+        · rfl
     all_goals
       intros;subst_vars;first | contradiction | (exfalso; solve_by_elim [rfl,HEq.rfl])
 

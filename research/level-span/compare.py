@@ -15,12 +15,15 @@ def corpus():
         for path in sorted(folder.rglob("*.nfj")):
             yield path.read_text(encoding="utf-8")
     yield "INPUT == []"
+    yield '<Join> [",", <Keys> INPUT]'
+    yield '<Join> ["-", <Keys> <Merge> [INPUT, {"b":0}]]'
+    yield '<Join> [<Join> ["", INPUT], INPUT]'
     for height in range(2, 31):
         yield witness(height)
         yield inline_witness(height)
         yield block_witness(height)
-    yield "A0={$x:$x};" + "".join(
-        f"A{i+1}=<A{i}> A{i};" for i in range(70)) + "A70"
+    yield "A0:={$x:$x};" + "".join(
+        f"A{i+1}:=<A{i}> A{i};" for i in range(70)) + "A70"
 
 
 def main():

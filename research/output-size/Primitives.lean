@@ -1,5 +1,6 @@
 import Arithmetic
 import MergeShape
+import KeyJoin
 namespace Wire
 open Bridge Native
 
@@ -18,12 +19,40 @@ theorem pair_ok {s x p} (ok : pairArgs s = some p) (h : Fits s x) :
   rw [Fits] at he; subst_vars
   exact ⟨a,b,rfl,ha,hb⟩
 
+/-- Control flow and callbacks have separate symbolic rules. -/
+def controlOps := ["If","And","Or","Map","Fold","Filter"]
+
 def primitive (op : String) (s : S) : Option S :=
-  if op ∈ ["If","And","Or","Map","Fold","Filter"] then none
+  if op ∈ controlOps then none
+  else if op = "Keys" then some (.cap (width s))
   else if op = "neg" then some (Arith.resultShape (Arith.integer s) (Arith.places s))
   else if op = "Not" then some (.atom false (.num 5))
   else (fun p =>
-    if op = "Merge" then Overlay.mergeShape 128 p.1 p.2 else Arith.binaryShape op p.1 p.2) <$> pairArgs s
+    if op = "Merge" then Overlay.mergeShape 128 p.1 p.2
+    else if op = "Join" then .atom false (TextBounds.joinBound p.1 p.2)
+    else Arith.binaryShape op p.1 p.2) <$> pairArgs s
+
+theorem join_args {s t x} (h : Fits s x) (ok : primitive "Join" s = some t) :
+    ∃ p sep parts, pairArgs s = some p ∧ x = arr [sep,parts] ∧ Fits p.1 sep ∧
+      Fits p.2 parts ∧ t = .atom false (TextBounds.joinBound p.1 p.2) := by
+  change ((fun p => S.atom false (TextBounds.joinBound p.1 p.2)) <$> pairArgs s) = some t at ok
+  rw [Option.map_eq_some] at ok
+  obtain ⟨p,e,rfl⟩ := ok
+  obtain ⟨a,b,rfl,ha,hb⟩ := pair_ok e h
+  exact ⟨p,a,b,e,rfl,ha,hb,rfl⟩
+
+/-- Join shares the scalar tag in the erased language, but only its
+    dedicated rule can produce a successful named evaluation. -/
+theorem no_scalar_join {a kv} : scalarEval "Join" a ≠ .ok kv := by
+  intro ok
+  unfold scalarEval at ok
+  split at ok <;> try contradiction
+  rename_i x y _ _ _
+  unfold Num.calculate at ok
+  simp only [Bool.not_false,ite_true,ite_false,reduceCtorEq] at ok
+  split at ok <;> try contradiction
+  cases hx : Num.number x <;> cases hy : Num.number y <;>
+    simp [hx,hy,Num.cmp,bind,Except.bind,pure,Except.pure] at ok
 
 theorem truth_ok (b : Bool) : Fits (.atom false (.num 5)) (Arith.lit (scalarBool b)) := by
   rw [Fits]; exact ⟨⟨_,_,rfl⟩,by simp,by cases b <;> decide⟩
@@ -43,6 +72,8 @@ theorem scalar_ok {s t x op v} (h : Fits s x) (ok : primitive op s = some t)
   unfold primitive at ok
   split at ok <;> try contradiction
   split at ok
+  · subst op; cases tag
+  split at ok
   · subst op; cases ok; exact Arith.unary h r
   rename_i ne
   split at ok
@@ -61,6 +92,8 @@ theorem scalar_ok {s t x op v} (h : Fits s x) (ok : primitive op s = some t)
   obtain ⟨a,b,rfl,ha,hb⟩ := pair_ok pe h
   split
   · subst op; cases tag
+  split
+  · subst op; exact (no_scalar_join r).elim
   · exact binary_ok ha hb ne r
 
 theorem merge_call {s t xs ys f g} (h : Fits s (arr [table xs f,table ys g]))
@@ -81,6 +114,11 @@ theorem prim_call {s t x op v} (h : Fits s x) (ok : primitive op s = some t)
   case lookup => unfold table at e; split at e <;> contradiction
   case scalar tag r => cases e; exact scalar_ok h ok tag r
   case merge => cases e; exact merge_call h ok
+  case keys => cases e; cases ok; exact TextBounds.keys_fit h
+  case join r =>
+    cases e
+    obtain ⟨_,_,_,_,rfl,a,b,rfl⟩ := join_args h ok
+    exact TextBounds.join_fit a b r
   case short hop _ _ | both hop _ _ _ =>
     cases e; simp at hop; rcases hop with rfl|rfl <;> cases ok
   all_goals cases e; cases ok

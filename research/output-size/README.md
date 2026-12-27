@@ -130,6 +130,8 @@ instructions, elapsed time or peak memory.
 | Bind a lambda argument or execute a fallback | Node count of the linked body plus node count of the argument, then evaluation of the substituted body |
 | Look up an object key | One additional unit per top-level field, including shadowed entries |
 | Scalar primitive, including comparison | Compact byte count of its argument, including array framing for a binary primitive |
+| Keys | Compact byte count of the input object, including shadowed fields |
+| Join | Compact byte count of the two arguments as an array, plus the quoted separator width for each element in the parts array |
 | Recursive Merge | Square of the node count of its two-element argument array |
 | Map | One unit per visited entry and one for the final terminator on completion, plus each callback application |
 | Filter | The same predicate traversal as Map, then one unit per entry for applying the Boolean mask |
@@ -380,6 +382,41 @@ A missing key without a fallback can still cause an evaluation error. The
 language requires literal names in object constructors. Dynamic keys here
 refer to lookup expressions such as `<ROUTES> region`.
 
+### Enumerating keys and joining strings
+
+`<Keys> INPUT` returns distinct field names in first-insertion order. A
+closed input record follows the order in its schema. The key array fits
+within the object's byte bound because each name keeps the same JSON
+escaping and removing duplicates can only shrink the result. The checker
+retains the byte cap without an array shape, so it can pass the result to
+`Join` but cannot yet certify `Map` over it. A table with a function
+fallback is outside this rule.
+
+For `<Join> [separator, parts]`, the checker adds the array's byte bound
+to the quoted separator width times the maximum number of elements. This
+allows one separator per element even though the evaluator only inserts
+separators between elements. The rule covers quotes, backslashes and
+Unicode escapes, as proved in [KeyJoin.lean](KeyJoin.lean).
+
+```python
+from size import check
+
+strings = {"type": "array", "maxItems": 3,
+           "items": {"type": "string", "x-maxEncodedBytes": 8}}
+report, out = check('<Join> ["/", INPUT]', strings, limit=39,
+                    work_limit=68, inputs=[[], ["a", "b"]])
+assert report["bound"] == 39
+assert report["workBound"] == 68
+assert out == [b'""', b'"a/b"']
+```
+
+The array needs at most 30 bytes including punctuation. The checker adds
+three copies of the three-byte separator. It can also bound
+`<Join> ["/", <Keys> INPUT]` using the object cap to estimate the number
+of keys. The checker must see the two argument positions separately. It
+declines `<Join> INPUT` when the schema only gives a byte cap for the
+whole pair. User-defined globals named `Keys` or `Join` use their own bodies.
+
 ### Recursive overlays
 
 For two known plain records, [mergeShape](MergeShape.lean) mirrors the
@@ -474,7 +511,8 @@ never needs to render and measure a candidate output to justify admission.
 | [Arithmetic](Arithmetic.lean) | Integer digit growth, floating-point results, division and comparisons. |
 | [Lookup](Lookup.lean) | Literal and computed keys, including opaque data and integer-only lookup tables. |
 | [MergeCost](MergeCost.lean), [MergeShape](MergeShape.lean) | Additive bound and field-by-field simulation of recursive overlays. |
-| [Primitives](Primitives.lean) | Native scalar and merge dispatch. |
+| [KeyJoin](KeyJoin.lean) | Distinct key arrays and the escaped byte count of joined strings. |
+| [Primitives](Primitives.lean) | Native scalar, key enumeration, string joining and merge dispatch. |
 | [Routing](Routing.lean) | Function dispatch, lookup fallbacks, preservation of array length by Map, sublists from Filter, and both paths through If. |
 | [Analyse](Analyse.lean) | Sound symbolic evaluation and transfer to the native evaluator with cached globals. |
 | [GateSize](GateSize.lean) | Executable validation, reusable plans and the admission theorem. |

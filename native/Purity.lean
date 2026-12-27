@@ -57,10 +57,12 @@ def allArgs (p : P) : Info → Bool
   | .cell _ none x xs => checkArg p x && allArgs p xs
   | t => checkArg p t
 
-def fieldInfo (k : String) : Info → Option Bool
-  | .cell _ (some key) x xs =>
-    (fieldInfo k xs).or (if k == key then some (clean x) else none)
-  | _ => none
+/-- Use the last matching field's purity, including a final false. -/
+def fieldInfo (k : String) (fs : Info) : Option Bool := loop none fs
+where
+  loop (best : Option Bool) : Info → Option Bool
+    | .cell _ (some key) x xs => loop (if k == key then some (clean x) else best) xs
+    | _ => best
 
 def call (f a : Info) (mapped : Bool) : Except String Bool := do
   let pat := match f with
@@ -70,6 +72,7 @@ def call (f a : Info) (mapped : Bool) : Except String Bool := do
     let ok := if mapped then allArgs p a else checkArg p a
     if !ok then throw "low binder requires statically pure JSON"
   match f with
+  | .prim "Keys" | .prim "Join" => return true
   | .lam _ b => return b
   | .obj fs fb =>
     let fallback := (fb.map Prod.snd).getD true

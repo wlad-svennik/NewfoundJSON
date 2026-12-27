@@ -33,5 +33,6 @@ check bash research/duplication-depth/verify.sh
 check bash research/duplication-depth/native-transfer/verify.sh --keep
 test -x research/duplication-depth/native-transfer/.build/nfj-depth
 check bash native/verify.sh
+check python3 research/level-span/compare.py
 check bash research/output-size/verify.sh
 check python3 -m unittest discover -s tests -v

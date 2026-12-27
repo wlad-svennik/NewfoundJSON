@@ -40,6 +40,45 @@ theorem combineT (a : OK b (arr [x,y])) : Tracks b (combine x y) Out := by
       simp only [array,List.forall_mem_cons] at a
       exact pureT (merged a.1 a.2.1 _)
 
+theorem keysT (l : Base b) (a : OK b x) : Tracks b (enumerateKeys x) Out := by
+  unfold enumerateKeys
+  cases Native.asTable x with
+  | none => exact err
+  | some t =>
+    obtain ⟨⟨xs,f⟩,hx⟩ := t
+    change x = table xs f at hx
+    subst x
+    apply pureT
+    apply array.mpr
+    intro v hv
+    obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hv
+    obtain ⟨z,hz,rfl⟩ := List.mem_map.mp (mem_keyNames.mp hk)
+    have h := ((tab.mp a).1 z hz).1
+    have t : "str".utf8ByteSize ≤ b := Nat.le_trans (by decide : "str".utf8ByteSize ≤ 6)
+      (Nat.le_trans (Nat.le_add_left ..) l)
+    exact Nat.max_le.mpr ⟨t,h⟩
+
+private theorem emit (n : Nat) : n ≤ gain (List.replicate n .nil) := by
+  induction n with
+  | zero => exact Nat.zero_le _
+  | succ n ih => rw [List.replicate_succ,gain_cons]; omega
+
+theorem joinT (l : Base b) : Tracks b (joinText x) Out := by
+  unfold joinText
+  split
+  · exact err
+  · rename_i str _
+    simp only [Count.add,Count.ok,Tracks,List.append_nil]
+    refine ⟨?_,?_⟩
+    · intro z h
+      have e := (List.mem_replicate.mp h).2
+      subst z; exact Nat.zero_le _
+    · change max "str".utf8ByteSize str.utf8ByteSize ≤ b + gain (List.replicate str.utf8ByteSize .nil)
+      have := emit str.utf8ByteSize
+      have : "str".utf8ByteSize = 3 := by decide
+      unfold Base at l
+      omega
+
 /-- Lazy boolean calls have no dispatch event. Only strict operations
     may spend the two extra bytes. -/
 theorem primitiveT {o} {go : Next (.fn o) x} (ih : Calls go) (l : Base b)
@@ -60,21 +99,25 @@ theorem primitiveT {o} {go : Next (.fn o) x} (ih : Calls go) (l : Base b)
   · split
     · exact pureT (ap.mpr ⟨s.lift le,a.lift le⟩)
     · exact err
-  · split
+  · unfold dataPrimitive
+    split
+    · exact keysT (Nat.le_trans l le) (a.lift le)
+    · exact joinT (Nat.le_trans l le)
     · split
-      · rename_i k v eq
-        apply pureT
-        change OK n (.lit k v)
-        unfold Base at l
-        by_cases m : ¬ (maths o ∨ o = "neg")
-        · obtain ⟨i,j⟩ := scalarBound (b:=b-1) (by omega)
-            ⟨fun h => (m (.inr h)).elim,fun _ _ _ h => (m (.inl h)).elim⟩ eq
-          dsimp only at i j
-          have := byteLe v
-          unfold OK;rw [width];omega
-        · exact (scalar (by omega) a eq).lift (room (Classical.byContradiction m))
+      · split
+        · rename_i k v eq
+          apply pureT
+          change OK n (.lit k v)
+          unfold Base at l
+          by_cases m : ¬ (maths o ∨ o = "neg")
+          · obtain ⟨i,j⟩ := scalarBound (b:=b-1) (by omega)
+              ⟨fun h => (m (.inr h)).elim,fun _ _ _ h => (m (.inl h)).elim⟩ eq
+            dsimp only at i j
+            have := byteLe v
+            unfold OK;rw [width];omega
+          · exact (scalar (by omega) a eq).lift (room (Classical.byContradiction m))
+        · exact err
       · exact err
-    · exact err
 
 theorem loopT {p t seed xs}
     {go : Next (.ap (.fn "Fold") (.lam p t)) (arr [seed,arr xs])} (ih : Calls go)
